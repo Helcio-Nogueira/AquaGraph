@@ -1,0 +1,120 @@
+# AquaGraph — Registro de Decisões de Arquitetura e Produto (ADRs)
+
+| Campo | Valor |
+|---|---|
+| **Projeto** | AquaGraph |
+| **Responsável** | Helcio Nogueira |
+| **Metodologia** | SDD — Spec-Driven Development |
+| **Status** | Ativo |
+
+---
+
+## 1. Visão Geral do Registro
+
+Este documento consolida as decisões estruturais, metodológicas e tecnológicas do projeto AquaGraph, distinguindo rigorosamente:
+- **Decisão Aceita:** Aprovada e orientadora da implementação.
+- **Proposta Técnica:** Sugestão técnica simples e reversível elaborada para viabilizar o avanço sem bloquear o desenvolvimento.
+- **Decisão Pendente:** Depende de validação exclusiva do Product Owner (Helcio Nogueira).
+- **Hipótese Provisória:** Premissa de trabalho documentada a ser confrontada com o campo.
+
+---
+
+## 2. Registro de Decisões
+
+### DEC-001: Adoção da Metodologia SDD (Spec-Driven Development)
+- **Status:** Aceita
+- **Responsável:** Helcio Nogueira
+- **Data:** 2026-10-29
+- **Contexto:** Necessidade de garantir previsibilidade, rastreabilidade e governança sobre agentes de implementação para a fase final do Desafio SONDA 2026.
+- **Decisão:** Todo trabalho de implementação deve ser antecedido por especificação detalhada (`spec.md`, `plan.md`, `tasks.md`), contratos de dados estáveis e critérios de aceite verificáveis no formato Dado/Quando/Então.
+- **Consequências:** Nenhuma linha de código de produção é escrita sem especificação aprovada. Entregas devem cumprir o formato obrigatório do `AGENTS.md`.
+
+### DEC-002: Linguagem e Ambiente de Execução da Camada Analítica
+- **Status:** Aceita
+- **Responsável:** Helcio Nogueira
+- **Data:** 2026-10-29
+- **Contexto:** Necessidade de manipular malhas de grafos, simulação hidráulica e tratamento de séries temporais com ferramentas de alta maturidade científica.
+- **Decisão:** Python 3.12 executado em ambiente virtual (`.venv`).
+- **Consequências:** Stack fixada com `numpy==2.5.4`, `pandas==3.1.0`, `scipy==1.18.1`, `networkx==3.7`, `matplotlib==3.11.2`. Nenhuma dependência adicional pode ser incluída sem justificativa escrita prévia.
+
+### DEC-003: Motor de Modelagem e Simulação Hidráulica
+- **Status:** Aceita
+- **Responsável:** Helcio Nogueira
+- **Data:** 2026-10-29
+- **Contexto:** Suporte à execução de cálculos hidráulicos em redes pressurizadas e modelagem de componentes de saneamento.
+- **Decisão:** Adoção do pacote `WNTR==1.5.0` (Water Network Tool for Resilience), que encapsula o motor EPANET nativo em C.
+- **Consequências:** Na Etapa A do MVP, o sistema utiliza mocks com resultados ilustrativos pré-definidos para validação visual e do fluxo de navegação. Na Etapa B, o `WNTRSimulationAdapter` conecta diretamente aos modelos `.inp` para execução real.
+
+### DEC-004: Estilo Arquitetural — Monólito Modular em Camadas
+- **Status:** Proposta Técnica (Reversível)
+- **Responsável:** Equipe Técnica
+- **Data:** 2026-10-29
+- **Contexto:** Avaliação da infraestrutura de execução para o MVP.
+- **Decisão:** Adoção de arquitetura monolítica modular simples em processo único. Ficam expressamente descartados microsserviços, mensageria distribuída (Kafka/RabbitMQ) e banco de dados em cluster nesta etapa.
+- **Justificativa:** O problema central no MVP é a integração semântica e a clareza das decisões operacionais. Adicionar complexidade distribuída consumiria tempo sem agregar valor ao operador.
+
+### DEC-005: Framework de Interface de Usuário (Frontend)
+- **Status:** Aceita
+- **Responsável:** Helcio Nogueira
+- **Data:** 2026-10-29
+- **Contexto:** Definição da stack tecnológica da Camada 6 (Interface AquaGraph) para suportar as duas telas operacionais (*Monitoramento/Diagnóstico* e *Simulação/Planejamento*).
+- **Decisão:** Adoção de **Web App em Python com Streamlit** (Opção A aprovada pelo Product Owner).
+- **Justificativa:** Maximiza a velocidade de entrega do MVP, unifica 100% da stack em Python 3.12 (eliminando overhead de toolchain Node.js/TypeScript), facilita a integração direta em memória com os serviços de aplicação e permite demonstrar mapas e gráficos interativos no navegador.
+- **Consequências:** A implementação da interface será concentrada em `src/ui/` utilizando Streamlit e componentes de visualização geográfica compatíveis (ex.: Folium / Pydeck / Plotly).
+
+### DEC-006: Estratégia de Persistência no MVP
+- **Status:** Proposta Técnica (Reversível)
+- **Responsável:** Equipe Técnica
+- **Data:** 2026-10-29
+- **Contexto:** Armazenamento das entidades e resultados na Etapa A.
+- **Decisão:** Utilização de `DataStore` em memória com carga/salvamento em arquivos estruturados JSON e GeoJSON.
+- **Justificativa:** Dispensa setup de SGDB, simplifica o reset de cenários em demonstrações e facilita versionamento dos mocks no Git. A transição para SQLite ou PostgreSQL nas Etapas B/C será transparente por trás da interface de persistência.
+- **Consequências:** Persistência leve e portátil para o MVP.
+
+### DEC-007: Sistema Geodésico de Referência (CRS)
+- **Status:** Proposta Técnica (Reversível)
+- **Responsável:** Equipe Técnica
+- **Data:** 2026-10-29
+- **Contexto:** Unificação de coordenadas geográficas de diferentes cadastros GIS.
+- **Decisão:** Armazenamento interno padronizado em WGS84 (`EPSG:4326`) em formato GeoJSON. Projeções métricas locais (como SIRGAS 2000 UTM) serão utilizadas apenas em funções de cálculo de distâncias físicas quando necessário.
+
+### DEC-008: Ponderação Provisória de Priorização Preventiva
+- **Status:** DECISÃO PENDENTE / EM ESTUDO (Aguardando análise detalhada de Helcio Nogueira)
+- **Responsável:** Helcio Nogueira
+- **Data:** 2026-10-29
+- **Contexto:** Mecanismo de pontuação de prioridade preventiva de ativos tubulares para ordenação de inspeções na Tela 1.
+- **Situação:** O Product Owner optou por manter a ponderação formal em aberto para estudar mais a fundo os fatores e sensibilidades operacionais antes de bater o martelo nos coeficientes definitivos.
+- **Diretriz Provisória para o MVP:** Manter a implementação do serviço `PriorityCalculationService` com fórmula aberta, transparente e **pesos 100% configuráveis via parâmetros/sliders na interface**. Dessa forma, o desenvolvimento avança sem impor coeficientes rígidos ou fechados.
+
+### DEC-009: Adoção da Arquitetura Lógica de Referência em Seis Camadas
+- **Status:** Aceita
+- **Responsável:** Helcio Nogueira
+- **Data:** 2026-10-29
+- **Contexto:** Necessidade de estruturar a separação entre fontes heterogêneas, núcleo de integração, modelo digital versionado, motores analíticos de decisão, assistente de IA e apresentação em duas telas.
+- **Decisão:** Adoção formal do modelo em 6 camadas lógicas como referência arquitetural do AquaGraph.
+- **Consequências:** Todas as especificações e contratos respeitam estritamente essas fronteiras de responsabilidade. As camadas representam papéis conceituais e não exigem processos distribuídos nem múltiplos bancos de dados no MVP.
+
+### DEC-010: Modelo e Infraestrutura para o Assistente de IA Local
+- **Status:** Aceita
+- **Responsável:** Helcio Nogueira
+- **Data:** 2026-10-29
+- **Contexto:** Exigências de privacidade, sigilo e soberania sobre dados de redes de abastecimento (infraestrutura crítica) para a Camada 5 (Assistente de IA).
+- **Decisão:** Execução local via **Ollama**, utilizando especificamente o modelo **Nemotron 3 Nano 4B** (~2,8–2,9 GB de download).
+- **Justificativa:** Modelo compacto, de alta eficiência para tarefas de raciocínio estruturado e tool calling, com footprint de memória leve (~3 GB), viabilizando inferência local rápida em notebooks convencionais sem dependência de nuvem externa.
+- **Consequências:** A implementação da funcionalidade `F09` terá como alvo a interface REST local do Ollama (`http://localhost:11434`), configurando o modelo `nemotron-3-nano:4b` com fallback seguro para mensagens de indisponibilidade caso o daemon do Ollama não esteja ativo em tempo de execução.
+
+### DEC-011: Desacoplamento e Não-Obrigatoriedade do Assistente de IA
+- **Status:** Aceita
+- **Responsável:** Helcio Nogueira
+- **Data:** 2026-10-29
+- **Contexto:** Evitar que a indisponibilidade ou latência de um modelo de linguagem prejudique a operação central da aplicação.
+- **Decisão:** A interface acessa o Modelo Digital e os motores analíticos diretamente via serviços de aplicação. O assistente de IA atua como componente auxiliar e não é dependência mandatória de nenhuma tela, alerta, cálculo de prioridade ou simulação.
+
+### DEC-012: Perfil do Usuário e Foco de Valor de Mercado
+- **Status:** Aceita
+- **Responsável:** Helcio Nogueira
+- **Data:** 2026-10-29
+- **Contexto:** Definição do usuário-alvo prioritário e do perfil comprador para orientar narrativa, requisitos operacionais e casos de uso do AquaGraph.
+- **Decisão:** Foco estrito em **profissionais técnicos e de engenharia de operadoras de saneamento básico (concessionárias privadas e autarquias públicas)** — Opção A aprovada.
+- **Justificativa:** São as entidades que efetivamente operam as redes de distribuição, detêm a posse dos dados de telemetria/SCADA e executam as ordens de serviço de manutenção em campo. Afasta-se a premissa de que prefeituras operam diretamente a rede, evitando desvio de escopo para dashboards burocráticos.
+

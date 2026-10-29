@@ -1,0 +1,129 @@
+# ==============================================================================
+# AquaGraph — .gitignore
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# 1. Ambientes Virtuais Python
+# ------------------------------------------------------------------------------
+.venv/
+venv/
+env/
+ENV/
+env.bak/
+venv.bak/
+
+# ------------------------------------------------------------------------------
+# 2. Bytecode, Compilação e Caches do Python
+# ------------------------------------------------------------------------------
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+share/python-wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+
+# ------------------------------------------------------------------------------
+# 3. Testes, Linters e Cobertura de Código
+# ------------------------------------------------------------------------------
+.cache
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+.tox/
+.nox/
+coverage.xml
+*.cover
+*.py,cover
+.hypothesis/
+.mypy_cache/
+.ruff_cache/
+
+# ------------------------------------------------------------------------------
+# 4. Streamlit (Caches e Segredos Locais)
+# ------------------------------------------------------------------------------
+.streamlit/secrets.toml
+.streamlit/cache/
+
+# ------------------------------------------------------------------------------
+# 5. Modelagem Hidráulica (Arquivos Temporários do EPANET / WNTR)
+# ------------------------------------------------------------------------------
+# Relatórios e binários de simulação gerados dinamicamente em runtime
+*.rpt
+*.out
+*.bin
+temp_*.inp
+simulation_temp/
+
+# ------------------------------------------------------------------------------
+# 6. Modelos de IA e Pesos Locais (Ollama / GGUF)
+# ------------------------------------------------------------------------------
+*.gguf
+*.safetensors
+models/weights/
+
+# ------------------------------------------------------------------------------
+# 7. Variáveis de Ambiente e Segredos
+# ------------------------------------------------------------------------------
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+
+# ------------------------------------------------------------------------------
+# 8. IDEs, Editores e Ferramentas de Desenvolvimento
+# ------------------------------------------------------------------------------
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+.idea/
+*.sublime-project
+*.sublime-workspace
+*.swp
+*.swo
+*~
+
+# ------------------------------------------------------------------------------
+# 9. Arquivos de Sistema Operacional
+# ------------------------------------------------------------------------------
+# Windows
+Thumbs.db
+Thumbs.db:encryptable
+ehthumbs.db
+ehthumbs_vista.db
+*.stackdump
+[Dd]esktop.ini
+$RECYCLE.BIN/
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+
+# ------------------------------------------------------------------------------
+# 10. Logs e Arquivos Temporários
+# ------------------------------------------------------------------------------
+*.log
+*.tmp
+*.bak
+scratch/
+

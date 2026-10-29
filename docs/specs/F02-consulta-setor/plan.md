@@ -1,0 +1,99 @@
+# F02 — Plano de Implementação: Consultar Rede por Setor
+
+## Componentes Afetados
+
+| Componente | Status | Descrição |
+|---|---|---|
+| `MapViewer` | **Novo** | Componente de visualização de mapa com camadas, destaque de setor e exibição de trechos/sensores |
+| `SectorDashboard` | **Novo** | Painel de indicadores do setor selecionado (sensores, alertas, ocorrências) |
+| `NetworkQueryService` | **Novo** | Serviço de consulta à rede: listagem de setores e detalhamento por setor |
+
+## Contratos
+
+### Serviços
+
+```
+NetworkQueryService.get_sectors() -> list[SectorSummary]
+NetworkQueryService.get_sector_detail(sector_id: str) -> SectorDetail
+```
+
+### Estruturas de dados
+
+```
+SectorSummary:
+  id: str
+  nome: str
+  num_sensores: int
+  num_alertas: int
+  num_ocorrencias_abertas: int
+
+SectorDetail:
+  setor: Setor
+  trechos: list[Trecho]
+  nos: list[Nó]
+  sensores: list[Sensor]
+  ocorrencias: list[Ocorrência]
+  alertas: list[Alerta]
+```
+
+### Tipos de alerta derivados
+
+| Tipo | Condição |
+|---|---|
+| Sensor sem comunicação | `sensor.status_comunicacao != "ativo"` |
+| Leitura desatualizada | `leitura.atualidade == "desatualizada"` |
+| Ocorrência aberta | `ocorrencia.status in ("detectada", "em_investigacao")` |
+
+## Dependências
+
+| Dependência | Tipo | Status |
+|---|---|---|
+| F01 (dados carregados) | Feature | Pré-requisito |
+| DEC-005 (framework de interface) | Decisão | **Aceita (Streamlit)** |
+
+## Proposta Técnica
+
+### Backend (NetworkQueryService)
+
+- Módulo Python que consulta o `DataStore` (criado em F01).
+- Filtros por `setor_id` para todas as entidades (trechos, nós, sensores, ocorrências).
+- Alertas são **derivados** a partir dos dados no momento da consulta:
+  - Sensores com `status_comunicacao != "ativo"`.
+  - Leituras com `atualidade = "desatualizada"`.
+  - Ocorrências com status aberto.
+
+### Frontend (MapViewer + SectorDashboard)
+
+- Implementação baseada em **Streamlit** (DEC-005) em `src/ui/`.
+- Visualização do mapa interativo com Folium / Pydeck integrado ao Streamlit.
+- Sincronização: a seleção de setor dispara atualização em todos os componentes visuais (mapa, painel, lista de ocorrências, resumo de alertas).
+
+### Fluxo de interação
+
+```mermaid
+sequenceDiagram
+    actor U as Usuário
+    participant M as MapViewer
+    participant D as SectorDashboard
+    participant S as NetworkQueryService
+    participant DS as DataStore
+
+    U->>M: Seleciona Setor Alpha
+    M->>S: get_sector_detail("setor-alpha")
+    S->>DS: Consulta trechos, nós, sensores, ocorrências
+    DS-->>S: Dados filtrados
+    S->>S: Deriva alertas
+    S-->>M: SectorDetail
+    M->>M: Centraliza mapa, destaca limites, exibe trechos/sensores
+    M->>D: Atualiza painel com SectorDetail
+    D->>D: Exibe indicadores, ocorrências, alertas
+```
+
+## Validação
+
+| Tipo | Descrição | Resultado Esperado |
+|---|---|---|
+| Unitário | Carregar mocks, selecionar Setor Alpha | Apenas dados do Setor Alpha retornados |
+| Unitário | Trocar para Setor Beta | Isolamento completo — nenhum dado do Setor Alpha presente |
+| Unitário | Setor sem sensores | Retorna lista vazia de sensores (não erro) |
+| Integração | Troca de setor end-to-end | Mapa, painel e listas sincronizados com novo setor |
