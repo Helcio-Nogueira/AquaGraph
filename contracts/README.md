@@ -954,7 +954,7 @@ Representa uma recomendação gerada pelo sistema para instalação, realocaçã
 
 ### 2.13 AvaliaçãoPrioridade
 
-Representa a avaliação de prioridade de um trecho para intervenção, considerando fatores como idade, material, histórico de ocorrências e criticidade hidráulica.
+Representa a avaliação de prioridade de um trecho para intervenção. Na F07, a avaliação deve identificar o modelo, o dataset, o horizonte de 12 meses, os fatores explicativos e as lacunas cadastrais. Não deve ser interpretada como fórmula heurística de pesos nem como probabilidade calibrada sem evidência.
 
 #### Campos
 
@@ -963,20 +963,26 @@ Representa a avaliação de prioridade de um trecho para intervenção, consider
 | `id` | string | ✅ | ❌ | — | Identificador único da avaliação |
 | `trecho_id` | string (FK→Trecho) | ✅ | ❌ | — | Trecho avaliado |
 | `score_prioridade` | float (0.0–1.0) | ✅ | ❌ | — | Pontuação de prioridade (1.0 = máxima prioridade) |
-| `fatores` | list[FatorPrioridade] | ✅ | ❌ | — | Fatores que compõem a pontuação |
+| `fatores` | list[FatorPrioridade] | ✅ | ❌ | — | Fatores e contribuições explicativas da avaliação |
 | `categoria` | enum | ✅ | ❌ | — | Classificação resultante |
 | `recomendacao` | string | ✅ | ❌ | — | Recomendação textual de ação |
 | `data_avaliacao` | datetime ISO 8601 | ✅ | ❌ | — | Data de realização da avaliação |
 | `validade_ate` | datetime ISO 8601 | ✅ | ❌ | — | Data de validade da avaliação (reavaliação necessária após) |
 | `fonte` | string | ✅ | ❌ | — | Módulo ou processo que gerou a avaliação |
+| `modelo_id` | string | ✅ | ❌ | — | Identificador e versão do modelo ou baseline usado |
+| `dataset_id` | string | ✅ | ❌ | — | Identificador e versão do conjunto de dados |
+| `horizonte_meses` | integer | ✅ | ❌ | meses | Horizonte da previsão; F07 exige 12 |
+| `propensao_falha_12m` | float | ✅ | ❌ | 0–1 | Propensão estimada; não é probabilidade calibrada por padrão |
+| `fatores_ausentes` | list[string] | ✅ | ❌ | — | Atributos ausentes ou não confiáveis |
+| `incerteza_cadastral` | enum | ✅ | ❌ | — | Classificação da incerteza da avaliação |
 
 #### Subestrutura: FatorPrioridade
 
 | Campo | Tipo | Obrigatório | Descrição |
 |---|---|---|---|
 | `nome` | string | ✅ | Nome do fator (ex.: `idade`, `material`, `historico_ocorrencias`, `criticidade_hidraulica`) |
-| `peso` | float | ✅ | Peso do fator no cálculo (0.0–1.0) |
-| `valor` | float | ✅ | Valor normalizado do fator (0.0–1.0) |
+| `peso` | float | ❌ | Peso configuracional legado, não usado para declarar modelo preditivo |
+| `valor` | float/string/null | ✅ | Valor observado, ausente ou contribuição normalizada |
 | `descricao` | string | ✅ | Descrição textual da contribuição |
 
 #### Enumerações
@@ -989,8 +995,12 @@ Representa a avaliação de prioridade de um trecho para intervenção, consider
 
 - `id` deve ser **único** em todo o sistema.
 - `trecho_id` deve referenciar um `Trecho` existente.
-- A soma dos `peso` em `fatores` deve ser igual a 1.0 (± tolerância de 0.01).
 - `validade_ate` deve ser > `data_avaliacao`.
+- `horizonte_meses` deve ser 12 para avaliações F07.
+- `modelo_id` e `dataset_id` não podem ser omitidos, mesmo em saída ilustrativa.
+
+> [!WARNING]
+> O exemplo abaixo usa a forma legada `peso`/`valor` e deve ser migrado antes da implementação da F07. Ele não constitui evidência de modelo treinado.
 
 #### Exemplo JSON
 
@@ -1175,11 +1185,18 @@ Para além das entidades persistidas, a interação entre as 6 camadas do AquaGr
 - **Saída:** Objeto `RecomendacaoSensor` com campo `sem_ganho` (`true`/`false`) e justificativa técnica (**CA-008**).
 
 #### C. Risco de Falhas (`RiskEngine`)
-- **Assinatura:** `calculate_preventive_priorities(setor_id: str, pesos: map[str, float]) -> list[AvaliacaoPrioridade]`
-- **Entrada:** Setor e ponderação de fatores de deterioração.
-- **Saída:** Lista de avaliações explicáveis com separação estrita de fatores presentes e ausentes (**CA-009**).
+- **Assinatura:** `calculate_preventive_priorities(setor_id: str, reference_time: datetime, model_version: str) -> list[AvaliacaoPrioridade]`
+- **Entrada:** Setor, instante de referência e versão do modelo/dataset elegíveis.
+- **Saída:** Lista de avaliações preditivas para 12 meses, com fatores explicativos, fatores ausentes, incerteza e indicação de calibração (**CA-009**).
+- **Invariante:** A avaliação usa apenas dados disponíveis no instante de referência e divisão temporal registrada; uma saída ilustrativa não pode ser apresentada como modelo treinado.
 
-#### D. Simulação Hidráulica (`SimulationEngine`)
+#### D. Detecção e localização experimental (`LeakDetectionEngine`)
+- **Assinatura:** `detect_and_localize(setor_id: str, observation_window: IntervaloTempo, model_version: str) -> ResultadoDeteccao`
+- **Entrada:** Leituras disponíveis, condições operacionais conhecidas e versão do modelo/baseline.
+- **Saída:** Alerta possível, score identificado como calibrado ou não, trechos/regiões candidatos, evidências e incerteza (**CA-014**, **CA-015**).
+- **Invariante:** Não acessa rótulos, parâmetros ocultos ou dados posteriores ao instante de inferência.
+
+#### E. Simulação Hidráulica (`SimulationEngine`)
 - **Assinatura:** `run_simulation(cenario_id: str) -> list[ResultadoSimulacao]`
 - **Entrada:** Identificador do cenário (base ou alternativo).
 - **Saída:** Resultados nodais de pressão e lineares de vazão/velocidade rotulados como `simulado` (Etapa B) ou `ilustrativo` (Etapa A).

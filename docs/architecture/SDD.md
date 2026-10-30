@@ -24,12 +24,12 @@
   - 1 setor principal (Setor Alpha) com investigação completa de ocorrência e lacunas deliberadas de cadastro.
   - 1 setor mínimo (Setor Beta) para validação de filtros e isolamento.
   - 2 telas conectadas: *Monitoramento e Diagnóstico* (com priorização preventiva integrada) e *Simulação e Planejamento*.
-  - Comparação de cenários operacionais ilustrativos e posicionamento de sensores virtuais.
+  - Comparação de cenários operacionais ilustrativos, detecção/localização experimental e posicionamento de sensores virtuais.
   - Priorização preventiva explicável por modelo preditivo de falhas (DEC-008), com horizonte de 12 meses, validação temporal e índice explícito de incerteza cadastral.
   - Registro de resultados de inspeções de campo (retroalimentando histórico).
 - **Fora de Escopo:**
   - Envio de comandos acidentais ou controle operacional de rede física.
-  - Retreinamento automático de Machine Learning no MVP.
+  - Retreinamento automático de Machine Learning no MVP; treinamento experimental controlado e versionado pode existir quando houver dados elegíveis.
   - Conexão em tempo real com APIs proprietárias de terceiros (usar mocks na Etapa A).
   - Simulação física de ruído acústico de vazamentos no EPANET.
 
@@ -85,6 +85,7 @@ Para o diagrama estrutural completo, matriz detalhada de responsabilidades e reg
 - Registro de Decisões de Arquitetura (ADRs): [`docs/decisoes.md`](../decisoes.md).
 - Registro de Pendências e Questões Abertas: [`docs/pendencias.md`](../pendencias.md).
 - Roadmap das Etapas A, B e C: [`docs/roadmap.md`](../roadmap.md).
+- Auditoria de estado e evidências: [`docs/auditoria.md`](../auditoria.md).
 
 ## 8. Governança SDD e Fronteiras dos Agentes
 

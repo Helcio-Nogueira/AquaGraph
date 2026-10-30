@@ -26,7 +26,7 @@ flowchart LR
         F04 --> F08["F08: Registro Campo"]
     end
 
-    subgraph EB ["Etapa B: Integração Hidráulica"]
+    subgraph EB ["Etapa B: Integração Hidráulica e Net3"]
         direction TB
         EB1["WNTRSimulationAdapter"] --> EB2["Execução Real .INP / EPANET"]
         EB2 --> EB3["Diferenciação Visual Calculado vs Ilustrativo"]
@@ -57,6 +57,7 @@ Construir uma vertical slice completa, navegável e demonstrável com duas telas
   - *Tela 2: Simulação e Planejamento de Sensores* (cenários operacionais e posicionamento virtual).
 - **Resultados Ilustrativos Identificados:** Todos os cálculos hidráulicos usam mocks pré-gerados devidamente rotulados como `ILUSTRATIVO`.
 - **Modelo Preditivo Auditável:** A priorização preventiva usa o modelo aprovado na DEC-008, com fatores explicáveis, horizonte de 12 meses, validação temporal e incerteza cadastral explicitada; mocks não são evidência de treinamento ou calibração operacional.
+- **Estado de implementação:** A Etapa A está especificada, mas não implementada/verificada no repositório auditado. Os arquivos de mock são planejados em `mocks/README.md`; seus dados concretos ainda não estão presentes.
 
 ---
 
@@ -73,6 +74,7 @@ Construir uma vertical slice completa, navegável e demonstrável com duas telas
 | **F06** | Avaliar pontos de medição | Posicionamento de sensor virtual e cálculo de ganho de discriminação | F05 |
 | **F08** | Registrar resultados de campo | Registro de laudos de inspeção e intervenção, atualizando estados e fechando o ciclo "Aprende" | F01, F04 |
 | **F09** | Assistente de IA Contextual (LLM Local) | Explicação de diagnósticos, resumos de ativos e apoio a cenários (Incremento Separado / Opcional) | F01 a F08, DEC-009 |
+| **F10** | Detecção e localização experimental | Detector de possíveis vazamentos atuais e ranking de candidatos, separado da previsão F07 | F01, F04, F05 |
 
 ### Ordem Recomendada de Execução:
 1. **F01** $\to$ Fundacional (unifica os dados e habilita todas as demais).
@@ -84,6 +86,7 @@ Construir uma vertical slice completa, navegável e demonstrável com duas telas
 7. **F06** $\to$ Planejamento e posicionamento de sensores virtuais.
 8. **F08** $\to$ Registro de inspeções de campo e aprendizado histórico.
 9. **F09** $\to$ Assistente de IA (adicionado como camada de suporte cognitivo após as telas e serviços estarem estáveis).
+10. **F10** $\to$ Detecção/localização experimental com dados e cenários independentes; pode avançar após os contratos de medição da F01.
 
 ---
 
@@ -97,6 +100,7 @@ Substituir os resultados ilustrativos por execução numérica real de simulaç�
 - Execução de simulações em regime permanente e período estendido (EPS).
 - Suporte a cenários dinâmicos de quebra, vazamento em orifício e manobras de válvulas reais.
 - Diferenciação visual clara entre simulação calculada (`calculado_wntr`) e ilustrativa.
+- Inspeção da Net3 deve preceder sua utilização: origem, hash, unidades, elementos, condições de contorno e alterações experimentais serão registrados. Sem o `.inp`, a tarefa permanece bloqueada.
 
 ---
 

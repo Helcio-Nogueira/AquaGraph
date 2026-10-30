@@ -166,6 +166,7 @@ flowchart LR
 - **Saídas:** Lista de ocorrências, evidências estruturadas, hipóteses concorrentes e trechos candidatos.
 - **Limites e Regras:** Anomalia $\neq$ vazamento confirmado. Não fornece localização pontual exata. Se os dados forem insuficientes para discriminar hipóteses, aponta-as expressamente como **indistinguíveis** (**CA-007**).
 - **MVP vs Futuro:** No MVP, consome ocorrências com evidências mock estruturadas e regras de gradiente simples; futuramente integrará algoritmos de balanço hídrico de DMA e inteligência baseada em modelos.
+- **Separação F10:** Detecção de possível vazamento atual, localização de candidatos e prognóstico F07 são capacidades distintas, com entradas, rótulos, horizontes e métricas próprios. Um score de detecção/localização não é probabilidade calibrada sem avaliação específica.
 
 #### Módulo B: Observabilidade (Planejamento de Sensores)
 - **Responsabilidade:** Avaliar a cobertura de observação da rede e quantificar o ganho de informação trazido por novos pontos de monitoramento (sensores virtuais).

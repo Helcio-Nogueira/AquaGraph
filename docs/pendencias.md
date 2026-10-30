@@ -28,6 +28,8 @@ Este registro mapeia formalmente todas as incertezas, decisões dependentes de a
 | **PND-007** | Escopo e viabilidade de modelagem de sensores acústicos | **Baixo:** acústica requer modelo complementar não nativo do EPANET | Equipe Técnica | Manter fora do MVP (Etapa A/B) e tratar no roadmap futuro | **Postergar para Etapa C** |
 | **PND-008** | Formalização do horizonte temporal e evento de falha para ML | **Baixo:** especificação do target e split temporal do modelo | Helcio Nogueira | Definição de evento, horizonte e ausência de data leakage | **RESOLVIDA (Evento: rompimento com reparo; Horizonte: 12 meses; Split temporal — DEC-008)** |
 | **PND-009** | Seleção de modelo e infraestrutura para Assistente de IA Local (Camada 5) | **Médio:** (não bloqueia MVP; afeta o incremento F09) | Helcio Nogueira | Escolha de runtime local e modelo balanceado em footprint | **RESOLVIDA (Ollama local com Nemotron 3 Nano 4B — DEC-010)** |
+| **PND-010** | Disponibilização e inspeção do arquivo Net3 `.inp` | **Alto:** bloqueia a execução e a evidência do experimento hidráulico Net3 | Equipe Técnica / Helcio | Fornecer o arquivo, origem, licença/uso permitido e referência de versão/hash | **Aberta — bloqueio comprovado na auditoria de 2026-10-30** |
+| **PND-011** | Elegibilidade da base temporal para treinar e avaliar F07 | **Alto:** impede declarar propensão de falha calibrada em 12 meses | Helcio Nogueira / Equipe Técnica | Histórico com ativos sem falha, períodos de observação e eventos datados; registrar decisão sobre dependência `scikit-learn` | **Aberta — não bloqueia contratos e testes de estrutura** |
 
 ---
 
@@ -53,4 +55,3 @@ Este registro mapeia formalmente todas as incertezas, decisões dependentes de a
 ### PND-009: Modelo e Runtime do Assistente de IA Local (Resolvida via DEC-010)
 - **Decisão:** Aprovada a **Opção A** pelo Product Owner Helcio Nogueira.
 - **Resolução:** Inferência 100% local via **Ollama**, utilizando o modelo **Nemotron 3 Nano 4B** (~2,8–2,9 GB de download). Garante privacidade total de dados críticos e execução fluida em computadores de demonstração.
-

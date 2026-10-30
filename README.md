@@ -72,6 +72,8 @@ Todas as decisões, modelos e tarefas do projeto estão documentados e versionad
 
 ---
 
-## 4. Próxima Etapa de Desenvolvimento
+## 4. Estado Verificado e Próxima Etapa
 
-A documentação preparatória está **100% concluída e estabilizada**. A implementação do código de aplicação aguarda autorização formal do Product Owner (Helcio Nogueira), tendo como ponto de partida a funcionalidade **`F01: Integrar e normalizar dados demonstrativos`** (tarefa `T01-01`).
+A estrutura SDD e os contratos estão documentados, mas a implementação ainda **não está verificada**. Na auditoria de 2026-10-30, não foram encontrados diretórios `src/` ou `tests/` rastreados, datasets concretos em `mocks/` nem arquivo `.inp` da Net3 no repositório. Portanto, as funcionalidades estão classificadas como especificadas ou planejadas, não como implementadas.
+
+O ponto de partida recomendado é a funcionalidade **`F01: Integrar e normalizar dados demonstrativos`**, tarefa `T01-01`, após a consolidação dos contratos e a criação dos primeiros testes executáveis. Consulte o [relatório de auditoria](docs/auditoria.md) para o estado detalhado e as limitações da evidência.

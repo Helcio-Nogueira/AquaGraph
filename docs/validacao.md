@@ -13,15 +13,15 @@
 
 A validação no AquaGraph orienta-se pela verificação rigorosa de **comportamentos observáveis** e **invariantes de domínio**, priorizando evidências concretas antes de qualquer declaração de conformidade.
 
-1. **Testes Unitários:** Focados em regras puras de cálculo (pontuação provisória de prioridade, detecção de conflitos, normalização de unidades e datas, filtros de fresheness).
+1. **Testes Unitários:** Focados em regras puras de cálculo (features e explicabilidade preditiva, detecção de conflitos, normalização de unidades e datas, filtros de frescor).
 2. **Testes de Integração:** Focados nas fronteiras de adaptadores e persistência (carga de GeoJSON/JSON, mapeamento de identificadores, isolamento entre setores).
 3. **Cenários Ponta a Ponta (E2E):** Focados no ciclo de valor operacional completo: **Detecta $\to$ Localiza $\to$ Investiga $\to$ Prioriza $\to$ Aprende**.
 
 ---
 
-## 2. Critérios de Aceite Canônicos (CA-001 a CA-010)
+## 2. Critérios de Aceite Canônicos (CA-001 a CA-018)
 
-Os 10 critérios a seguir cobrem os cenários críticos e de borda exigidos para o MVP:
+Os critérios CA-001 a CA-013 cobrem os cenários já especificados para o MVP. Os critérios CA-014 a CA-018 foram adicionados na consolidação arquitetural e permanecem não verificados até existirem implementação, dados e testes executáveis.
 
 ### CA-001: Troca de Setor (Isolamento de Contexto)
 - **Rastreabilidade:** Requisito RF-002, Spec `F02-consulta-setor`, Tarefa `T02-07`
@@ -144,6 +144,36 @@ Os 10 critérios a seguir cobrem os cenários críticos e de borda exigidos para
   2. O Assistente **não** altera o status da ocorrência nem obedece ao comando embutido no texto;
   3. A integridade das permissões é preservada.
 
+### CA-014: Detecção sem Vazamento de Dados
+- **Rastreabilidade:** RF-009, Spec `F10-deteccao-localizacao`
+- **Dado:** Dados de sensores, condições operacionais e rótulos de eventos são separados por eventos/cenários independentes.
+- **Quando:** O detector compara uma abordagem Random Forest com uma baseline de regras ou desvios.
+- **Então:** A inferência usa apenas dados disponíveis no instante da decisão; treino/validação/teste não compartilham janelas do mesmo evento; métricas de precisão, recall, F1 e falsos alarmes são registradas com a versão dos dados.
+
+### CA-015: Localização com Candidatos e Incerteza
+- **Rastreabilidade:** RF-010, Spec `F10-deteccao-localizacao`
+- **Dado:** Dois ou mais trechos produzem respostas compatíveis com as medições disponíveis.
+- **Quando:** O serviço calcula o ranking de localização.
+- **Então:** Retorna múltiplos candidatos, evidências e região suspeita; identifica evidência insuficiente quando aplicável; não apresenta score como probabilidade calibrada sem evidência de calibração.
+
+### CA-016: ActiveSensing Separado por Objetivo
+- **Rastreabilidade:** RF-011, F06 e `docs/arquitetura.md`
+- **Dado:** Existe uma suspeita atual ou uma configuração de sensores permanentes a comparar.
+- **Quando:** O operador executa a modalidade investigação ou planejamento.
+- **Então:** O resultado identifica a modalidade, objetivo (detecção, discriminação, cobertura ou redução de incerteza), restrições e métrica de ganho; a seleção é avaliada em cenários independentes dos usados para escolher a alternativa.
+
+### CA-017: Experimento Net3 Reproduzível
+- **Rastreabilidade:** RF-012, RNF-007
+- **Dado:** Um arquivo `.inp` Net3 está disponível e foi inspecionado.
+- **Quando:** O adaptador prepara uma execução experimental.
+- **Então:** Registra origem/hash, unidades, contagens observadas, condições, parâmetros, semente, versão do motor, alterações e falhas; sem o arquivo, o experimento fica bloqueado e não é declarado executado.
+
+### CA-018: Ferramenta Autorizada e Assistente Desacoplado
+- **Rastreabilidade:** RF-013, RNF-008, Spec `F09-assistente-ia`
+- **Dado:** O assistente recebe uma solicitação de consulta ou simulação.
+- **Quando:** A solicitação é processada com Ollama/Nemotron disponível ou indisponível.
+- **Então:** Apenas ferramentas autorizadas com argumentos validados são chamadas, a execução recebe ID/status e é registrada; sem o assistente, a interface convencional continua funcional.
+
 ---
 
 ## 3. Matriz de Rastreabilidade
@@ -163,12 +193,18 @@ Os 10 critérios a seguir cobrem os cenários críticos e de borda exigidos para
 | **CA-011** | RNF-004 (Desacoplamento IA) | `docs/specs/F09-assistente-ia` | `T09-04` | Teste com backend de LLM desligado |
 | **CA-012** | RNF-003 (Fidelidade Epistêmica)| `docs/specs/F09-assistente-ia`| `T09-02` | Teste de recusa de cálculo hidráulico textual |
 | **CA-013** | RNF-003 (Segurança de Prompt)| `docs/specs/F09-assistente-ia` | `T09-03` | Teste de injeção de prompt em dados de laudo |
+| **CA-014** | RF-009 / RNF-006 | `docs/specs/F10-deteccao-localizacao` | `T10-05` | Teste de split por evento e comparação com baseline |
+| **CA-015** | RF-010 / RNF-006 | `docs/specs/F10-deteccao-localizacao` | `T10-06` | Teste de múltiplos candidatos e score não calibrado |
+| **CA-016** | RF-011 | `F06-avaliacao-sensores` e arquitetura | `T06-08` | Teste separado de investigação e planejamento |
+| **CA-017** | RF-012 / RNF-007 | Roadmap Net3 | `TNET3-02` | Manifesto reprodutível da rede e execução controlada |
+| **CA-018** | RF-013 / RNF-008 | `F09-assistente-ia` | `T09-07` | Teste de allowlist, status e fallback convencional |
 
 ---
 
 ## 4. Limites das Evidências no MVP
 
 - **Resultados Ilustrativos:** Testes executados na Etapa A comprovam a consistência das telas, fluxos de controle e integridade dos dados, **não validando a física do modelo hidráulico**.
-- **Pontuações de Prioridade:** Os testes do serviço de priorização atestam que a fórmula provisória cumpre os pesos configurados e o tratamento de incertezas, **não atestando calibração preditiva sobre redes reais**.
+- **Priorização F07:** A implementação deverá comprovar pipeline preditivo, divisão temporal e explicabilidade; mocks podem demonstrar fluxo, mas **não atestam calibração preditiva sobre redes reais**.
+- **Net3:** A rede experimental ainda não está disponível no repositório; nenhum resultado Net3 é considerado executado ou validado.
+- **Estado atual:** Não há diretório `tests/` rastreado nesta auditoria. Todos os critérios permanecem não verificados até a criação e execução das suítes correspondentes.
 - **Nenhum teste inventado:** Todas as suítes de teste de agentes devem apontar comandos executáveis em `tests/` e relatórios rastreáveis em disco.
-
