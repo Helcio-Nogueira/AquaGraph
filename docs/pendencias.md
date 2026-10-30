@@ -24,9 +24,9 @@ Este registro mapeia formalmente todas as incertezas, decisões dependentes de a
 | **PND-003** | Validação da hipótese de baixa integração entre sistemas no mercado | **Médio:** confirma a magnitude da dor relatada e calibra o discurso de valor | Helcio Nogueira | Realização de rodadas de validação com ao menos 2 a 3 profissionais de saneamento | **Aberta (Em andamento)** |
 | **PND-004** | Acesso e autorização para uso de dados reais de rede na Etapa C | **Alto:** (crítico apenas para a Etapa C; não bloqueia Etapas A e B) | Helcio Nogueira | Acordo de confidencialidade/parceria com companhia de saneamento ou uso de base aberta calibrada | **Pendente de Etapa** |
 | **PND-005** | Calibração dos limiares de atualidade (Freshness) para telemetria | **Médio:** afeta gatilhos de alerta de sensores desatualizados | Equipe Técnica / Helcio | Levantamento das rotinas de pooling típicas em SCADA de saneamento (proposta provisória: 2 horas) | **Em Análise** |
-| **PND-006** | Aprovação dos pesos definitivos da fórmula de priorização preventiva | **Médio:** calibra o ranking visual de ativos para manutenção no MVP | Helcio Nogueira | Estudo aprofundado pelo Helcio sobre sensibilidade dos fatores operacionais | **ABERTA (Em estudo pelo Helcio — implementação mantém pesos configuráveis)** |
+| **PND-006** | Metodologia de priorização preventiva de ativos da rede | **Médio:** calibra o ranking visual de ativos para manutenção no MVP | Helcio Nogueira | Definição da abordagem analítica de priorização | **RESOLVIDA (Opção C: Modelagem Preditiva de Machine Learning / Sobrevivência — DEC-008)** |
 | **PND-007** | Escopo e viabilidade de modelagem de sensores acústicos | **Baixo:** acústica requer modelo complementar não nativo do EPANET | Equipe Técnica | Manter fora do MVP (Etapa A/B) e tratar no roadmap futuro | **Postergar para Etapa C** |
-| **PND-008** | Formalização do horizonte temporal de modelos preditivos futuros | **Baixo:** (aplicável apenas para fases pós-MVP com Machine Learning) | Equipe Técnica | Definição rigorosa da janela temporal sem vazamento de dados pós-evento | **Postergar para Etapa C** |
+| **PND-008** | Formalização do horizonte temporal e evento de falha para ML | **Baixo:** especificação do target e split temporal do modelo | Helcio Nogueira | Definição de evento, horizonte e ausência de data leakage | **RESOLVIDA (Evento: rompimento com reparo; Horizonte: 12 meses; Split temporal — DEC-008)** |
 | **PND-009** | Seleção de modelo e infraestrutura para Assistente de IA Local (Camada 5) | **Médio:** (não bloqueia MVP; afeta o incremento F09) | Helcio Nogueira | Escolha de runtime local e modelo balanceado em footprint | **RESOLVIDA (Ollama local com Nemotron 3 Nano 4B — DEC-010)** |
 
 ---
@@ -41,9 +41,14 @@ Este registro mapeia formalmente todas as incertezas, decisões dependentes de a
 - **Decisão:** Aprovada a **Opção A** pelo Product Owner Helcio Nogueira.
 - **Resolução:** Adoção de **Web App em Python com Streamlit**, unificando a stack em Python 3.12, acelerando o desenvolvimento e viabilizando a demonstração interativa no navegador.
 
-### PND-006: Pesos da Fórmula de Priorização Preventiva (Em Aberto / Em Estudo)
-- **Status Atual:** O Product Owner optou por estudar mais a fundo os fatores operacionais antes de fixar coeficientes definitivos.
-- **Diretriz de Engenharia:** O serviço `PriorityCalculationService` implementará a fórmula de forma aberta e auditável, expondo os pesos como **parâmetros dinâmicos e configuráveis na interface da Tela 1**. Isso permite que o desenvolvimento avance imediatamente sem bloquear a entrega da funcionalidade F07.
+### PND-006 & PND-008: Abordagem de Priorização Preventiva e Modelagem de Falhas (Resolvidas via DEC-008)
+- **Decisão:** Aprovada a **Opção C** pelo Product Owner Helcio Nogueira.
+- **Resolução:** Adoção de modelagem preditiva de Machine Learning (Random Forest / Análise de Sobrevivência).
+  - *Evento de Falha:* Rompimento estrutural ou vazamento expressivo que exigiu ordem de reparo/substituição.
+  - *Horizonte Temporal:* 12 meses.
+  - *Validação Temporal:* Divisão cronológica dos dados (*train/test temporal split*) sem vazamento de dados pós-evento.
+  - *Explicabilidade:* Importância de variáveis calculada e apresentada para cada ativo.
+  - *Tratamento de Incerteza:* Dados incompletos ativam ajuste de incerteza, mantendo o ativo sob atenção preventiva (**CA-009**).
 
 ### PND-009: Modelo e Runtime do Assistente de IA Local (Resolvida via DEC-010)
 - **Decisão:** Aprovada a **Opção A** pelo Product Owner Helcio Nogueira.

@@ -179,7 +179,7 @@ flowchart LR
 - **Entradas:** Histórico de rompimentos do ativo e da vizinhança, material, idade/ano de assentamento, regime de pressão operacional e consequência estimada da falha (diâmetro nominal).
 - **Saídas:** Lista ordenada de trechos (`AvaliacaoPrioridade`), fatores explicativos presentes e ausentes e índice de incerteza cadastral.
 - **Limites e Regras:** Pontuação de prioridade $\neq$ probabilidade calibrada de falha. Ausência de histórico $\neq$ ausência de risco. Cadastro incompleto **não** reduz a prioridade (**CA-009**).
-- **MVP vs Futuro:** No MVP, fórmula ponderada transparente com pesos configuráveis e ajuste aditivo de incerteza; futuramente modelos estatísticos de sobrevivência e aprendizado supervisionado validados temporalmente.
+- **MVP vs Futuro:** No MVP, o motor preditivo de F07 é a abordagem aprovada pela **DEC-008**: Random Forest ou análise de sobrevivência, com horizonte de 12 meses, validação temporal estrita, explicabilidade por atributo e ajuste explícito de incerteza cadastral. Retreinamento automático e calibração contínua permanecem fora do MVP.
 
 #### Módulo D: Simulação (Cenários Hidráulicos)
 - **Responsabilidade:** Calcular o comportamento físico da rede sob condições de contorno alternativas (manobras, variações de demanda, vazamentos hipotéticos).

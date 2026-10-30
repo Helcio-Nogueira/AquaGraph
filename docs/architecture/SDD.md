@@ -25,7 +25,7 @@
   - 1 setor mínimo (Setor Beta) para validação de filtros e isolamento.
   - 2 telas conectadas: *Monitoramento e Diagnóstico* (com priorização preventiva integrada) e *Simulação e Planejamento*.
   - Comparação de cenários operacionais ilustrativos e posicionamento de sensores virtuais.
-  - Priorização preventiva explicável com fórmula transparente de pesos configuráveis.
+  - Priorização preventiva explicável por modelo preditivo de falhas (DEC-008), com horizonte de 12 meses, validação temporal e índice explícito de incerteza cadastral.
   - Registro de resultados de inspeções de campo (retroalimentando histórico).
 - **Fora de Escopo:**
   - Envio de comandos acidentais ou controle operacional de rede física.
@@ -85,3 +85,27 @@ Para o diagrama estrutural completo, matriz detalhada de responsabilidades e reg
 - Registro de Decisões de Arquitetura (ADRs): [`docs/decisoes.md`](../decisoes.md).
 - Registro de Pendências e Questões Abertas: [`docs/pendencias.md`](../pendencias.md).
 - Roadmap das Etapas A, B e C: [`docs/roadmap.md`](../roadmap.md).
+
+## 8. Governança SDD e Fronteiras dos Agentes
+
+A decisão PND-006 / DEC-008 não altera a separação de responsabilidades do SDD. A priorização preventiva é implementada como uma capacidade analítica distribuída entre papéis, com contratos e critérios de aceite aprovados pelo Papel 1:
+
+| Papel do agente | Responsabilidade em F07 / DEC-008 | Limites explícitos |
+|---|---|---|
+| **1. Especificação e Produto** | Manter `docs/decisoes.md`, `docs/pendencias.md`, `docs/specs/F07-priorizacao-manutencao/**`, requisitos e critérios de aceite. | Não implementa treinamento, inferência, UI ou testes de produção. Aprova alterações de comportamento e contratos em coordenação com o Product Owner. |
+| **2. Dados e Integração** | Fornecer os contratos e os dados de entrada do Modelo Digital: cadastro, material, ano de assentamento, diâmetro, extensão, pressão e histórico de falhas/intervenções, preservando proveniência e lacunas. | Não calcula risco, não treina modelos e não define apresentação. Dados mock não podem ser apresentados como base histórica real de treinamento. |
+| **3. Interface** | Integrar o ranking à Tela 1, exibindo propensão, fatores explicativos, fatores ausentes, horizonte de 12 meses e incerteza cadastral. | Não implementa fórmulas, treinamento, inferência ou regras de risco. Apenas consome `AvaliacaoPrioridade` e contratos aprovados. |
+| **4. Simulação e Análise** | Implementar `PredictiveFailureModel`, `PriorityCalculationService` e a explicabilidade do ranking conforme F07, incluindo Random Forest ou análise de sobrevivência quando houver dados elegíveis. | Não altera o estado observado, não acessa formatos proprietários diretamente e não declara calibração preditiva sem validação temporal. Não realiza retreinamento automático no MVP. |
+| **5. Validação** | Verificar CA-009, divisão temporal sem *data leakage*, horizonte de 12 meses, explicabilidade, tratamento de dados ausentes e distinção entre resultado ilustrativo e modelo treinado. | Não substitui evidência operacional por demonstração visual nem inventa métricas de desempenho. |
+
+### Contrato mínimo da priorização preditiva
+
+O Papel 4 deve consumir exclusivamente contratos do Modelo Digital e produzir uma avaliação que contenha, no mínimo:
+
+- propensão ou escore preditivo para falha no horizonte de 12 meses;
+- identificação e versão do modelo/dataset utilizado;
+- fatores que contribuíram para a avaliação e fatores ausentes;
+- índice e classificação de incerteza cadastral;
+- indicação explícita quando a saída for ilustrativa, não treinada ou não validada operacionalmente.
+
+Até existir uma base histórica elegível e uma validação temporal auditável, mocks servem apenas para testar fluxo, contratos e interface. Eles não podem sustentar a alegação de modelo treinado, acurácia ou calibração em rede real.

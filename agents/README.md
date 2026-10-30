@@ -133,6 +133,20 @@ flowchart TD
 
 **Responsabilidade:** Integração EPANET/WNTR, comparação de cenários, análise de posicionamento de sensores e scoring de prioridade.
 
+### Fronteira obrigatória para F07 / DEC-008
+
+O Papel 4 é o único responsável pela implementação do pipeline preditivo de risco de falhas (`PredictiveFailureModel` e `PriorityCalculationService`). Deve consumir somente os contratos do Modelo Digital fornecidos pelo Papel 2 e respeitar a especificação [`F07`](../docs/specs/F07-priorizacao-manutencao/spec.md):
+
+- usar horizonte de previsão de 12 meses e divisão temporal sem *data leakage*;
+- expor fatores explicativos e atributos ausentes em cada avaliação;
+- aplicar o tratamento de incerteza cadastral sem reduzir artificialmente a prioridade;
+- identificar saídas ilustrativas, não treinadas ou não validadas operacionalmente;
+- não executar retreinamento automático no MVP e não sobrescrever o estado observado.
+
+O Papel 4 não delega cálculo de risco à interface, ao Assistente de IA ou aos adaptadores de entrada. O uso de Random Forest ou análise de sobrevivência depende de dados históricos elegíveis e da dependência registrada na DEC-008; mocks não podem ser tratados como evidência de desempenho.
+
+O Papel 3 apenas apresenta o contrato de avaliação na Tela 1. O Papel 5 valida a divisão temporal, o tratamento de lacunas, a explicabilidade e os critérios CA-009, sem substituir testes por uma demonstração visual.
+
 ### Arquivos sob responsabilidade
 
 | Caminho                | Conteúdo                                            |

@@ -56,7 +56,7 @@ Construir uma vertical slice completa, navegável e demonstrável com duas telas
   - *Tela 1: Monitoramento e Diagnóstico* (com priorização preventiva integrada).
   - *Tela 2: Simulação e Planejamento de Sensores* (cenários operacionais e posicionamento virtual).
 - **Resultados Ilustrativos Identificados:** Todos os cálculos hidráulicos usam mocks pré-gerados devidamente rotulados como `ILUSTRATIVO`.
-- **Regras Transparentes e Configuráveis:** A fórmula de priorização é apresentada como hipótese de trabalho com pesos auditáveis.
+- **Modelo Preditivo Auditável:** A priorização preventiva usa o modelo aprovado na DEC-008, com fatores explicáveis, horizonte de 12 meses, validação temporal e incerteza cadastral explicitada; mocks não são evidência de treinamento ou calibração operacional.
 
 ---
 

@@ -78,13 +78,20 @@ Este documento consolida as decisões estruturais, metodológicas e tecnológica
 - **Contexto:** Unificação de coordenadas geográficas de diferentes cadastros GIS.
 - **Decisão:** Armazenamento interno padronizado em WGS84 (`EPSG:4326`) em formato GeoJSON. Projeções métricas locais (como SIRGAS 2000 UTM) serão utilizadas apenas em funções de cálculo de distâncias físicas quando necessário.
 
-### DEC-008: Ponderação Provisória de Priorização Preventiva
-- **Status:** DECISÃO PENDENTE / EM ESTUDO (Aguardando análise detalhada de Helcio Nogueira)
+### DEC-008: Modelo Preditivo de Aprendizado de Máquina para Priorização Preventiva
+- **Status:** Aceita
 - **Responsável:** Helcio Nogueira
 - **Data:** 2026-10-29
-- **Contexto:** Mecanismo de pontuação de prioridade preventiva de ativos tubulares para ordenação de inspeções na Tela 1.
-- **Situação:** O Product Owner optou por manter a ponderação formal em aberto para estudar mais a fundo os fatores e sensibilidades operacionais antes de bater o martelo nos coeficientes definitivos.
-- **Diretriz Provisória para o MVP:** Manter a implementação do serviço `PriorityCalculationService` com fórmula aberta, transparente e **pesos 100% configuráveis via parâmetros/sliders na interface**. Dessa forma, o desenvolvimento avança sem impor coeficientes rígidos ou fechados.
+- **Contexto:** Definição da abordagem analítica da Camada 4-C (Motor de Risco de Falhas) para ordenação preventiva de tubulações e previsão de propensão a falhas.
+- **Decisão:** Adoção da **Opção C: Modelo Preditivo de Aprendizado de Máquina (Machine Learning / Random Forest e Análise de Sobrevivência)**, aprovada pelo Product Owner Helcio Nogueira.
+- **Definições Metodológicas Obrigatórias:**
+  1. **Evento de Falha:** Rompimento estrutural ou vazamento significativo com necessidade de abertura de vala e intervenção de reparo/substituição registrada em histórico.
+  2. **Horizonte Temporal:** Previsão de probabilidade/propensão de falha no horizonte de **12 meses**.
+  3. **Features Preditivas:** Material da tubulação, idade calculada (ano corrente menos ano de assentamento), diâmetro nominal ($mm$), extensão do trecho ($m$), histórico acumulado de intervenções prévias e regime de pressão operacional média ($mca$).
+  4. **Validação Temporal Rigorosa:** A avaliação do modelo utilizará obrigatoriamente divisão temporal (*time-based train/test split*), treinando com dados anteriores a uma data de corte $T$ e testando no intervalo subsequente $[T, T + 12 \text{ meses}]$, sem qualquer vazamento de dados pós-evento (*data leakage*).
+  5. **Explicabilidade:** O modelo deve obrigatoriamente fornecer a decomposição de fatores (Feature Importances / contribuição por atributo) para explicar cada posição do ranking e indicar explicitamente os fatores ausentes quando o cadastro for incompleto.
+  6. **Tratamento de Incerteza:** Trechos com cadastro incompleto ou sem histórico acumulado não têm seu risco diminuído; ativam um índice aditivo de incerteza cadastral (**CA-009**).
+- **Dependência Técnica e Justificativa:** Inclusão planejada do pacote `scikit-learn` (para Random Forest e métricas) ou uso dos estimadores de sobrevivência do `scipy.stats` já presentes no ambiente, cumprindo a Política de Dependências.
 
 ### DEC-009: Adoção da Arquitetura Lógica de Referência em Seis Camadas
 - **Status:** Aceita

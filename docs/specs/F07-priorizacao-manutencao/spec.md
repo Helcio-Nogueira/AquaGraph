@@ -12,13 +12,13 @@
 
 ## 1. Objetivo e Valor de Negócio
 
-Organizar a fila de avaliação e inspeção preventiva de tubulações da rede de abastecimento através de uma pontuação transparente, auditável e explicável, combinando histórico de rompimentos, material, idade, pressão operacional e consequências de falha, tratando a incerteza cadastral sem penalizar ou esquecer trechos com dados incompletos.
+Organizar a fila de avaliação e inspeção preventiva de tubulações da rede de abastecimento através de **modelagem preditiva de Aprendizado de Máquina (Random Forest / Análise de Sobrevivência — Opção C aprovada na DEC-008)**, estimando a propensão de falha no horizonte de **12 meses**, combinando histórico de rompimentos, material, idade, extensão, diâmetro e pressão operacional média, com explicabilidade total de atributos e tratamento de incerteza cadastral sem penalizar trechos com dados incompletos.
 
 ---
 
 ## 2. Pergunta Central do Usuário
 
-> *"Quais tubulações do setor apresentam maior necessidade de inspeção preventiva e quais fatores conhecidos ou ausentes justificam essa prioridade?"*
+> *"Quais tubulações do setor apresentam maior propensão de falha nos próximos 12 meses e quais fatores observados ou ausentes sustentam essa prioridade?"*
 
 ---
 
@@ -27,30 +27,33 @@ Organizar a fila de avaliação e inspeção preventiva de tubulações da rede 
 - Cadastro de trechos do setor carregado (via F01).
 - Histórico de intervenções e ordens de manutenção disponível.
 - Leituras ou estimativas de pressão operacional nos trechos.
+- Pipeline preditivo (treinado com divisão temporal estrita sem data leakage).
 
 ---
 
 ## 4. Comportamento e Fluxo da Operação
 
 1. **Acesso Integrado:** O usuário visualiza o ranking de prioridades preventivas integrado à **Tela 1 (Monitoramento e Diagnóstico)**, evitando dispersão em um terceiro módulo isolado no MVP.
-2. **Listagem Explicável:** A tabela apresenta os trechos ordenados por pontuação de prioridade decrescente.
+2. **Listagem Explicável:** A tabela apresenta os trechos ordenados por propensão/pontuação preditiva de falha decrescente.
 3. **Detalhamento do Trecho:** Para cada linha selecionada, o painel explicita:
-   - Fatores presentes (ex.: material ferro fundido cinzento com 40 anos, 2 rompimentos históricos).
+   - Propensão estimada de falha no horizonte de 12 meses.
+   - Decomposição de fatores preditivos (Feature Contributions / importância relativa de idade, material, histórico prévio de rompimentos, pressão e diâmetro).
    - Fatores ausentes (ex.: profundidade não informada, cota de pressão estimada).
    - Dimensão de Incerteza (alta, média ou baixa).
    - Consequência estimada de eventual falha (baseada em diâmetro e criticidade do traçado).
 4. **Camada no Mapa:** Trechos do mapa no `MapViewer` coloridos conforme faixas de prioridade preventiva (Alta, Média, Baixa, Incerteza Elevada).
-5. **Configuração de Pesos:** O usuário pode ajustar os pesos dos fatores e recalcular a ordenação para simular diferentes políticas de manutenção preventiva.
+5. **Configuração e Sensibilidade:** O operador pode inspecionar o peso relativo dos atributos do modelo e simular cenários de manutenção preventiva.
 
 ---
 
 ## 5. Regras Invioláveis
 
-- **Prioridade NÃO equivale a probabilidade calibrada de falha:** A pontuação é uma ordenação de apoio à decisão, e não um modelo atuarial preditivo calibrado.
-- **Ausência de histórico NÃO significa ausência de risco:** Um trecho recém-adquirido ou sem registros prévios não pode ser considerado "livre de risco".
+- **Validação Temporal Obrigatória:** Treinamento e avaliação do modelo preditivo devem usar divisão temporal estrita (*time-based train/test split*), sem usar dados posteriores ao horizonte de previsão (proibição de *data leakage*).
+- **Definição Clara do Evento de Falha:** Considera-se falha o rompimento estrutural ou vazamento expressivo que exigiu abertura de vala e intervenção de reparo/substituição registrada em histórico.
+- **Ausência de histórico NÃO significa ausência de risco:** Um trecho recém-instalado ou sem registros prévios não pode ser considerado "livre de risco".
 - **Cadastro incompleto NÃO pode reduzir a prioridade:** A falta de dados cadastrais ativa o fator de compensação de incerteza, mantendo o trecho sob vigilância (**CA-009**).
-- **Prioridade de ativo $\neq$ Prioridade de ocorrência:** A prioridade de investigar um vazamento ativo em andamento (urgência imediata) é totalmente distinta da prioridade preventiva de reformar uma adutora antiga sem vazamento detectado.
-- **Proibição de métricas inventadas:** É vedado exibir números fictícios de "economia estimada de água em R\$" ou "precisão do modelo de 94%" no MVP.
+- **Prioridade de ativo $\neq$ Prioridade de ocorrência:** A prioridade de investigar um vazamento ativo em andamento (urgência imediata) é totalmente distinta da prioridade preventiva de reformar uma tubulação com alta propensão de falha nos próximos 12 meses.
+- **Proibição de métricas inventadas:** É vedado exibir números fictícios de "economia estimada de água em R\$" ou "precisão artificial de 99%" no MVP.
 
 ---
 
@@ -69,7 +72,6 @@ Organizar a fila de avaliação e inspeção preventiva de tubulações da rede 
 
 ## 7. Fora do Escopo
 
-- Modelos preditivos de aprendizado de máquina (Machine Learning / Survival Analysis) no MVP.
-- Programação de cronogramas de equipes e frotas de manutenção.
-- Otimização orçamentária multianual.
+- Programação de cronogramas de equipes e frotas de manutenção em tempo real.
+- Otimização orçamentária e financeira multianual de investimentos.
 
