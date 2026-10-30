@@ -10,7 +10,9 @@ Todos os módulos do sistema (consumidor interno).
 
 ## Pré-condições
 
-- Arquivos mock disponíveis em formato definido (JSON/GeoJSON).
+- Para T01-01, os arquivos mock não são necessários. Para T01-02 a T01-05,
+  arquivos JSON/GeoJSON concretos deverão existir em `mocks/`; na auditoria
+  atual eles ainda estão ausentes.
 - Contratos de dados documentados em `contracts/README.md`.
 
 ## Comportamento

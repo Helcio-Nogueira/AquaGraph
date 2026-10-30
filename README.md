@@ -45,6 +45,7 @@ Todas as decisões, modelos e tarefas do projeto estão documentados e versionad
     ├── decisoes.md              # Registro formal de decisões técnicas (ADRs) aceitas, propostas e pendentes
     ├── pendencias.md            # Registro detalhado de questões abertas e impactos
     ├── roadmap.md               # Sequência das Etapas A (MVP), B (WNTR) e C (Dados Reais)
+    ├── coordenacao-agentes.md   # Coordenação de tarefas, isolamento e consumo
     ├── requirements.md          # Registro formal de requisitos funcionais (RF) e não-funcionais (RNF)
     └── specs/                   # Especificações de Features com spec.md, plan.md e tasks.md
         ├── F01-integracao-dados/
@@ -77,5 +78,10 @@ Todas as decisões, modelos e tarefas do projeto estão documentados e versionad
 A estrutura SDD e os contratos estão documentados, mas a implementação e a implantação ainda **não estão verificadas**. Na auditoria de 2026-10-30, não foram encontrados diretórios `src/` ou `tests/` rastreados, datasets concretos em `mocks/` nem arquivo `.inp` da Net3 no repositório. Portanto, as funcionalidades e a implantação híbrida estão classificadas como especificadas ou planejadas, não como implementadas.
 
 O ponto de partida recomendado é a funcionalidade **`F01: Integrar e normalizar dados demonstrativos`**, tarefa `T01-01`, após a consolidação dos contratos e a criação dos primeiros testes executáveis. Consulte o [relatório de auditoria](docs/auditoria.md) para o estado detalhado e as limitações da evidência.
+
+O fluxo de distribuição e integração de tarefas está descrito em
+[docs/coordenacao-agentes.md](docs/coordenacao-agentes.md). A primeira rodada
+tem somente T01-01 pronta; não há paralelismo seguro adicional enquanto os
+modelos e os mocks concretos não existirem.
 
 O desenho de implantação e operação está em [docs/implantacao.md](docs/implantacao.md). Provedor, domínio, data de início, backups e capacidade permanecem pendentes.

@@ -39,6 +39,10 @@ As decisões aprovadas permanecem preservadas:
 - `git status --short` e `git diff --stat` para preservar alterações locais.
 - Busca textual por Net3, F07, F09, ActiveSensing, Random Forest, Streamlit e Ollama.
 - Inspeção de `README.md`, `contracts/README.md`, `mocks/README.md`, requisitos, decisões, roadmap e specs.
+- Após a auditoria inicial, foi criado [`docs/coordenacao-agentes.md`](coordenacao-agentes.md)
+  com a matriz operacional, backlog, isolamento e prompts da primeira tarefa.
+- Foi criada a configuração curta [`/.github/copilot-instructions.md`](../.github/copilot-instructions.md),
+  que referencia `AGENTS.md`; ela não despacha sessões nem configura o Codex.
 
 ## 4. Próximas tarefas executáveis
 

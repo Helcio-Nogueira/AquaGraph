@@ -33,7 +33,7 @@
 | Dependência | Tipo | Status |
 |---|---|---|
 | `contracts/README.md` | Documento | Definido e aprovado |
-| `mocks/README.md` | Documento + arquivos | Arquivos demonstrativos mínimos disponíveis |
+| `mocks/README.md` | Documento; arquivos ainda ausentes | Datasets demonstrativos são previstos, mas não estão rastreados na auditoria atual |
 | Modelo de domínio (Python dataclasses) | Código | Será criado como primeira tarefa (T01-01) |
 
 ## Proposta Técnica

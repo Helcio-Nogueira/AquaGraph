@@ -2,6 +2,12 @@
 
 Este documento define os cinco papéis de agente do projeto AquaGraph. Cada papel representa uma **fronteira de responsabilidade** — não necessariamente um agente separado em execução, mas um conjunto claro de arquivos, entregas e dependências.
 
+O fluxo operacional de coordenação entre ferramentas, instâncias, branches,
+worktrees, consumo e primeira rodada de tarefas está em
+[`docs/coordenacao-agentes.md`](../docs/coordenacao-agentes.md). Esse guia não
+cria um sexto papel: a coordenação permanece uma responsabilidade operacional
+da instância designada, sem alterar as cinco fronteiras abaixo.
+
 ---
 
 ## Diagrama de Dependências
