@@ -52,6 +52,7 @@ Este documento consolida as decisões estruturais, metodológicas e tecnológica
 - **Contexto:** Avaliação da infraestrutura de execução para o MVP.
 - **Decisão:** Adoção de arquitetura monolítica modular simples em processo único. Ficam expressamente descartados microsserviços, mensageria distribuída (Kafka/RabbitMQ) e banco de dados em cluster nesta etapa.
 - **Justificativa:** O problema central no MVP é a integração semântica e a clareza das decisões operacionais. Adicionar complexidade distribuída consumiria tempo sem agregar valor ao operador.
+- **Atualização:** A DEC-013 substitui esta restrição apenas quanto à implantação externa planejada: os componentes operacionais podem ser containers separados para disponibilidade e processamento persistente, enquanto o código e os limites de domínio continuam monolíticos/modulares. Não são introduzidos microsserviços de domínio.
 
 ### DEC-005: Framework de Interface de Usuário (Frontend)
 - **Status:** Aceita
@@ -125,3 +126,14 @@ Este documento consolida as decisões estruturais, metodológicas e tecnológica
 - **Decisão:** Foco estrito em **profissionais técnicos e de engenharia de operadoras de saneamento básico (concessionárias privadas e autarquias públicas)** — Opção A aprovada.
 - **Justificativa:** São as entidades que efetivamente operam as redes de distribuição, detêm a posse dos dados de telemetria/SCADA e executam as ordens de serviço de manutenção em campo. Afasta-se a premissa de que prefeituras operam diretamente a rede, evitando desvio de escopo para dashboards burocráticos.
 
+### DEC-013: Implantação híbrida, persistência e processamento assíncrono
+- **Status:** Aceita como arquitetura de implantação planejada; não executada
+- **Responsável:** Helcio Nogueira
+- **Data:** 2026-10-30
+- **Contexto:** Permitir acesso dos avaliadores sem depender do notebook do desenvolvedor para banco, análises, simulações e operação convencional, mantendo o Nemotron local por privacidade e custo.
+- **Decisão:** O sistema principal será planejado para uma VPS/servidor externo com Web App Streamlit, PostgreSQL, Caddy, APScheduler 3.x, worker Python, WNTR/EPANET, modelos analíticos, artefatos e backups. O Ollama/Nemotron 3 Nano 4B permanecerá no notebook e será acessado exclusivamente por caminho privado Tailscale. A comunicação com o modelo não é necessária para o núcleo operacional.
+- **Persistência:** PostgreSQL para dados e estados; armazenamento persistente de arquivos para `.inp`, modelos e resultados grandes, com hash e metadados no banco.
+- **Processamento:** Agendador registra tarefas; worker reivindica e executa uma tarefa pesada por vez inicialmente; estados, heartbeat, tentativas e idempotência são persistidos no PostgreSQL.
+- **Disponibilidade:** A implantação externa deverá permanecer disponível por pelo menos um mês após a disponibilização aos avaliadores. A data de início, provedor, orçamento, RPO/RTO e capacidade final permanecem pendentes. Não há encerramento automático.
+- **Compatibilidade:** Esta decisão altera a implantação física proposta em DEC-004 e a persistência provisória de DEC-006, mas preserva o monólito modular como arquitetura lógica e não introduz Redis, Celery, Kubernetes ou FastAPI sem necessidade comprovada.
+- **Consequências:** Uma VPS é ponto único de falha; backups e reinicialização automática não equivalem a alta disponibilidade. Nenhum segredo, PostgreSQL ou endpoint Ollama será exposto publicamente.

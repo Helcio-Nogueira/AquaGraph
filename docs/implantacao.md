@@ -1,0 +1,135 @@
+# AquaGraph — Implantação, Persistência e Operação
+
+| Campo | Valor |
+|---|---|
+| Status | Planejamento aprovado; não implantado |
+| Referência | DEC-013 |
+| Disponibilidade mínima planejada | 1 mês após disponibilização aos avaliadores |
+| Escopo | VPS externa, notebook do desenvolvedor e acesso pelo navegador |
+
+## 1. Auditoria e estado atual
+
+Esta extensão é documental. A auditoria registrada em [docs/auditoria.md](auditoria.md) encontrou documentação, contratos e especificações, mas não encontrou `src/`, `tests/`, um `.inp` Net3 ou uma implantação executável. Portanto, nenhuma disponibilidade, backup, conectividade Tailscale ou restauração está verificada.
+
+## 2. Implantação híbrida
+
+```mermaid
+flowchart LR
+    Browser["Avaliador<br/>Navegador"] -->|HTTPS| Caddy["Caddy<br/>TLS / entrada pública"]
+    Caddy --> Web["Web App<br/>Streamlit"]
+    Web --> DB[("PostgreSQL<br/>rede interna")]
+    Web --> Queue[("Fila persistente<br/>tabelas PostgreSQL")]
+    Scheduler["Agendador<br/>APScheduler 3.x"] --> Queue
+    Worker["Worker Python<br/>1 tarefa pesada inicialmente"] --> Queue
+    Worker --> DB
+    Worker --> Files["Armazenamento persistente<br/>.inp, modelos, resultados"]
+    Web --> Worker
+    Worker -->|Tailscale privado<br/>endpoint autenticado| Ollama["Notebook<br/>Ollama + Nemotron 3 Nano 4B"]
+```
+
+### Servidor externo
+
+Hospeda Web App, PostgreSQL, Caddy, agendador, worker, importação/validação, modelos de detecção e F07, simulações WNTR/EPANET, planejamento de sensores, artefatos, logs e backups. Nenhum componente pode depender de caminho ou processo exclusivo do notebook.
+
+### Notebook
+
+Hospeda somente Ollama/Nemotron para interpretação e coordenação conversacional. As ferramentas autorizadas e todos os motores analíticos permanecem no servidor. A API do Ollama não será publicada na internet.
+
+### Disponibilidade com notebook desligado
+
+| Capacidade | Disponível? |
+|---|---|
+| Web App, banco e consultas | Sim |
+| Agendamento, ingestão e worker | Sim |
+| Detecção, localização, F07 e simulações | Sim |
+| Planejamento de sensores por formulário | Sim |
+| Interpretação Nemotron e novas interações agênticas | Não |
+
+O painel deve exibir `Assistente temporariamente indisponível` sem bloquear o restante da aplicação. Tarefas já aceitas pelo worker continuam independentes do notebook.
+
+## 3. Composição tecnológica planejada
+
+| Responsabilidade | Tecnologia planejada |
+|---|---|
+| Persistência | PostgreSQL |
+| Sistema operacional de referência | Ubuntu Server LTS |
+| Empacotamento | Docker Engine + Docker Compose |
+| Acesso Python ao banco | SQLAlchemy + psycopg |
+| Migrações | Alembic |
+| Agendamento | APScheduler 3.x, uma instância |
+| Processamento | Worker Python |
+| Rede privada | Tailscale |
+| Entrada pública | Caddy com HTTPS |
+| Backup | `pg_dump` e cópia fora da VPS |
+| Assistente | Ollama + Nemotron 3 Nano 4B |
+
+As versões exatas ainda dependem da verificação da stack e devem ser fixadas antes da implementação. Redis, Celery, Kubernetes e uma API FastAPI separada não fazem parte deste desenho sem necessidade comprovada.
+
+## 4. Fila persistente e processamento
+
+```mermaid
+sequenceDiagram
+    participant S as Agendador/UI/Assistente
+    participant Q as PostgreSQL: tarefas
+    participant W as Worker
+    participant A as Motor analítico
+    participant R as PostgreSQL: resultados
+    S->>Q: Registrar tarefa idempotente
+    W->>Q: Reivindicar atomicamente tarefa pendente
+    W->>A: Executar com parâmetros e versões
+    A->>R: Persistir resultado e evidências
+    W->>Q: Atualizar estado concluída/falhou
+    S->>Q: Consultar status
+```
+
+Estados mínimos: `pendente`, `executando`, `concluida`, `falhou`. Estados opcionais: `aguardando_nova_tentativa`, `cancelada`.
+
+Cada tarefa deve registrar: `id`, `tipo`, `origem`, `parametros`, `prioridade`, `janela_id`, `chave_idempotencia`, estado, datas, tentativas, executor, heartbeat/prazo, versões de rede/modelo, resultado/artefato e erro/log.
+
+A reivindicação deve ser atômica e breve; a simulação não mantém transação aberta. A repetição usa chave idempotente e restrições de unicidade. Não se promete “exatamente uma vez”. Tarefas abandonadas devem ser recuperadas por heartbeat ou prazo. Um worker executa uma tarefa pesada por vez inicialmente.
+
+## 5. Persistência e artefatos
+
+PostgreSQL armazena ativos, medições, eventos, alertas, previsões, recomendações, execuções, cenários e metadados. Arquivos `.inp`, modelos treinados e grandes resultados ficam em armazenamento persistente externo ao container, com metadados de localização, versão, hash, origem, data e execução associada no banco.
+
+Não armazenar artefatos essenciais somente no filesystem efêmero de um container nem expor PostgreSQL aos avaliadores. Índices iniciais devem cobrir consultas por sensor, trecho, setor e período; otimizações adicionais dependem de medição.
+
+## 6. Rotinas e recuperação
+
+Valores iniciais propostos, não validados:
+
+- ingestão conforme fonte, por exemplo 15 minutos;
+- detecção após lote válido e janela suficiente;
+- localização por alerta ou solicitação;
+- F07 diariamente quando houver dados novos relevantes;
+- simulações sob solicitação;
+- treinamento em execução planejada e versionada;
+- backup diário.
+
+O horizonte de 12 meses da F07 não determina sua frequência. Após reinício, o sistema identifica o último processamento, reconcilia tarefas interrompidas, limita backlog e preserva dados não processados. Registros atrasados exigem política explícita de reprocessamento.
+
+## 7. Segurança, backups e continuidade
+
+- Segredos ficam fora do repositório e dos logs.
+- Tailscale restringe a VPS ao endpoint necessário do notebook, com firewall, autenticação, autorização, timeout e limite de concorrência.
+- PostgreSQL e Ollama não ficam públicos.
+- Uma única VPS é ponto único de falha; restart automático e backup não equivalem a alta disponibilidade.
+- Backup inclui banco, `.inp`, modelos, artefatos e manifestos de versão; `pg_dump` sozinho não inclui arquivos externos.
+- Retenção, destino, RPO/RTO e teste de restauração permanecem pendentes.
+- O período de um mês é disponibilidade mínima planejada, não autorização para encerramento automático.
+
+## 8. Recursos
+
+4 vCPU e 8 GB de RAM são hipótese inicial para testes da VPS sem Nemotron, não capacidade validada. Devem ser medidos CPU, memória, disco, tempo de simulação, inferência, fila, responsividade e crescimento de logs. O uso de NPU no notebook é hipótese; somente evidência de execução pode confirmar GPU, CPU ou NPU.
+
+## 9. Tarefas por papel de agente
+
+| Papel | Entregas | Dependências | Conclusão |
+|---|---|---|---|
+| 1. Especificação e Produto | Aprovar DEC-013, requisitos RNF-009–012, CA-019–036 e pendências | Decisões anteriores | Documentos sincronizados e critérios aprovados |
+| 2. Dados e Integração | Modelos de tarefa/artefato, migrações Alembic e persistência de proveniência | Contratos desta documentação | Testes de unicidade, unidades, timestamps e referências |
+| 3. Interface | Status de tarefas, última atualização, indisponibilidade do assistente e formulários sem LLM | Contratos de tarefa e resultados | Testes de componente com notebook indisponível |
+| 4. Simulação e Análise | Worker de simulação, detecção, localização, F07 e limites de execução | Persistência e fila | Execuções versionadas e resultados reproduzíveis |
+| 5. Validação | Testes de reinício, idempotência, backups, segurança de rede e critérios CA-019–036 | Ambiente implantado | Evidências executáveis, sem declarar testes planejados como realizados |
+
+Nenhum papel deve alterar contratos compartilhados sem coordenação com o Papel 1 e o Papel 2. A implantação não está concluída até os critérios operacionais terem evidência real.

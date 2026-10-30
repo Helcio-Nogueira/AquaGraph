@@ -10,6 +10,8 @@
 
 O repositório possui uma estrutura SDD extensa, contratos documentados e especificações F01–F09. A auditoria não encontrou diretórios `src/` ou `tests/` rastreados, arquivos concretos em `mocks/` nem um `.inp` da Net3. Assim, não há evidência de implementação executável, integração funcional, modelo treinado ou teste de aceite executado.
 
+Também não há evidência de VPS, Docker Compose, PostgreSQL operacional, Tailscale, Caddy, APScheduler, worker ou backup executado. A implantação híbrida está documentada como planejamento em [docs/implantacao.md](implantacao.md), não como ambiente disponível.
+
 As decisões aprovadas permanecem preservadas:
 
 - Streamlit em [DEC-005](decisoes.md);
@@ -47,4 +49,3 @@ As decisões aprovadas permanecem preservadas:
 5. Implementar F10 com dados experimentais separados por evento.
 6. Implementar F07 somente com dataset temporal elegível e sem declarar calibração real.
 7. Implementar a allowlist de ferramentas F09 após os serviços centrais existirem.
-

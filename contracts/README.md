@@ -1246,3 +1246,29 @@ O assistente interage estritamente por mensagens estruturadas e chamada de ferra
 5. `executar_comando_valvula()`: **TERMINANTEMENTE PROIBIDO**
 6. `encerrar_ocorrencia()`: **PROIBIDO** (Exige ação explícita do operador)
 7. `calcular_pressao()`: **PROIBIDO** (Deve delegar ao motor de simulação)
+
+### 5.4 Tarefa persistente (`AnalyticalTask`)
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `id` | string | ✅ | Identificador estável da tarefa |
+| `tipo` | enum | ✅ | `ingestao`, `deteccao`, `localizacao`, `priorizacao`, `simulacao`, `treinamento`, `backup` |
+| `origem` | enum | ✅ | `agendador`, `interface`, `assistente` |
+| `parametros` | object | ✅ | Parâmetros validados, sem segredos |
+| `prioridade` | integer | ✅ | Ordem relativa de execução |
+| `janela_id` | string/null | ❌ | Lote ou janela temporal associada |
+| `chave_idempotencia` | string | ✅ | Chave única para evitar efeitos duplicados |
+| `estado` | enum | ✅ | `pendente`, `executando`, `concluida`, `falhou`, `aguardando_nova_tentativa`, `cancelada` |
+| `criada_em`, `iniciada_em`, `concluida_em` | datetime | ✅/❌ | Timestamps ISO 8601 com timezone |
+| `tentativas`, `limite_tentativas` | integer | ✅ | Controle de repetição |
+| `proxima_tentativa_em` | datetime/null | ❌ | Backoff para erro temporário |
+| `executor_id`, `heartbeat_em` | string/datetime | ❌ | Recuperação de tarefa abandonada |
+| `rede_versao`, `modelo_versao` | string/null | ❌ | Reprodutibilidade |
+| `resultado_ref`, `artefato_ref` | string/null | ❌ | Referência persistida do resultado |
+| `erro_resumido`, `log_ref` | string/null | ❌ | Diagnóstico sem segredos |
+
+O worker reivindica a tarefa por operação atômica e não mantém transação aberta durante processamento longo. A chave de idempotência e as restrições de unicidade evitam efeitos duplicados; isso não implica execução exatamente uma vez.
+
+### 5.5 Metadados de artefato (`AnalysisArtifact`)
+
+Artefatos `.inp`, modelos, resultados grandes e manifestos devem registrar `id`, localização persistente, versão, hash, criado_em, origem, execução_id, rede/modelo/configuração associados e classificação de proveniência (`real`, `simulado`, `sintetico`, `estimado`).

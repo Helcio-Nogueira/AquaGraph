@@ -90,7 +90,11 @@ Construir uma vertical slice completa, navegável e demonstrável com duas telas
 
 ---
 
-## 4. Etapa B — Integração Hidráulica com WNTR/EPANET
+## 4. Incremento de Implantação — VPS e Processamento Persistente
+
+Antes ou em paralelo à integração hidráulica, implementar a fila persistente, worker, PostgreSQL, agendador controlado, artefatos e observabilidade descritos em [docs/implantacao.md](implantacao.md). A disponibilidade de um mês só começa após a disponibilização efetiva aos avaliadores.
+
+## 5. Etapa B — Integração Hidráulica com WNTR/EPANET
 
 ### 4.1 Objetivo
 Substituir os resultados ilustrativos por execução numérica real de simulação hidráulica baseada em modelos `.inp` via biblioteca WNTR 1.5.0.
@@ -104,7 +108,7 @@ Substituir os resultados ilustrativos por execução numérica real de simulaç�
 
 ---
 
-## 5. Etapa C — Validação com Dados Reais e Modelagem Avançada
+## 6. Etapa C — Validação com Dados Reais e Modelagem Avançada
 
 ### 5.1 Objetivo
 Conectar a base do AquaGraph a redes de abastecimento reais de concessionárias parceiras, calibrando modelos e avaliando a acurácia das recomendações operacionais.

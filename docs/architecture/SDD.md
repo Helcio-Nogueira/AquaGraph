@@ -38,8 +38,8 @@
 ## 3. Requisitos e Rastreabilidade
 
 - Registro formal com critérios verificáveis Dado/Quando/Então: [`docs/requirements.md`](../requirements.md).
-- Especificações das 9 Funcionalidades (F01 a F08 MVP + F09 Assistente IA): [`docs/specs/`](../specs/README.md).
-- Critérios Canônicos Verificáveis (CA-001 a CA-013): [`docs/validacao.md`](../validacao.md).
+- Especificações das funcionalidades F01–F10: [`docs/specs/`](../specs/README.md).
+- Critérios Canônicos Verificáveis (CA-001 a CA-018 e critérios operacionais de implantação): [`docs/validacao.md`](../validacao.md).
 
 ---
 
@@ -58,7 +58,7 @@
 
 ## 5. Arquitetura de Referência em Seis Camadas
 
-A arquitetura adota uma organização em **seis camadas lógicas de responsabilidade**, implementada no MVP como um **monólito modular em processo único Python 3.12**, sem microsserviços e sem infraestrutura distribuída.
+A arquitetura adota uma organização em **seis camadas lógicas de responsabilidade**. No código, o MVP permanece um monólito modular Python 3.12; na implantação externa planejada pela DEC-013, Web App, banco, agendador, worker e proxy são containers operacionais, não microsserviços de domínio independentes.
 
 1. **Camada 1:** Fontes de Dados Existentes (GIS, SCADA, Manutenção, Ativos, EPANET legados).
 2. **Camada 2:** Núcleo de Integração (Receber $\to$ Validar $\to$ Normalizar $\to$ Vincular $\to$ Registrar $\to$ Disponibilizar).
@@ -86,6 +86,7 @@ Para o diagrama estrutural completo, matriz detalhada de responsabilidades e reg
 - Registro de Pendências e Questões Abertas: [`docs/pendencias.md`](../pendencias.md).
 - Roadmap das Etapas A, B e C: [`docs/roadmap.md`](../roadmap.md).
 - Auditoria de estado e evidências: [`docs/auditoria.md`](../auditoria.md).
+- Implantação, persistência e operação: [`docs/implantacao.md`](../implantacao.md).
 
 ## 8. Governança SDD e Fronteiras dos Agentes
 
@@ -110,3 +111,9 @@ O Papel 4 deve consumir exclusivamente contratos do Modelo Digital e produzir um
 - indicação explícita quando a saída for ilustrativa, não treinada ou não validada operacionalmente.
 
 Até existir uma base histórica elegível e uma validação temporal auditável, mocks servem apenas para testar fluxo, contratos e interface. Eles não podem sustentar a alegação de modelo treinado, acurácia ou calibração em rede real.
+
+## 9. Implantação física e processamento
+
+As seis camadas continuam sendo limites lógicos. Conforme DEC-013, a implantação física planejada usa uma VPS externa para Web App, persistência, agendamento, workers, motores analíticos, simulação e artefatos; o notebook hospeda apenas Ollama/Nemotron, acessível por rede privada Tailscale. O núcleo não depende do LLM.
+
+O agendador não executa trabalho pesado nem é iniciado por renderizações da interface. Ele grava tarefas no PostgreSQL; um worker as reivindica atomicamente, executa com limites e persiste status, resultados, versões, heartbeat e erros. Consulte [docs/implantacao.md](../implantacao.md).

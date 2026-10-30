@@ -30,6 +30,9 @@ Este registro mapeia formalmente todas as incertezas, decisões dependentes de a
 | **PND-009** | Seleção de modelo e infraestrutura para Assistente de IA Local (Camada 5) | **Médio:** (não bloqueia MVP; afeta o incremento F09) | Helcio Nogueira | Escolha de runtime local e modelo balanceado em footprint | **RESOLVIDA (Ollama local com Nemotron 3 Nano 4B — DEC-010)** |
 | **PND-010** | Disponibilização e inspeção do arquivo Net3 `.inp` | **Alto:** bloqueia a execução e a evidência do experimento hidráulico Net3 | Equipe Técnica / Helcio | Fornecer o arquivo, origem, licença/uso permitido e referência de versão/hash | **Aberta — bloqueio comprovado na auditoria de 2026-10-30** |
 | **PND-011** | Elegibilidade da base temporal para treinar e avaliar F07 | **Alto:** impede declarar propensão de falha calibrada em 12 meses | Helcio Nogueira / Equipe Técnica | Histórico com ativos sem falha, períodos de observação e eventos datados; registrar decisão sobre dependência `scikit-learn` | **Aberta — não bloqueia contratos e testes de estrutura** |
+| **PND-012** | Provedor, plano, domínio e data de início da VPS | **Alto:** bloqueia implantação externa e início do mês de avaliação | Helcio Nogueira | Definir provedor, orçamento por pelo menos um mês, domínio, data e capacidade inicial | **Aberta — DEC-013** |
+| **PND-013** | RPO/RTO, retenção e destino externo dos backups | **Alto:** afeta recuperação de dados e artefatos | Equipe Técnica / Helcio | Definir metas, destino, retenção e executar teste de restauração | **Aberta — DEC-013** |
+| **PND-014** | Capacidade real da VPS e do endpoint Ollama privado | **Médio:** pode limitar filas, simulações e interação agêntica | Equipe Técnica | Medir CPU, RAM, disco, latência, timeout e acelerador efetivo | **Aberta — não bloqueia desenho documental** |
 
 ---
 

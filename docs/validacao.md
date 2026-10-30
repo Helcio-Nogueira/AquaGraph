@@ -198,6 +198,31 @@ Os critérios CA-001 a CA-013 cobrem os cenários já especificados para o MVP. 
 | **CA-016** | RF-011 | `F06-avaliacao-sensores` e arquitetura | `T06-08` | Teste separado de investigação e planejamento |
 | **CA-017** | RF-012 / RNF-007 | Roadmap Net3 | `TNET3-02` | Manifesto reprodutível da rede e execução controlada |
 | **CA-018** | RF-013 / RNF-008 | `F09-assistente-ia` | `T09-07` | Teste de allowlist, status e fallback convencional |
+| **CA-019** | RF-014 / RNF-009/010 | `docs/implantacao.md` | `TOP-01` | Teste de tarefa persistente, idempotência e recuperação |
+| **CA-020** | RF-015 / RNF-011 | `docs/implantacao.md` | `TOP-02` | Teste com notebook desligado |
+
+### 5. Critérios operacionais planejados da implantação (CA-019 a CA-036)
+
+Os critérios abaixo são requisitos de verificação da implantação híbrida e permanecem **planejados, não executados**, enquanto não houver ambiente, código e evidência.
+
+- **CA-019:** Registrar tarefa, reivindicar atomicamente, persistir resultado/status e não duplicar efeitos em repetição.
+- **CA-020:** Com o notebook desligado, Web App, banco, ingestão, detecção, localização, F07, simulação e formulários continuam disponíveis; apenas Nemotron fica indisponível.
+- **CA-021:** Rotinas agendadas executam sem navegador aberto e sem multiplicação por sessões do Web App.
+- **CA-022:** Reimportar o mesmo lote não duplica medições ou efeitos analíticos.
+- **CA-023:** Reiniciar serviços preserva dados, identifica tarefas interrompidas e reconcilia abandonadas por heartbeat/prazo.
+- **CA-024:** Falha de dados é distinguida de ausência de anomalia e aparece como estado explícito.
+- **CA-025:** Simulação demorada não bloqueia indefinidamente o monitoramento; possui status, limite e política de tentativa.
+- **CA-026:** Formulário de simulação funciona sem o SLM.
+- **CA-027:** Desconectar o notebook não cancela tarefa já aceita pelo worker.
+- **CA-028:** Assistente indisponível é informado sem bloquear as demais áreas.
+- **CA-029:** Endpoint Ollama aceita somente o caminho privado autorizado, com autenticação, timeout e limite de concorrência.
+- **CA-030:** PostgreSQL não é exposto aos avaliadores ou à internet pública.
+- **CA-031:** Resultados registram dados, janela, rede, modelo, configuração e versões utilizadas.
+- **CA-032:** Backup restaurado inclui banco e correspondência dos artefatos externos essenciais.
+- **CA-033:** Fonte simulada opera no servidor sem depender do notebook e sinaliza esgotamento de dados.
+- **CA-034:** Repetição de cenário preserva identificação de reprodução e não é contada como nova observação independente.
+- **CA-035:** Consumo de CPU, memória, disco, fila, simulação e inferência é medido na capacidade testada.
+- **CA-036:** VPS, domínio, início da avaliação, retenção de backup e RPO/RTO são registrados antes da disponibilização.
 
 ---
 

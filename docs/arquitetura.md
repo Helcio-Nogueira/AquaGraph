@@ -13,7 +13,7 @@
 
 A arquitetura de referência do AquaGraph é estruturada em **seis camadas lógicas de responsabilidade**. Essa divisão organiza o desacoplamento de papéis e a rastreabilidade do dado, **não implicando obrigatoriamente microsserviços, múltiplos bancos de dados ou processos distribuídos**. 
 
-No MVP (Etapa A), a solução é implementada como um **monólito modular em processo único Python 3.12**, garantindo simplicidade de execução, robustez e total testabilidade.
+No MVP (Etapa A), a solução permanece um **monólito modular Python 3.12 do ponto de vista lógico**. A implantação externa planejada (DEC-013) separa Web App, banco, agendador, worker e proxy em containers operacionais, sem transformar as camadas em microsserviços independentes.
 
 ### Princípios Norteadores:
 1. **Problema e Valor antes da Tecnologia:** A arquitetura serve à investigação de anomalias, observabilidade da rede e prevenção de perdas, sem adoção injustificada de tecnologias complexas.
@@ -21,6 +21,7 @@ No MVP (Etapa A), a solução é implementada como um **monólito modular em pro
 3. **Não-sobrescrita do Estado Observado:** Cenários hipotéticos e simulações são isolados e nunca poluem o cadastro nem as leituras reais.
 4. **Independência dos Motores Analíticos:** A interface e os serviços de aplicação não dependem do LLM para seu funcionamento essencial. O assistente de IA é um componente de apoio cognitivo e explicação.
 5. **EPANET em Duplo Papel:** Distinção entre (a) arquivos legados de modelos/resultados importados como dados e (b) o motor de cálculo dinâmico executado via WNTR na camada analítica.
+6. **Disponibilidade do Núcleo sem LLM:** Banco, motores, simulações, ingestão e interface convencional continuam operando com o notebook desligado; somente a interpretação agêntica dependente do Nemotron fica indisponível.
 
 ---
 
