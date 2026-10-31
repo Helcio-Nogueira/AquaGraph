@@ -107,6 +107,12 @@ flowchart TD
 
 **Responsabilidade:** Componentes de UI, mapas, gráficos e interações do usuário.
 
+Leia também [`docs/design/frontend-reference.png`](../docs/design/frontend-reference.png)
+e use-a apenas como referência visual não normativa. A imagem orienta somente
+layout e hierarquia visual; não cria novos requisitos, métricas ou
+funcionalidades. Preserve os contratos, o Streamlit e o desacoplamento entre
+UI e regras analíticas.
+
 ### Arquivos sob responsabilidade
 
 | Caminho              | Conteúdo                                          |
