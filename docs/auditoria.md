@@ -2,18 +2,21 @@
 
 | Campo | Valor |
 |---|---|
-| Data da auditoria | Atualização documental desta revisão |
+| Data da auditoria | 2026-11-01 — evidência técnica Net3 aprovada |
 | Escopo | Documentação SDD, contratos, mocks, código, testes e rede experimental |
 | Método | Inspeção de arquivos rastreados, busca de referências e `git status` |
 
 ## 1. Resultado executivo
 
-O repositório possui uma estrutura SDD extensa, contratos documentados e
-implementação parcial de modelos de domínio e `DataStore` em
-`implement/src/`. Não há arquivo `.inp` Net3, séries hidráulicas preparadas,
-scripts de importação/reprodução ou implementação das duas telas rastreados.
-Assim, não há evidência de importação Net3, reprodução temporal, integração
-funcional, modelo treinado ou teste de aceite operacional executado.
+O projeto possui documentação SDD, modelos de domínio e DataStore em implement/src/.
+Em 2026-11-01, a obtenção, inspeção e execução computacional local da Net3 foram
+aprovadas como evidência técnica pelo Product Owner. O INP, a licença, a proveniência,
+o utilitário de validação e as evidências estão em implement/data/reference/net3/
+e implement/tools/validate_net3.py, ainda pendentes de versionamento nesta branch.
+
+Essa validação não constitui adaptador hidráulico integrado, exportação completa
+de séries para o aplicativo, integração operacional ou replay implementado.
+Também não comprova modelo preditivo treinado nem aceite operacional das telas.
 
 Também não há evidência de VPS, Docker Compose, PostgreSQL operacional, Tailscale, Caddy, APScheduler, worker ou backup executado. A implantação híbrida está documentada como planejamento em [docs/implantacao.md](implantacao.md), não como ambiente disponível.
 
@@ -35,10 +38,10 @@ As decisões aprovadas permanecem preservadas:
 | F07 | Decisão aceita; implementação ausente | `DEC-008`, `docs/specs/F07-*` | Não há base temporal ou modelo treinado |
 | F09 | Especificado para incremento futuro | `docs/specs/F09-*`, `DEC-010` e `DEC-011` | Ollama e ferramentas não verificadas no repositório |
 | F10 detecção/localização | Especificado nesta consolidação | `docs/specs/F10-deteccao-localizacao` | Sem dados, código ou métricas executadas |
-| Net3/EPANET | Pendente/bloqueado | Não há `.inp` rastreado; `import wntr` falhou no ambiente auditado | Não é possível registrar hash, executar cenário ou preparar séries |
-| Validação | Critérios documentados; não verificada | `docs/validacao.md` | Não há diretório `tests/` |
+| Net3/EPANET | Obtenção e validação local aprovadas; versionamento pendente | INP e manifesto em implement/data/reference/net3; WNTR 1.5.0 e EPS EPANET 2.2 verificados | Sem adaptador de produto, integração operacional ou replay; CRS desconhecido e pressões negativas registradas |
+| Validação | Testes locais e Net3 verificados parcialmente | 10 testes existentes passaram; manifesto de validação Net3 disponível | Não verifica integração operacional, replay ou os critérios completos das telas |
 
-## 3. Evidências executadas
+## 3. Evidências da auditoria anterior (histórico)
 
 - `git ls-files` lista apenas `implement/src/` e `implement/tests/` para código/testes; não há `.inp`, séries ou scripts Net3.
 - `python -c "import wntr; print(wntr.__version__)"` falhou com `ModuleNotFoundError: No module named 'wntr'`; nenhuma instalação foi feita nesta tarefa.
@@ -52,11 +55,43 @@ As decisões aprovadas permanecem preservadas:
 
 ## 4. Próximas tarefas executáveis
 
-1. Obter e inspecionar o `.inp` Net3 conforme o procedimento em `docs/implantacao.md`.
-2. Fixar WNTR compatível, registrar manifesto e preparar uma série EPS com estados diferentes.
+1. Versionar e integrar a referência Net3 e as evidências técnicas aprovadas de obtenção/inspeção.
+2. Implementar o adaptador hidráulico do produto e a exportação completa de séries por elemento; o WNTR compatível e a EPS local de validação já foram verificados.
 3. Definir o esquema PostgreSQL para referência completa, amostras liberadas e cursor de reprodução.
 4. Criar os contratos executáveis e os mocks complementares F01.
 5. Implementar o worker/agendador da Tela 1 com idempotência e sem acesso futuro.
 6. Implementar a Tela 2 e o isolamento de snapshots/cenários.
 7. Implementar F07 apenas com dataset elegível; mocks não comprovam calibração.
 8. Implementar a allowlist de ferramentas F09 após os serviços centrais existirem.
+
+## 5. Evidência técnica Net3 aprovada em 2026-11-01
+
+A atualização abaixo supera exclusivamente as antigas conclusões de ausência do
+artefato e falha de importação WNTR. As demais áreas não foram revalidadas nesta
+tarefa. Nenhuma instalação ou mudança de dependência foi realizada.
+
+- **Origem:** biblioteca do WNTR 1.5.0 instalado. [Referência e procedimento](../implement/data/reference/net3/README.md), [proveniência](../implement/data/reference/net3/provenance.json) e licença preservados.
+- **Integridade:** INP com 31.249 bytes, SHA-256 ea3e825c4fef0b5cba47fb06301bc85253f18b6364dc96c44d9fb492c40faa52, coincidente com o RECORD instalado e inalterado após execução.
+- **Contagens observadas:** 97 nós (92 junções, 2 reservatórios, 3 tanques), 119 ligações (117 tubulações, 2 bombas), 0 válvulas. Rede conexa, com 5 padrões, 2 curvas e 18 controles.
+- **Condições:** GPM, H-W, DDA, duração de 604.800 s e relatório horário. Coordenadas sem CRS; não interpretar diretamente como WGS84.
+- **Execução:** WNTR 1.5.0 / EPANET 2.2, 169 amostras completas, valores finitos e variabilidade temporal. Sem avisos/erros reportados, error_code=None e convergência estrita habilitada no leitor.
+- **Diagnóstico preservado:** 8 amostras de pressão negativa no nó 10, mínimo -0,6586295366 m em 47 h. Isso limita a interpretação operacional; os valores não foram corrigidos artificialmente.
+- **Evidência detalhada:** [manifest.json](../implement/data/reference/net3/validation-detailed/manifest.json), [relatório EPANET](../implement/data/reference/net3/validation-detailed/epanet_report.rpt) e [resumo temporal SI](../implement/data/reference/net3/validation-detailed/timeseries_summary_si.csv).
+- **Repetição:** resumos temporais coincidiram byte a byte entre as execuções locais; isso não garante igualdade binária em outros ambientes ou versões.
+- **Regressão anterior:** 10 testes de domínio/DataStore passaram. A atualização documental não reexecutou a EPS ou esses testes.
+- **Verificação do ambiente nesta atualização:** Python 3.12.10, venv ativo, WNTR 1.5.0 importado e Net3 carregada com 97 nós/119 ligações. pip check: No broken requirements found.
+- **Aprovação:** registrada pelo Product Owner nesta sessão como evidência técnica; sem alegação de integração operacional ou replay concluído.
+- **Estado Git:** branch feature/net3-obter-inp-validar-origem-estrutura-hidraulica, base main no commit 4e2883daead1c20c504705b743690a258b7e69c8. Artefatos e documentação ainda aguardam commit/integração.
+
+### Comandos de referência (diretório implement)
+
+```powershell
+..\.venv\Scripts\python.exe -B tools/validate_net3.py --acquire
+..\.venv\Scripts\python.exe -B tools/validate_net3.py --output data/reference/net3/validation-detailed
+..\.venv\Scripts\python.exe -B -m unittest discover -s tests -v
+..\.venv\Scripts\python.exe -m pip check
+```
+
+Os diretórios de validação já existem; para repetir o utilitário, indicar um novo
+diretório com --output, preservando as evidências anteriores. O resumo temporal
+não contém todas as séries por elemento e não implementa o replay da Tela 1.

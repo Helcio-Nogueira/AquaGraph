@@ -1,0 +1,35 @@
+{
+  "id": "net3-wntr-1.5.0-reference",
+  "artifact_kind": "modelo_net3",
+  "classification": "sintetico",
+  "classification_note": "Modelo de exemplo EPANET; não é medição operacional nem mock cadastral AquaGraph.",
+  "location": "implement/data/reference/net3/Net3.inp",
+  "source": "USEPA/WNTR installed distribution model library",
+  "version": "1.5.0",
+  "upstream_commit": null,
+  "upstream_commit_note": "Distribuição instalada não informa commit; a versão e o RECORD identificam a origem local.",
+  "obtained_at_utc": "2026-11-01T20:56:44.816532+00:00",
+  "execution_id": "net3-acquire-35b363eda73e41519e280f7c9fbcd70e",
+  "model": {
+    "source_path": "C:\\Users\\helci\\OneDrive\\Documentos\\Mackenzie\\Desafio Sonda Documentos\\MVP\\MVP - versão III\\.venv\\Lib\\site-packages\\wntr\\library\\networks\\Net3.inp",
+    "distribution_relative_path": "wntr/library/networks/Net3.inp",
+    "record_sha256_base64url": "6j6CXE_vC1y6R_sGMBvIUlPxi2Nk3JbETZ-0ksQPqlI",
+    "record_match": true,
+    "sha256": "ea3e825c4fef0b5cba47fb06301bc85253f18b6364dc96c44d9fb492c40faa52",
+    "bytes": 31249
+  },
+  "license": {
+    "source_path": "C:\\Users\\helci\\OneDrive\\Documentos\\Mackenzie\\Desafio Sonda Documentos\\MVP\\MVP - versão III\\.venv\\Lib\\site-packages\\wntr-1.5.0.dist-info\\licenses\\LICENSE.md",
+    "distribution_relative_path": "wntr-1.5.0.dist-info/licenses/LICENSE.md",
+    "record_sha256_base64url": "km3_160TJanzga2rfXoQOg44IR4JtMqIoC74EZ1SBa4",
+    "record_match": true,
+    "sha256": "926dffd7ad1325a9f381adab7d7a103a0e38211e09b4ca88a02ef8119d5205ae",
+    "bytes": 4893
+  },
+  "license_terms": "WNTR Revised BSD, com avisos de terceiros; cópia integral preservada em LICENSE-WNTR.md.",
+  "official_documentation": "https://usepa.github.io/WNTR/libraries.html",
+  "upstream_repository": "https://github.com/USEPA/WNTR",
+  "configuration": "Nenhuma alteração do INP; copiar bytes da distribuição instalada.",
+  "network_version": "ea3e825c4fef0b5cba47fb06301bc85253f18b6364dc96c44d9fb492c40faa52",
+  "experimental_changes": []
+}

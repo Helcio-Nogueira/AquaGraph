@@ -1,0 +1,7 @@
+Net3.inp -text whitespace=-trailing
+LICENSE-WNTR.md -text
+LICENSE-WNTR.md whitespace=-trailing
+**/epanet_report.rpt -text
+**/epanet_report.rpt whitespace=-trailing
+**/timeseries_summary_si.csv -text
+**/timeseries_summary_si.csv whitespace=-trailing

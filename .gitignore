@@ -70,6 +70,13 @@ coverage.xml
 temp_*.inp
 simulation_temp/
 
+# Evidências canônicas Net3 versionadas; outras execuções validation-* são locais
+implement/data/**/validation-*/
+!implement/data/reference/net3/validation-detailed/
+!implement/data/reference/net3/validation-detailed/**
+!implement/data/reference/net3/validation/epanet_report.rpt
+!implement/data/reference/net3/validation-detailed/epanet_report.rpt
+
 # ------------------------------------------------------------------------------
 # 6. Modelos de IA e Pesos Locais (Ollama / GGUF)
 # ------------------------------------------------------------------------------
@@ -126,4 +133,3 @@ $RECYCLE.BIN/
 *.tmp
 *.bak
 scratch/
-
