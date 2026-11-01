@@ -1,0 +1,222 @@
+{
+  "contract_version": 1,
+  "id": "net3-preparation-c27d1b287d984975aaf955f37bf10eed",
+  "scenario_id": "net3-reference-v1",
+  "sector_id": "net3",
+  "source": "simulado",
+  "created_at_utc": "2026-11-01T23:17:34.683405+00:00",
+  "status": "passed",
+  "simulated_start": "2026-11-01T00:00:00+00:00",
+  "temporal_origin": "demonstracao_sintetica",
+  "motor": "WNTR 1.5.0 / EPANET 2.2",
+  "seed": null,
+  "experimental_changes": [],
+  "warnings": [],
+  "failures": [],
+  "replay_configuration": {
+    "sample_step_s": 3600,
+    "acceleration": 60,
+    "real_seconds_per_sample": 60,
+    "poll_interval_s": 1
+  },
+  "dependencies": {
+    "wntr": "1.5.0",
+    "numpy": "2.5.4",
+    "pandas": "3.1.0",
+    "scipy": "1.18.1",
+    "networkx": "3.7",
+    "matplotlib": "3.11.2"
+  },
+  "network_sha256": "ea3e825c4fef0b5cba47fb06301bc85253f18b6364dc96c44d9fb492c40faa52",
+  "network_version": "ea3e825c4fef0b5cba47fb06301bc85253f18b6364dc96c44d9fb492c40faa52",
+  "input_path": "C:\\Users\\helci\\OneDrive\\Documentos\\Mackenzie\\Desafio Sonda Documentos\\MVP\\MVP - versão III\\implement\\data\\reference\\net3\\Net3.inp",
+  "input_provenance": {
+    "id": "net3-wntr-1.5.0-reference",
+    "artifact_kind": "modelo_net3",
+    "classification": "sintetico",
+    "classification_note": "Modelo de exemplo EPANET; não é medição operacional nem mock cadastral AquaGraph.",
+    "location": "implement/data/reference/net3/Net3.inp",
+    "source": "USEPA/WNTR installed distribution model library",
+    "version": "1.5.0",
+    "upstream_commit": null,
+    "upstream_commit_note": "Distribuição instalada não informa commit; a versão e o RECORD identificam a origem local.",
+    "obtained_at_utc": "2026-11-01T20:56:44.816532+00:00",
+    "execution_id": "net3-acquire-35b363eda73e41519e280f7c9fbcd70e",
+    "model": {
+      "source_path": "C:\\Users\\helci\\OneDrive\\Documentos\\Mackenzie\\Desafio Sonda Documentos\\MVP\\MVP - versão III\\.venv\\Lib\\site-packages\\wntr\\library\\networks\\Net3.inp",
+      "distribution_relative_path": "wntr/library/networks/Net3.inp",
+      "record_sha256_base64url": "6j6CXE_vC1y6R_sGMBvIUlPxi2Nk3JbETZ-0ksQPqlI",
+      "record_match": true,
+      "sha256": "ea3e825c4fef0b5cba47fb06301bc85253f18b6364dc96c44d9fb492c40faa52",
+      "bytes": 31249
+    },
+    "license": {
+      "source_path": "C:\\Users\\helci\\OneDrive\\Documentos\\Mackenzie\\Desafio Sonda Documentos\\MVP\\MVP - versão III\\.venv\\Lib\\site-packages\\wntr-1.5.0.dist-info\\licenses\\LICENSE.md",
+      "distribution_relative_path": "wntr-1.5.0.dist-info/licenses/LICENSE.md",
+      "record_sha256_base64url": "km3_160TJanzga2rfXoQOg44IR4JtMqIoC74EZ1SBa4",
+      "record_match": true,
+      "sha256": "926dffd7ad1325a9f381adab7d7a103a0e38211e09b4ca88a02ef8119d5205ae",
+      "bytes": 4893
+    },
+    "license_terms": "WNTR Revised BSD, com avisos de terceiros; cópia integral preservada em LICENSE-WNTR.md.",
+    "official_documentation": "https://usepa.github.io/WNTR/libraries.html",
+    "upstream_repository": "https://github.com/USEPA/WNTR",
+    "configuration": "Nenhuma alteração do INP; copiar bytes da distribuição instalada.",
+    "network_version": "ea3e825c4fef0b5cba47fb06301bc85253f18b6364dc96c44d9fb492c40faa52",
+    "experimental_changes": []
+  },
+  "options": {
+    "time": {
+      "duration": 604800.0,
+      "hydraulic_timestep": 3600,
+      "quality_timestep": 300,
+      "rule_timestep": 360,
+      "pattern_timestep": 3600,
+      "pattern_start": 0.0,
+      "report_timestep": 3600,
+      "report_start": 0.0,
+      "start_clocktime": 0.0,
+      "statistic": "NONE",
+      "pattern_interpolation": false
+    },
+    "hydraulic": {
+      "headloss": "H-W",
+      "hydraulics": null,
+      "hydraulics_filename": null,
+      "viscosity": 1.0,
+      "specific_gravity": 1.0,
+      "pattern": "1",
+      "demand_multiplier": 1.0,
+      "demand_model": "DDA",
+      "minimum_pressure": 0.0,
+      "required_pressure": 0.07,
+      "pressure_exponent": 0.5,
+      "emitter_exponent": 0.5,
+      "trials": 40,
+      "accuracy": 0.001,
+      "unbalanced": "CONTINUE",
+      "unbalanced_value": 10,
+      "checkfreq": 2,
+      "maxcheck": 10,
+      "damplimit": 0.0,
+      "headerror": 0.0,
+      "flowchange": 0.0,
+      "inpfile_units": "GPM",
+      "inpfile_pressure_units": null
+    },
+    "report": {
+      "pagesize": 0,
+      "report_filename": null,
+      "status": "YES",
+      "summary": "NO",
+      "energy": "NO",
+      "nodes": false,
+      "links": false,
+      "report_params": {
+        "elevation": false,
+        "demand": true,
+        "head": true,
+        "pressure": true,
+        "quality": true,
+        "length": false,
+        "diameter": false,
+        "flow": true,
+        "velocity": true,
+        "headloss": true,
+        "position": false,
+        "setting": false,
+        "reaction": false,
+        "f-factor": false
+      },
+      "param_opts": {
+        "elevation": {},
+        "demand": {},
+        "head": {},
+        "pressure": {},
+        "quality": {},
+        "length": {},
+        "diameter": {},
+        "flow": {},
+        "velocity": {},
+        "headloss": {},
+        "position": {},
+        "setting": {},
+        "reaction": {},
+        "f-factor": {}
+      }
+    },
+    "quality": {
+      "parameter": "TRACE",
+      "trace_node": "Lake",
+      "chemical_name": "CHEMICAL",
+      "diffusivity": 1.0,
+      "tolerance": 0.01,
+      "inpfile_units": "mg/L"
+    },
+    "reaction": {
+      "bulk_order": 1.0,
+      "wall_order": 1.0,
+      "tank_order": 1.0,
+      "bulk_coeff": 0.0,
+      "wall_coeff": 0.0,
+      "limiting_potential": 0.0,
+      "roughness_correl": 0.0
+    },
+    "energy": {
+      "global_price": 0.0,
+      "global_pattern": null,
+      "global_efficiency": 75.0,
+      "demand_charge": 0.0
+    },
+    "graphics": {
+      "dimensions": [
+        "6.157",
+        "-1.553",
+        "46.703",
+        "32.613"
+      ],
+      "units": "NONE",
+      "offset": [
+        "0.00",
+        "0.00"
+      ],
+      "image_filename": null,
+      "map_filename": null
+    },
+    "user": {}
+  },
+  "report_warning_lines": [],
+  "pressure_diagnostics": {
+    "negative_samples": 8,
+    "node_ids": [
+      "10"
+    ],
+    "minimum_mca": -0.6586295366287231
+  },
+  "counts": {
+    "samples": 169,
+    "nodes": 97,
+    "links": 119,
+    "node_rows": 16393,
+    "link_rows": 20111
+  },
+  "units": {
+    "pressao_mca": "mca",
+    "carga_hidraulica_m": "m",
+    "demanda_ls": "L/s",
+    "vazao_ls": "L/s",
+    "velocidade_ms": "m/s",
+    "perda_carga_m": "m",
+    "qualidade_trace_pct": "%"
+  },
+  "coordinate_crs": null,
+  "files": {
+    "epanet_report.rpt": "964dad4892523e654ebc0d843f3fe3f6ea06779bf9af891be49a3bf599dea2f2",
+    "links.csv": "fabb367323e9a7774d6b0028fec86bc0d7a8fbddbe920bc56b940e1ad8a1e090",
+    "nodes.csv": "1d2c7efd2be5801a5ee7cf19b06a37b49f1e80f697a52a087167420b1464530c",
+    "samples.csv": "93cfab3d577685edf89448ec0716b9341b41b8e781fb3a83360abf82c016101c",
+    "scenario.json": "d754aca585a0987fbd8e7e0d71a2b234e20b982ef7580bb224e7ce6d6e41f615"
+  },
+  "input_sha256_after": "ea3e825c4fef0b5cba47fb06301bc85253f18b6364dc96c44d9fb492c40faa52",
+  "finished_at_utc": "2026-11-01T23:17:41.427699+00:00"
+}

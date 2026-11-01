@@ -167,3 +167,27 @@ Este documento consolida as decisões estruturais, metodológicas e tecnológica
 - **Contexto:** A Net3 será usada como rede demonstrativa completa, sem criar uma subdivisão artificial para o protótipo.
 - **Decisão:** A Net3 inteira será tratada como um único setor operacional demonstrativo. Não haverá particionamento interno em Setor Alpha, Setor Beta ou subsetores derivados da Net3 no MVP.
 - **Consequências:** A abstração de consulta por setor permanece por compatibilidade contratual, mas terá um único contexto Net3 e não filtrará partes da rede.
+### DEC-017: Configuração do relógio de demonstração Net3
+- **Status:** Aceita — configuração aprovada pelo Product Owner; implementação operacional pendente.
+- **Responsável:** Helcio Nogueira.
+- **Data:** 2026-11-01.
+- **Decisão:** 1 hora simulada equivale a 1 minuto real (60 segundos reais), fator de aceleração 60. Amostras horárias, consulta a cada segundo, pausa/retomada explícitas e término sem reinício automático.
+- **Semântica:** Amostra zero no início; cada amostra seguinte vence após 60 s de tempo ativo. Pausa não consome tempo; consulta não avança o cursor. Nova reprodução exige novo ID.
+- **Rastreabilidade:** contracts/replay-temporal.md descreve os arquivos de preparação, relógio e esquema PostgreSQL registrado antes da implementação da liberação.
+- **Limites:** Aprovar o relógio não implementa PostgreSQL, agendador, worker ou replay operacional. O núcleo isolado e arquivos completos não substituem essa integração.
+- **Impactos:** PND-018 resolvida quanto à configuração; PND-017 permanece pendente de implementação e validação transacional no PostgreSQL. Nenhuma dependência ou contrato de entidade existente é alterado.
+
+### DEC-018: PostgreSQL local isolado para desenvolvimento do replay
+- **Status:** Aplicada e verificada no ambiente de desenvolvimento; não constitui implantação operacional.
+- **Responsável:** Equipe Técnica / Helcio Nogueira.
+- **Data:** 2026-11-01.
+- **Autorização:** O PO informou não possuir instância de desenvolvimento e solicitou preparar o ambiente antes da integração do replay; download/inicialização local foram autorizados nesta sessão.
+- **Escolha:** PostgreSQL 17.11, distribuição EDB 17.11-5 Windows x64, ZIP oficial identificado na página de binários da EDB. Nenhum PostgreSQL/Docker instalado foi encontrado na verificação prévia.
+- **Justificativa:** Atende à persistência PostgreSQL já definida na DEC-013, sem substituir o replay operacional por SQLite ou armazenamento em memória. Instância local permite verificar a integração antes da implantação externa.
+- **Isolamento:** 127.0.0.1:55432, banco/usuário aquagraph_dev sem superuser/createdb/createrole, UTF8, UTC e SCRAM-SHA-256. Binários, cluster e credenciais em LOCALAPPDATA/AquaGraph/PostgreSQL-17.11-5, fora de Git/OneDrive, com ACL privada.
+- **Execução:** Controle explícito por scripts; sem serviço Windows, inicialização automática, alteração global de PATH ou dados reais. Senhas aleatórias não são exibidas nem versionadas.
+- **Integridade:** ZIP obtido em https://get.enterprisedb.com/postgresql/postgresql-17.11-5-windows-x64-binaries.zip; SHA-256 local observado 80379b2c04d51c30225532e0ae04509899141e9957ed096fe749d7fd9df8f82f. Não foi afirmada comparação com checksum publicado independentemente pela EDB.
+- **Evidência:** implement/data/environment/postgres-dev-validation.json e implement/tools/POSTGRES-DEV.md. Testes de conexão, privilégios, gravação/leitura com rollback, senha inválida e parada/reinício aprovados.
+- **Dependências:** Nenhum pacote Python/driver novo foi adicionado. A integração da aplicação com o banco permanece pendente, assim como tabelas, consultas restritas e worker/agendador.
+- **Falhas corrigidas:** Ajustes do lançador PowerShell e do teste de autenticação; cluster/credenciais preservados durante a retomada. A verificação final passou.
+- **Limite:** PostgreSQL de desenvolvimento disponível não equivale a replay integrado nem resolve PND-017 operacionalmente.

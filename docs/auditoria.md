@@ -95,3 +95,17 @@ tarefa. Nenhuma instalação ou mudança de dependência foi realizada.
 Os diretórios de validação já existem; para repetir o utilitário, indicar um novo
 diretório com --output, preservando as evidências anteriores. O resumo temporal
 não contém todas as séries por elemento e não implementa o replay da Tela 1.
+
+## 6. Preparação hidráulica, relógio isolado e PostgreSQL de desenvolvimento
+Atualização em 2026-11-01; não é evidência de integração operacional.
+
+- **Referência:** Mantida a Net3 aprovada, SHA-256 ea3e825c4fef0b5cba47fb06301bc85253f18b6364dc96c44d9fb492c40faa52.
+- **TNET3-03:** Preparação completa em implement/data/prepared/net3/reference-v1: 169 instantes, 97 nós/119 ligações por instante, 16.393 linhas nodais e 20.111 linhas de ligações. Manifesto registra fonte simulado, conversões, cenário, hash e origem temporal de demonstração.
+- **Preservação:** As oito pressões negativas do nó 10 permanecem no dataset; bombas mantêm IDs/tipos e velocidade linear desconhecida não é preenchida com zero.
+- **TNET3-04 parcial:** Núcleo do relógio testado em memória: 1 h simulada = 60 s reais, pausa/retomada, idempotência, proibição de consulta futura e conclusão sem loop. Não é worker ou replay persistente.
+- **PostgreSQL dev:** Instância 17.11 em 127.0.0.1:55432, banco aquagraph_dev, UTC/UTF8, SCRAM-SHA-256 e usuário sem superprivilégios. Dados/credenciais fora do repositório/OneDrive. Nenhum serviço Windows ou PATH global criado.
+- **Evidência ambiente:** [postgres-dev-validation.json](../implement/data/environment/postgres-dev-validation.json); conexão, gravação/leitura, rollback, rejeição de senha inválida e parada/reinício verificados.
+- **Testes Python:** 22 passaram: 6 preparação, 6 relógio e 10 regressões anteriores.
+- **Contratos/decisões:** [replay-temporal.md](../contracts/replay-temporal.md), DEC-017 e DEC-018. Modelos de domínio existentes não foram alterados; nenhuma dependência Python adicionada.
+- **Pendências:** Aplicação do esquema, importação no PostgreSQL, cursor/liberação transacional, papel de consulta restrito, worker/agendador e integração da Tela 1. PND-017 continua aberta e CA-019 integral não foi demonstrado.
+- **Estado:** Nova branch feature/net3-preparar-series-replay-temporal-60x, base 49cd26fce31c8dc9244bdf68f85e0d4c4eb12e3d, sem commit/merge/push nesta entrega.

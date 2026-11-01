@@ -1,0 +1,29 @@
+{
+    "created_at_utc":  "2026-11-01T23:17:34.0983704Z",
+    "archive_sha256":  "80379b2c04d51c30225532e0ae04509899141e9957ed096fe749d7fd9df8f82f",
+    "smoke_test":  "write-read-rollback passed",
+    "server":  {
+                   "database":  "aquagraph_dev",
+                   "user":  "aquagraph_dev",
+                   "server_version":  "17.11",
+                   "listen_addresses":  "127.0.0.1",
+                   "port":  "55432",
+                   "timezone":  "UTC",
+                   "encoding":  "UTF8",
+                   "password_encryption":  "scram-sha-256",
+                   "is_superuser":  "off",
+                   "createdb":  false,
+                   "createrole":  false
+               },
+    "source_file":  "https://get.enterprisedb.com/postgresql/postgresql-17.11-5-windows-x64-binaries.zip",
+    "windows_service_created":  false,
+    "invalid_password_rejected":  true,
+    "runtime_outside_git_onedrive":  true,
+    "source_page":  "https://www.enterprisedb.com/download-postgresql-binaries",
+    "limitations":  [
+                        "Development environment only",
+                        "No replay schema or operational worker installed",
+                        "No Python database driver installed"
+                    ],
+    "status":  "passed"
+}

@@ -1,0 +1,9 @@
+{
+  "id": "net3-reference-v1",
+  "tipo": "referencia",
+  "setor_id": "net3",
+  "network_sha256": "ea3e825c4fef0b5cba47fb06301bc85253f18b6364dc96c44d9fb492c40faa52",
+  "instante_inicial_simulado": "2026-11-01T00:00:00+00:00",
+  "origem_temporal": "demonstracao_sintetica",
+  "alteracoes": []
+}
