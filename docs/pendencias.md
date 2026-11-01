@@ -33,6 +33,7 @@ Este registro mapeia formalmente todas as incertezas, decisões dependentes de a
 | **PND-012** | Provedor, plano, domínio e data de início da VPS | **Alto:** bloqueia implantação externa e início do mês de avaliação | Helcio Nogueira | Definir provedor, orçamento por pelo menos um mês, domínio, data e capacidade inicial | **Aberta — DEC-013** |
 | **PND-013** | RPO/RTO, retenção e destino externo dos backups | **Alto:** afeta recuperação de dados e artefatos | Equipe Técnica / Helcio | Definir metas, destino, retenção e executar teste de restauração | **Aberta — DEC-013** |
 | **PND-014** | Capacidade real da VPS e do endpoint Ollama privado | **Médio:** pode limitar filas, simulações e interação agêntica | Equipe Técnica | Medir CPU, RAM, disco, latência, timeout e acelerador efetivo | **Aberta — não bloqueia desenho documental** |
+| **PND-015** | Valores de incerteza_cadastral em AvaliacaoPrioridade | **Alto:** enum obrigatório indefinido bloqueava conformidade integral do modelo | Helcio Nogueira | Aprovar valores e semântica, sem redução automática da prioridade preventiva | **RESOLVIDA em 2026-10-31 — DEC-014: baixa, media, alta, indeterminada** |
 
 ---
 
@@ -58,3 +59,7 @@ Este registro mapeia formalmente todas as incertezas, decisões dependentes de a
 ### PND-009: Modelo e Runtime do Assistente de IA Local (Resolvida via DEC-010)
 - **Decisão:** Aprovada a **Opção A** pelo Product Owner Helcio Nogueira.
 - **Resolução:** Inferência 100% local via **Ollama**, utilizando o modelo **Nemotron 3 Nano 4B** (~2,8–2,9 GB de download). Garante privacidade total de dados críticos e execução fluida em computadores de demonstração.
+
+### PND-015: Enum de incerteza cadastral (Resolvida via DEC-014)
+- **Resolução:** PO aprovou em 2026-10-31 os valores baixa, media, alta e indeterminada, definidos no contrato 2.13. Campo obrigatório, não nulável, sem padrão ou conversão silenciosa.
+- **Governança:** A incerteza não reduz automaticamente a prioridade preventiva. A decisão não define limiares ou fórmula F07 e não resolve a elegibilidade temporal da PND-011.

@@ -180,21 +180,6 @@ sem ganho comprovado.
 > limitações, bloqueios e qualquer impacto de contrato. Se faltar uma decisão
 > de produto, pare e registre o bloqueio em vez de improvisar.
 
-### Prompt de referência para o Papel 3
-
-> Execute somente a tarefa de interface atribuída ao Papel 3 no AquaGraph.
-> Antes de editar, leia `AGENTS.md`, `agents/README.md`, as especificações de
-> comportamento aplicáveis, os contratos consumidos e
-> `docs/coordenacao-agentes.md`. Leia também
-> `docs/design/frontend-reference.png` e use-a apenas como referência visual
-> não normativa. A imagem orienta apenas layout e hierarquia visual; não cria
-> novos requisitos, métricas ou funcionalidades. Preserve os contratos, o
-> Streamlit e o desacoplamento entre UI e regras analíticas: não implemente
-> fórmulas de diagnóstico, cálculo hidráulico ou regras de risco na interface.
-> Implemente somente os arquivos sob responsabilidade do Papel 3, execute
-> verificações proporcionais e informe arquivos, testes, limitações, bloqueios
-> e qualquer impacto de contrato.
-
 ## 8. Ciclo de comunicação e integração
 
 Cada relatório deve conter: ID, papel, branch/worktree, arquivos alterados,

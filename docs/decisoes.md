@@ -137,3 +137,15 @@ Este documento consolida as decisões estruturais, metodológicas e tecnológica
 - **Disponibilidade:** A implantação externa deverá permanecer disponível por pelo menos um mês após a disponibilização aos avaliadores. A data de início, provedor, orçamento, RPO/RTO e capacidade final permanecem pendentes. Não há encerramento automático.
 - **Compatibilidade:** Esta decisão altera a implantação física proposta em DEC-004 e a persistência provisória de DEC-006, mas preserva o monólito modular como arquitetura lógica e não introduz Redis, Celery, Kubernetes ou FastAPI sem necessidade comprovada.
 - **Consequências:** Uma VPS é ponto único de falha; backups e reinicialização automática não equivalem a alta disponibilidade. Nenhum segredo, PostgreSQL ou endpoint Ollama será exposto publicamente.
+
+### DEC-014: Classificação da incerteza cadastral
+- **Status:** Aceita
+- **Responsável:** Helcio Nogueira
+- **Data:** 2026-10-31
+- **Aprovação:** Product Owner aprovou explicitamente a DEC-014 nesta sessão.
+- **Contexto:** O contrato de AvaliacaoPrioridade exigia um enum não nulável sem definir seus valores; o modelo aceitava qualquer string não vazia.
+- **Decisão:** Definir exclusivamente os valores `baixa`, `media`, `alta` e `indeterminada`, com os significados normativos registrados em contracts/README.md, seção 2.13. Baixa indica sustentação cadastral disponível, rastreável e consistente sem lacunas relevantes; media indica limitações parciais; alta indica comprometimento substancial; indeterminada indica evidência insuficiente para classificar e não equivale a baixa.
+- **Invariantes:** Campo obrigatório, não nulável e sem padrão. Incerteza cadastral não é probabilidade de falha nem calibração. Cadastro incompleto e incerteza media, alta ou indeterminada não reduzem automaticamente score_prioridade, categoria ou atenção preventiva, em conformidade com DEC-008/CA-009.
+- **Limites:** Não define fórmula de ajuste do ranking ou limiares de classificação automática. A classificação F07 deve ser justificável pelos fatores ausentes e evidências utilizadas.
+- **Impactos:** Restringe strings anteriormente aceitas pelo modelo; valores fora do conjunto passam a ser inválidos, sem conversão silenciosa de registros. Preserva nome, obrigatoriedade, nulabilidade e demais campos. Sincronizar modelo, testes e referência da F07; nenhum consumidor Python adicional identificado na inspeção desta entrega.
+- **Pendência relacionada:** PND-015 resolvida pela aprovação desta decisão; PND-011 permanece aberta.

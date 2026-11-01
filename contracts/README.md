@@ -990,6 +990,20 @@ Representa a avaliação de prioridade de um trecho para intervenção. Na F07, 
 | Campo | Valores Permitidos |
 |---|---|
 | `categoria` | `critica`, `alta`, `media`, `baixa`, `insignificante` |
+| `incerteza_cadastral` | `baixa`, `media`, `alta`, `indeterminada` |
+
+**Significado de incerteza cadastral (DEC-014):**
+
+| Valor | Significado |
+|---|---|
+| `baixa` | Atributos cadastrais relevantes para a avaliação disponíveis, rastreáveis e consistentes, sem lacunas relevantes identificadas. |
+| `media` | Lacunas, estimativas ou divergências identificadas limitam parcialmente a sustentação cadastral da avaliação. |
+| `alta` | Lacunas, estimativas ou divergências comprometem substancialmente a sustentação cadastral da avaliação. |
+| `indeterminada` | As evidências disponíveis não permitem classificar a incerteza cadastral. Não equivale a incerteza baixa. |
+
+A classificação descreve a qualidade da sustentação cadastral da avaliação; não representa probabilidade de falha nem calibração do modelo. Cadastro incompleto e incerteza `media`, `alta` ou `indeterminada` não devem reduzir automaticamente `score_prioridade`, `categoria` ou a atenção preventiva. Esta classificação não estabelece fórmula de ajuste do ranking.
+
+O valor deve ser informado explicitamente, sem preenchimento padrão. Valores ausentes, nulos ou fora da enumeração são inválidos. A atribuição das classes pelo motor F07 deverá ser justificável pelos fatores ausentes e pelas evidências utilizadas; a DEC-014 não define limiares automáticos.
 
 #### Invariantes
 

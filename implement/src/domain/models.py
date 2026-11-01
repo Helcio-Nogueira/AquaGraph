@@ -1,4 +1,4 @@
-"""Modelos estáveis da F01, conforme contracts/README.md, seções 1–2.12.
+"""Modelos estáveis da F01, conforme contracts/README.md, seções 1–2.13.
 
 Valores físicos já devem chegar nas unidades canônicas; este módulo não
 normaliza unidades, datas, identificadores ou classificações de qualidade.
@@ -7,10 +7,10 @@ Validação local ocorre na construção; unicidade, FKs e igualdade da unidade
 da leitura com a do sensor dependem do contexto de integração/persistência.
 Não há armazenamento global, inferência de vínculos ou cálculo hidráulico.
 
-A entidade 2.13 está pendente: o contrato ainda não define os valores do enum
-incerteza_cadastral. Metadados de
-importação e sem_vinculo não são acrescentados às entidades: o contrato não
-os define nesses schemas. A integração deverá preservar essa proveniência.
+O enum incerteza_cadastral segue a DEC-014, sem classificação automática
+nem redução automática da prioridade preventiva. Metadados de importação e sem_vinculo não são
+acrescentados às entidades: o contrato não os define nesses schemas. A
+integração deverá preservar essa proveniência.
 """
 
 from dataclasses import dataclass, fields
@@ -432,3 +432,41 @@ class RecomendacaoSensor(_Model):
             raise ValueError("instalação exige ao menos uma localização")
         if self.ganho_observabilidade is not None and not 0 <= self.ganho_observabilidade <= 1:
             raise ValueError("ganho_observabilidade deve estar em [0, 1]")
+
+
+@dataclass(kw_only=True)
+class FatorPrioridade(_Model):
+    nome: str
+    valor: float | str | None
+    descricao: str
+    peso: float | None = None
+
+
+@dataclass(kw_only=True)
+class AvaliacaoPrioridade(_Model):
+    id: str
+    trecho_id: str
+    score_prioridade: float
+    fatores: list[FatorPrioridade]
+    categoria: Literal["critica", "alta", "media", "baixa", "insignificante"]
+    recomendacao: str
+    data_avaliacao: datetime
+    validade_ate: datetime
+    fonte: str
+    modelo_id: str
+    dataset_id: str
+    horizonte_meses: int
+    propensao_falha_12m: float
+    fatores_ausentes: list[str]
+    incerteza_cadastral: Literal["baixa", "media", "alta", "indeterminada"]
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        if not 0 <= self.score_prioridade <= 1:
+            raise ValueError("score_prioridade deve estar em [0, 1]")
+        if not 0 <= self.propensao_falha_12m <= 1:
+            raise ValueError("propensao_falha_12m deve estar em [0, 1]")
+        if self.validade_ate <= self.data_avaliacao:
+            raise ValueError("validade_ate deve ser posterior a data_avaliacao")
+        if self.horizonte_meses != 12:
+            raise ValueError("horizonte_meses deve ser 12 para F07")

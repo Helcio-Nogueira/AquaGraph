@@ -39,7 +39,7 @@ Organizar a fila de avaliação e inspeção preventiva de tubulações da rede 
    - Propensão estimada de falha no horizonte de 12 meses.
    - Decomposição de fatores preditivos (Feature Contributions / importância relativa de idade, material, histórico prévio de rompimentos, pressão e diâmetro).
    - Fatores ausentes (ex.: profundidade não informada, cota de pressão estimada).
-   - Dimensão de Incerteza (alta, média ou baixa).
+   - Dimensão de Incerteza cadastral (`baixa`, `media`, `alta` ou `indeterminada`), conforme o contrato 2.13 e a DEC-014; `indeterminada` não equivale a baixa e não reduz automaticamente a prioridade preventiva.
    - Consequência estimada de eventual falha (baseada em diâmetro e criticidade do traçado).
 4. **Camada no Mapa:** Trechos do mapa no `MapViewer` coloridos conforme faixas de prioridade preventiva (Alta, Média, Baixa, Incerteza Elevada).
 5. **Configuração e Sensibilidade:** O operador pode inspecionar o peso relativo dos atributos do modelo e simular cenários de manutenção preventiva.
