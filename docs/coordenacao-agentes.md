@@ -15,17 +15,23 @@ iniciada apenas porque existe uma especificação ou um prompt.
 
 ### Evidências observadas
 
+> Estado verificado em 2026-10-31. As referências à auditoria inicial abaixo
+> são históricas e não substituem a verificação do estado atual.
+
 - Os cinco papéis estão documentados em [`agents/README.md`](../agents/README.md).
 - As regras gerais estão em [`AGENTS.md`](../AGENTS.md).
-- O repositório não contém `src/` ou `tests/` rastreados, conforme
-  [`docs/auditoria.md`](auditoria.md).
+- A implementação rastreada está sob `implement/src/` e os testes sob
+  `implement/tests/`; não há `src/` ou `tests/` na raiz. A auditoria inicial em
+  [`docs/auditoria.md`](auditoria.md) registrou corretamente a ausência desses
+  diretórios na época, antes da implementação de T01-01 e T01-09.
 - `mocks/` contém a especificação, mas não os arquivos demonstrativos
   concretos previstos.
 - Não há arquivo Net3 `.inp`, implantação executável, banco PostgreSQL,
   worker, Docker Compose, Tailscale, Caddy ou Ollama verificável no repositório.
-- Não havia configuração específica em `.github/` nem configuração Codex
-  rastreada. Portanto, as tarefas devem solicitar explicitamente a leitura de
-  [`AGENTS.md`](../AGENTS.md) e dos arquivos listados no pacote de tarefa.
+- A configuração rastreada em `.github/copilot-instructions.md` referencia
+  [`AGENTS.md`](../AGENTS.md), mas não despacha sessões nem configura o Codex.
+  As tarefas devem solicitar explicitamente a leitura de [`AGENTS.md`](../AGENTS.md)
+  e dos arquivos listados no pacote de tarefa.
 
 ### Classificação
 
@@ -33,7 +39,7 @@ iniciada apenas porque existe uma especificação ou um prompt.
 |---|---|---|
 | Governança | Documentada | Pode orientar tarefas, mas não despacha sessões automaticamente |
 | Contratos | Documentados | Precisam virar modelos/testes executáveis antes dos adaptadores |
-| F01 | Especificada | T01-01 é a primeira tarefa implementável |
+| F01 | T01-01 e T01-09 implementadas | Adaptadores e integração permanecem pendentes |
 | F02–F10 | Especificadas ou planejadas | Dependem de entregas anteriores e/ou dados ausentes |
 | Net3 e implantação | Bloqueadas para execução real | Não declarar evidência operacional sem arquivos e ambiente |
 
@@ -57,14 +63,14 @@ outra, salvo decisão explícita da coordenação.
 | Papel | Responsabilidade e limites | Tarefas elegíveis agora | Arquivos principais | Dependências e revisão |
 |---|---|---|---|---|
 | 1. Especificação e Produto | Requisitos, decisões, critérios e backlog; não implementa código nem testes de produção | Refinar tarefa e registrar bloqueios; não há mudança de produto pendente nesta rodada | `docs/produto.md`, `docs/decisoes.md`, `docs/specs/**`, `docs/roadmap.md`, `docs/pendencias.md` | PO para decisões substanciais; revisão de qualquer alteração de contrato |
-| 2. Dados e Integração | Modelos, contratos executáveis, adaptadores, normalização e mocks; não implementa UI ou motores | **T01-01**, após leitura dos contratos | `contracts/**`, `mocks/**`, `src/domain/**`, `src/adapters/**` | Contratos estáveis; revisão de integração e proveniência |
-| 3. Interface | Apresentação, telas, mapas e interações; não calcula risco ou hidráulica | Aguardar F01/F02; nenhuma tarefa paralela segura hoje | `src/ui/**`, `src/components/**` | Contratos de dados; revisão visual e de desacoplamento |
-| 4. Simulação e Análise | WNTR/EPANET, análise, F07 e backend F09; não recebe regras da UI ou do LLM | Aguardar modelos e dados; Net3 permanece bloqueada | `src/simulation/**`, `src/analysis/**`, `src/assistant/**` | Contratos do Papel 2 e specs; revisão de leakage, idempotência e análise |
-| 5. Validação | Testes, critérios de aceite e evidências; não altera código para fazer teste passar | Preparar estratégia; implementar testes após T01-01, sem alterar `src/**` | `tests/**`, `docs/validacao.md`, `docs/testing.md` | Entregáveis dos demais papéis; revisão independente de mudanças críticas |
+| 2. Dados e Integração | Modelos, contratos executáveis, adaptadores, normalização e mocks; não implementa UI ou motores | Adaptadores e mocks de F01, após leitura dos contratos | `contracts/**`, `mocks/**`, `implement/src/domain/**`, `implement/src/adapters/**` | Contratos estáveis; revisão de integração e proveniência |
+| 3. Interface | Apresentação, telas, mapas e interações; não calcula risco ou hidráulica | Aguardar adaptadores e serviços de F01/F02 | `implement/src/ui/**`, `implement/src/components/**` | Contratos de dados; revisão visual e de desacoplamento |
+| 4. Simulação e Análise | WNTR/EPANET, análise, F07 e backend F09; não recebe regras da UI ou do LLM | Aguardar modelos, adaptadores e dados; Net3 permanece bloqueada | `implement/src/simulation/**`, `implement/src/analysis/**`, `implement/src/assistant/**` | Contratos do Papel 2 e specs; revisão de leakage, idempotência e análise |
+| 5. Validação | Testes, critérios de aceite e evidências; não altera código para fazer teste passar | Validar T01-01/T01-09 e preparar testes dos próximos adaptadores | `implement/tests/**`, `docs/validacao.md`, `docs/testing.md` | Entregáveis dos demais papéis; revisão independente de mudanças críticas |
 
 O Papel 5 pode criar testes da tarefa atribuída em conjunto com a entrega,
 quando isso estiver explicitamente autorizado no pacote. A propriedade de
-`tests/**` não autoriza alterar a implementação para corrigir falhas.
+`implement/tests/**` não autoriza alterar a implementação para corrigir falhas.
 
 ## 4. Propriedade e isolamento
 
@@ -77,10 +83,11 @@ silenciosamente.
 
 ### Worktrees e recursos
 
-Usar uma branch e um worktree por tarefa implementadora somente depois de
-verificar que o estado do repositório permite isso. O estado atual está limpo,
-mas nenhum worktree foi criado nesta execução. O coordenador deve preservar
-alterações locais caso apareçam antes da abertura de uma tarefa.
+Usar uma branch por tarefa implementadora e um worktree separado quando o
+estado do repositório permitir. O estado inicial deve ser verificado no momento
+da abertura da tarefa; alterações locais não relacionadas devem ser preservadas
+e não podem ser descartadas pelo agente. A documentação pode ser alterada na
+branch de trabalho somente quando fizer parte explícita do escopo da tarefa.
 
 Worktrees não isolam banco, portas, diretórios de saída, ambientes Python ou
 volumes Docker. Cada tarefa que usar esses recursos deve declarar nomes e
@@ -126,9 +133,9 @@ experimento autorizado.
 
 | Ordem | ID | Entrega | Dependências | Estado |
 |---:|---|---|---|---|
-| 1 | T01-01 | Dataclasses do modelo de domínio | `contracts/README.md` | **Pronta para execução** |
-| 2 | T01-09 | `DataStore` in-memory | T01-01 | Bloqueada por T01-01 |
-| 3 | T01-02 a T01-05 | Adaptadores GIS, SCADA, manutenção e hidráulico | T01-01 e mocks concretos | Bloqueadas por T01-01 e mocks |
+| 1 | T01-01 | Dataclasses do modelo de domínio | `contracts/README.md` | **Concluída** |
+| 2 | T01-09 | `DataStore` in-memory | T01-01 | **Concluída** |
+| 3 | T01-02 a T01-05 | Adaptadores GIS, SCADA, manutenção e hidráulico | T01-01 e mocks concretos | Bloqueadas por mocks concretos |
 | 4 | T01-06 a T01-08 | Integração, conflitos e normalização | T01-02 a T01-05 | Bloqueadas |
 | 5 | T01-10 | Integração completa | T01-06 a T01-09 | Bloqueada |
 | 6 | F02/F03 | Consulta e inspeção | F01 | Bloqueadas |
@@ -136,11 +143,13 @@ experimento autorizado.
 | 8 | F10 | Detecção/localização experimental | dados e contratos de medição | Bloqueada por dados |
 | 9 | implantação | PostgreSQL, worker, agendador e backups | decisão de provedor/RPO-RTO | Bloqueada por PND-012–014 |
 
-### Primeira rodada realmente pronta
+### Estado da primeira rodada
 
-Há **uma** tarefa pronta, não duas: T01-01 é fundacional e não há outra
-tarefa independente com entradas estáveis. T01-09 parece pequena, mas depende
-do modelo. Abrir duas implementadoras agora aumentaria conflito e releitura,
+T01-01 e T01-09 foram implementadas em `implement/` e devem ser tratadas como
+entregas concluídas, sujeitas à revisão e à integração. A próxima rodada deve
+priorizar os mocks concretos e os adaptadores T01-02 a T01-05; não declarar
+esses adaptadores prontos enquanto os arquivos de entrada previstos não
+existirem. Abrir duas implementadoras agora aumentaria conflito e releitura,
 sem ganho comprovado.
 
 ## 7. Pacote e prompt da T01-01
@@ -150,13 +159,14 @@ sem ganho comprovado.
 - **Papel:** 2 — Dados e Integração.
 - **Ferramenta sugerida:** Copilot ou Codex, conforme disponibilidade.
 - **Branch/worktree:** branch própria criada a partir da branch de integração;
-  não editar o diretório compartilhado.
+  não editar o diretório compartilhado. O pacote está concluído e serve apenas
+  como registro histórico da tarefa.
 - **Leitura obrigatória:** `AGENTS.md`, `contracts/README.md`,
   `docs/specs/F01-integracao-dados/spec.md`,
   `docs/specs/F01-integracao-dados/plan.md` e este documento.
-- **Alteração permitida:** `src/domain/models.py` e diretórios mínimos
-  necessários para `src/domain`; não alterar contratos, UI, análise, testes de
-  outros agentes ou dependências.
+- **Alteração permitida:** `implement/src/domain/models.py` e diretórios mínimos
+  necessários para `implement/src/domain`; não alterar contratos, UI, análise,
+  testes de outros agentes ou dependências.
 - **Critérios:** dataclasses tipadas para as entidades requeridas em F01,
   campos/unidades/invariantes coerentes com o contrato, importação compilável,
   sem preenchimento silencioso de desconhecidos.
@@ -167,12 +177,13 @@ sem ganho comprovado.
 
 ### Prompt pronto
 
-> Execute somente T01-01 da F01 no AquaGraph. Antes de editar, leia
+> Registro histórico — não executar novamente. T01-01 da F01 foi concluída em
+> `implement/src/domain/models.py`. Antes de qualquer tarefa subsequente, leia
 > `AGENTS.md`, `contracts/README.md`, `docs/specs/F01-integracao-dados/spec.md`,
 > `docs/specs/F01-integracao-dados/plan.md` e
 > `docs/coordenacao-agentes.md`. Trabalhe em branch/worktree próprio.
 > Implemente apenas as dataclasses do modelo de domínio em
-> `src/domain/models.py`, respeitando tipos, unidades, campos obrigatórios,
+> `implement/src/domain/models.py`, respeitando tipos, unidades, campos obrigatórios,
 > nulabilidade, proveniência e qualidade cadastral documentados. Não invente
 > campos, não altere contratos, UI, adaptadores, análise, dependências ou
 > migrações. Preserve desconhecidos como `None` quando o contrato permitir.
@@ -227,3 +238,81 @@ de tokens, pois não há evidência operacional que as justifique no MVP.
 
 Nenhuma dessas pendências deve ser resolvida por uma instância implementadora
 por inferência silenciosa.
+
+## 11. Git Workflow: responsabilidade do Codex na criação de branches por feature
+
+Ao iniciar uma nova feature ou tarefa de implementação, o Codex deve verificar
+o estado do Git e criar uma branch exclusiva antes de editar qualquer arquivo.
+Se não tiver permissão ou informação suficiente para criar a branch, deve
+solicitar a criação à coordenação e permanecer sem editar arquivos.
+
+A branch deve seguir o padrão:
+
+```text
+feature/<id>-<descricao-curta>
+```
+
+Antes de criar a branch, o Codex deve:
+
+- verificar o estado do Git;
+- confirmar a branch-base indicada pela coordenação;
+- preservar alterações locais não relacionadas;
+- verificar se a branch já existe;
+- evitar editar a branch compartilhada diretamente.
+
+A branch-base padrão é a branch de integração indicada pela coordenação. Se a
+coordenação não indicar uma branch-base, usar `main` somente após confirmar que
+ela é a branch de integração atual; se houver dúvida, registrar o bloqueio.
+
+A criação automática não autoriza operações destrutivas. O Codex não deve usar
+git reset --hard, git checkout --, apagar branches ou descartar alterações
+sem autorização explícita.
+
+Depois de criar a branch, deve informar:
+
+- nome da branch;
+- branch-base;
+- commit-base;
+- diretório ou worktree utilizado;
+- estado inicial do Git.
+
+Cada feature deve possuir uma branch própria. O worktree é opcional e só deve
+ser criado após verificar que as alterações locais, diretórios de saída,
+ambientes e recursos compartilhados não serão afetados. A branch só poderá ser
+integrada após implementação, testes, revisão do Copilot no VS Code e aprovação
+registrada no relatório da tarefa ou da revisão. Essas regras aplicam-se a
+features e tarefas de implementação; tarefas exclusivamente documentais podem
+usar a branch de documentação definida pela coordenação.
+
+## 12. Git Workflow: Copilot CLI — commit após revisão
+
+O Copilot CLI atua como instância operacional de versionamento. Ele só pode
+criar commits depois que a revisão estiver registrada e a tarefa tiver sido
+aprovada para versionamento. Sem essa evidência, deve interromper o processo.
+
+### Responsabilidades
+
+- ler o relatório da tarefa e da revisão;
+- verificar `git status` e `git diff`;
+- confirmar arquivos e escopo;
+- confirmar testes e limitações;
+- criar um commit atômico com mensagem adequada;
+- informar o hash do commit e o conteúdo versionado.
+
+### Limites
+
+O Copilot CLI não deve implementar funcionalidades, corrigir código, alterar
+contratos, modificar documentação normativa, fazer merge, executar push ou
+realizar deploy sem autorização explícita.
+
+Se o diff divergir do relatório ou houver testes pendentes, deve interromper o
+processo e relatar o bloqueio.
+
+### Estratégia recomendada
+
+1. Codex implementa a tarefa em branch própria.
+2. Copilot no VS Code revisa o diff e os critérios de aceite.
+3. Somente após aprovação, o Copilot CLI verifica o estado final.
+4. O Copilot CLI cria um commit atômico da tarefa aprovada.
+5. A coordenação integra o commit na branch compartilhada.
+6. Testes de integração são executados após a integração.
