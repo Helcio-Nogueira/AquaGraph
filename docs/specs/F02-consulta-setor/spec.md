@@ -11,7 +11,8 @@ Profissional de saneamento (engenheiro de operação, técnico de manutenção).
 ## Pré-condições
 
 - Dados demonstrativos carregados (F01 concluída).
-- Pelo menos dois setores disponíveis (Setor Alpha, Setor Beta).
+- A Net3 completa deve ser exibida como um único setor operacional
+  demonstrativo; o MVP não particiona sua topologia em subsetores.
 
 ## Comportamento
 

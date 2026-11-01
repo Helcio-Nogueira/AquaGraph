@@ -10,14 +10,15 @@ Todos os módulos do sistema (consumidor interno).
 
 ## Pré-condições
 
-- Para T01-01, os arquivos mock não são necessários. Para T01-02 a T01-05,
-  arquivos JSON/GeoJSON concretos deverão existir em `mocks/`; na auditoria
-  atual eles ainda estão ausentes.
+- Para T01-01, os arquivos mock não são necessários. Para os adaptadores,
+  devem existir artefatos identificados e arquivos complementares concretos.
+  A Net3 `.inp` deve ser preservada separadamente do mock data cadastral.
 - Contratos de dados documentados em `contracts/README.md`.
 
 ## Comportamento
 
-1. **Ler arquivos de cada fonte demonstrativa** — cada fonte possui adaptador próprio que interpreta seu formato.
+1. **Ler fontes demonstrativas** — o adaptador hidráulico importa a Net3 por
+   caminho local versionado; fontes complementares interpretam JSON/GeoJSON.
 2. **Validar registros contra o contrato** — campos obrigatórios, tipos e ranges definidos em `contracts/README.md`.
 3. **Normalizar unidades** — pressão em mca, vazão em L/s, distâncias em metros, datas em ISO 8601 UTC.
 4. **Mapear identificadores entre fontes** usando tabela de correspondência explícita.
@@ -26,6 +27,11 @@ Todos os módulos do sistema (consumidor interno).
 7. **Preservar registros sem vínculo conhecido** — não associar por proximidade ou nome similar.
 8. **Registrar proveniência** — fonte, data de importação, versão do adaptador.
 9. **Garantir que reprocessamento não duplique registros.**
+10. **Registrar o manifesto Net3** com origem, versão/commit, data, hash, uso,
+    unidades, elementos, padrões, controles, duração e passos de tempo.
+11. **Distinguir modelo, resultado e mock:** atributos ausentes não são
+    inseridos no `.inp`, e resultados simulados não são classificados como
+    medições reais.
 
 ## Regras
 
@@ -58,4 +64,6 @@ Todos os módulos do sistema (consumidor interno).
 
 - Conexão a APIs reais de GIS, SCADA ou manutenção.
 - Resolução automática de conflitos.
-- Importação incremental em tempo real.
+- Importação incremental de telemetria real.
+- Reprodução temporal operacional e execução de cenários da Tela 2, que serão
+  especificadas nas camadas de persistência e simulação.

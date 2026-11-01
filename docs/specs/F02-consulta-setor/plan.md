@@ -78,8 +78,8 @@ sequenceDiagram
     participant S as NetworkQueryService
     participant DS as DataStore
 
-    U->>M: Seleciona Setor Alpha
-    M->>S: get_sector_detail("setor-alpha")
+    U->>M: Seleciona o setor Net3
+    M->>S: get_sector_detail("net3")
     S->>DS: Consulta trechos, nós, sensores, ocorrências
     DS-->>S: Dados filtrados
     S->>S: Deriva alertas
@@ -93,7 +93,7 @@ sequenceDiagram
 
 | Tipo | Descrição | Resultado Esperado |
 |---|---|---|
-| Unitário | Carregar mocks, selecionar Setor Alpha | Apenas dados do Setor Alpha retornados |
-| Unitário | Trocar para Setor Beta | Isolamento completo — nenhum dado do Setor Alpha presente |
+| Unitário | Carregar o modelo Net3 | Todos os elementos da Net3 pertencem ao único setor demonstrativo |
+| Unitário | Consultar o setor Net3 | Não há subsetores Alpha/Beta nem dados de outra rede |
 | Unitário | Setor sem sensores | Retorna lista vazia de sensores (não erro) |
 | Integração | Troca de setor end-to-end | Mapa, painel e listas sincronizados com novo setor |

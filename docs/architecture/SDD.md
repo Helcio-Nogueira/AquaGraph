@@ -21,16 +21,17 @@
 ## 2. Escopo do MVP (Etapa A)
 
 - **Em Escopo:**
-  - 1 setor principal (Setor Alpha) com investigação completa de ocorrência e lacunas deliberadas de cadastro.
-  - 1 setor mínimo (Setor Beta) para validação de filtros e isolamento.
-  - 2 telas conectadas: *Monitoramento e Diagnóstico* (com priorização preventiva integrada) e *Simulação e Planejamento*.
-  - Comparação de cenários operacionais ilustrativos, detecção/localização experimental e posicionamento de sensores virtuais.
+  - Net3 completa como um único setor demonstrativo, sem particionamento interno.
+  - 2 telas conectadas com responsabilidades distintas: *Monitoramento Operacional* e *Simulação e Testes*.
+  - Reprodução temporal determinística de resultados previamente preparados para a Tela 1.
+  - Execução sob solicitação de cenários alternativos na Tela 2, sem aplicação na operação reproduzida.
+  - Comparação de cenários, detecção/localização experimental e posicionamento de sensores virtuais.
   - Priorização preventiva explicável por modelo preditivo de falhas (DEC-008), com horizonte de 12 meses, validação temporal e índice explícito de incerteza cadastral.
   - Registro de resultados de inspeções de campo (retroalimentando histórico).
 - **Fora de Escopo:**
   - Envio de comandos acidentais ou controle operacional de rede física.
   - Retreinamento automático de Machine Learning no MVP; treinamento experimental controlado e versionado pode existir quando houver dados elegíveis.
-  - Conexão em tempo real com APIs proprietárias de terceiros (usar mocks na Etapa A).
+  - Conexão operacional em tempo real com APIs proprietárias de terceiros.
   - Simulação física de ruído acústico de vazamentos no EPANET.
 
 ---
@@ -62,12 +63,45 @@ A arquitetura adota uma organização em **seis camadas lógicas de responsabili
 
 1. **Camada 1:** Fontes de Dados Existentes (GIS, SCADA, Manutenção, Ativos, EPANET legados).
 2. **Camada 2:** Núcleo de Integração (Receber $\to$ Validar $\to$ Normalizar $\to$ Vincular $\to$ Registrar $\to$ Disponibilizar).
-3. **Camada 3:** Modelo Digital Integrado (Topologia/Ativos, Estado Hidráulico, Histórico/Eventos).
+3. **Camada 3:** Modelo Digital Integrado (Topologia/Ativos, Estado Hidráulico, Histórico/Eventos), incluindo a separação entre referência completa e dados operacionais já liberados.
 4. **Camada 4:** Motores de Inteligência e Decisão (Diagnóstico, Observabilidade, Risco de Falhas, Simulação WNTR).
 5. **Camada 5:** Assistente de IA Contextual com LLM Local (Opcional / Desacoplado).
 6. **Camada 6:** Interface AquaGraph (Tela 1: Monitoramento/Diagnóstico e Tela 2: Simulação/Planejamento).
 
 Para o diagrama estrutural completo, matriz detalhada de responsabilidades e regras de fluxo, consulte [`docs/arquitetura.md`](../arquitetura.md).
+
+### 5.1 Distinção operacional entre as telas
+
+| Tela | Função no MVP | Fonte e mutabilidade |
+|---|---|---|
+| **Tela 1 — Monitoramento Operacional** | Exibir medições simuladas disponibilizadas automaticamente conforme o relógio de demonstração, alertas e análises aplicáveis à janela já liberada | Consulta resultados Net3/WNTR previamente persistidos; não recalcula a hidráulica a cada atualização e não acessa amostras futuras |
+| **Tela 2 — Simulação e Testes** | Criar e executar cenários hipotéticos com alterações de demanda, bombas, válvulas, vazamentos e sensores conforme o contrato | Usa cópia ou snapshot identificado da referência; seus resultados não alteram a Tela 1, seu relógio, alertas ou histórico |
+
+O MVP deve exibir na Tela 1 a indicação **“Modo demonstração — telemetria simulada”**,
+o cenário, a reprodução, o instante simulado, a última atualização e o estado
+da reprodução. A Tela 2 deve exibir ambiente de testes, cenário-base, alterações,
+status e resultados comparativos.
+
+### 5.2 Fluxos de preparação, reprodução e simulação
+
+```mermaid
+flowchart LR
+    A["Net3 .inp + versão WNTR"] --> B["Inspecionar e registrar origem/hash"]
+    B --> C["Executar preparação EPS"]
+    C --> D["Resultados fixos versionados"]
+    D --> E[("PostgreSQL: referência completa")]
+    E --> F["Relógio + agendador"]
+    F --> G[("PostgreSQL: amostras liberadas")]
+    G --> H["Tela 1: monitoramento"]
+    E --> I["Snapshot identificado"]
+    I --> J["Tela 2: cenário alterado"]
+    J --> K["WNTR sob solicitação"]
+    K --> L["Resultado isolado"]
+```
+
+A preparação ocorre uma vez por configuração versionada; a reprodução apenas
+libera amostras existentes. Os detectores e demais análises operacionais
+consomem somente as amostras já liberadas e os sensores selecionados.
 
 ---
 

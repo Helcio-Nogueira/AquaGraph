@@ -14,13 +14,15 @@
 | ID | Requisito | Racional | Prioridade | Condição de Aceite (Dado / Quando / Então) | Feature Spec | Verificação | Status |
 |---|---|---|---|---|---|---|---|
 | **RF-001** | Integrar dados de GIS, SCADA, Manutenção e Hidráulica com identificadores mapeados | Unificar visão da infraestrutura sem duplicidades ou cruzamentos arbitrários | Essencial | **CA-005:** Dado registro com ID externo não mapeado, quando importado, então é preservado como "sem vínculo conhecido" sem associação geográfica forçada | `F01-integracao-dados` | Teste de integração do `DataIntegrationService` | Aceito |
-| **RF-002** | Consultar a rede por setor com sincronismo total de mapa, indicadores e alertas | Permitir ao operador isolar o contexto geográfico e operacional de análise | Essencial | **CA-001 / CA-004:** Dado o Setor Alpha ativo, quando o usuário seleciona o Setor Beta, então o mapa, sensores, alertas e ocorrências sincronizam exclusivamente com o Setor Beta | `F02-consulta-setor` | Teste E2E de troca de setor | Aceito |
+| **RF-002** | Consultar a rede no contexto do setor demonstrativo | Permitir ao operador visualizar o contexto geográfico e operacional da Net3 sem particionamento artificial no MVP | Essencial | **CA-001 / CA-004:** Dado o único setor Net3 ativo, quando a consulta é atualizada, então mapa, sensores, alertas e ocorrências permanecem sincronizados com a rede completa | `F02-consulta-setor` | Teste E2E do contexto único | Aceito |
 | **RF-003** | Inspecionar trecho com cadastro, dados hidráulicos e histórico temporal | Apresentar integridade dos ativos, preservando desconhecidos e sinalizando frescor de leitura | Essencial | **CA-002 / CA-003:** Dado trecho com material desconhecido e sensor com leitura antiga, quando inspecionado, então exibe "Desconhecido" no cadastro e rotula a leitura como "medida" e "desatualizada" | `F03-inspecao-trecho` | Teste unitário e de componente do `PipeInspector` | Aceito |
 | **RF-004** | Investigar ocorrências apresentando evidências, hipóteses e trechos candidatos | Estruturar a investigação de anomalias sem prometer diagnóstico precoce infundado | Essencial | **CA-007:** Dados dois cenários de anomalia com sinais idênticos na instrumentação atual, quando comparados, então o sistema aponta que são indistinguíveis | `F04-investigacao-ocorrencia` | Teste de serviço de hipóteses concorrentes | Aceito |
 | **RF-005** | Criar e comparar cenários hipotéticos preservando a referência original | Apoiar análise "e se" sem afetar a configuração base da rede | Alta | **CA-006:** Dado cenário criado sem execução do motor, quando aberto, então exibe status "Pendente" sem exibir zeros; cenário de referência permanece inalterado | `F05-comparacao-cenarios` | Teste unitário de clonagem e diff de cenários | Aceito |
 | **RF-006** | Avaliar posicionamento de sensores virtuais quanto ao ganho de observabilidade | Orientar investimentos em instrumentação indicando quando um sensor não agrega valor | Alta | **CA-008:** Dado sensor virtual posicionado em nó de baixa sensibilidade, quando avaliado, então retorna recomendação com `sem_ganho = true` e justificativa | `F06-avaliacao-sensores` | Teste do `SensorEvaluationService` | Aceito |
 | **RF-007** | Priorizar ativos para manutenção preventiva com modelo preditivo explicável e auditável | Estimar propensão de falha em 12 meses e organizar preventivas sem reduzir risco por lacunas cadastrais | Alta | **CA-009:** Dado trecho sem histórico e sem ano cadastrado, quando calculada a prioridade, então o trecho não recebe prioridade baixa, listando os fatores ausentes e a incerteza | `F07-priorizacao-manutencao` | Teste do `PredictiveFailureModel` e `PriorityCalculationService` com divisão temporal | Especificado; não verificado |
 | **RF-008** | Registrar resultados de inspeção e intervenção de campo fechando o ciclo | Permitir retroalimentação histórica e avaliação futura das recomendações | Alta | **CA-010:** Dado laudo de inspeção acústica com resultado inconclusivo, quando salvo, então a ocorrência permanece em investigação e sugere método alternativo | `F08-registro-campo` | Teste do `FieldResultService` | Aceito |
+| **RF-012** | Reproduzir estados hidráulicos preparados ao longo de um tempo simulado | Demonstrar monitoramento operacional sem telemetria real ou recálculo a cada atualização | Essencial | **CA-019:** Dada uma base fixa versionada, consultas agendadas liberam amostras na ordem correta e a Tela 1 exibe apenas a posição já disponibilizada | `docs/implantacao.md` | Teste de relógio, cursor e idempotência | Especificado; não implementado |
+| **RF-013** | Executar cenários hipotéticos isolados na Tela 2 | Testar decisões sem alterar a operação reproduzida na Tela 1 | Alta | **CA-020:** Dado um snapshot identificado, quando o usuário executa alterações, então o resultado é versionado separadamente e não altera referência, relógio, alertas ou medições da Tela 1 | `F05-comparacao-cenarios` | Teste de isolamento de cenário | Especificado; não implementado |
 
 ---
 
@@ -40,6 +42,20 @@
 | **RNF-010** | Idempotência e recuperação | Evitar duplicidade e tarefas abandonadas | Reimportação e disparos repetidos respeitam chaves idempotentes; tarefas abandonadas são reconciliadas | Especificado; não verificado |
 | **RNF-011** | Implantação híbrida segura | Permitir avaliação externa sem expor banco ou Ollama | Web App público via HTTPS; PostgreSQL e Ollama privados; comunicação do modelo via Tailscale autorizado | Especificado; não verificado |
 | **RNF-012** | Continuidade mínima da avaliação | Garantir acesso durante o período planejado sem alegar alta disponibilidade | Disponibilidade planejada de pelo menos um mês; VPS é reconhecida como ponto único de falha | Planejado; não verificado |
+| **RNF-013** | Proveniência e reprodutibilidade da Net3 e do mock data | Distinguir modelo, resultado simulado e enriquecimento sintético | Cada artefato registra origem, versão, data, hash, unidades, configuração, semente quando aplicável e limitações | Especificado; não verificado |
+| **RNF-014** | Separação entre referência completa e dados liberados | Evitar acesso futuro e vazamento de rótulos na reprodução | Detectores e análises operacionais consultam somente amostras liberadas e sensores selecionados | Especificado; não verificado |
+
+## 4. Escopo temporal e categorias de dados
+
+1. **Modelo Net3:** somente dados efetivamente presentes no `.inp`.
+2. **Resultado hidráulico simulado:** saídas WNTR/EPANET por instante, como
+   pressão nos nós e vazão/velocidade nos trechos.
+3. **Mock data complementar:** atributos inventados para o MVP, como material,
+   idade, profundidade e histórico de manutenção; nunca são medições reais.
+
+O relógio de demonstração relaciona tempo real, instante simulado, amostra,
+disponibilização, ingestão e análise. A interface não avança o relógio e não
+dispara nova simulação hidráulica da Tela 1.
 
 ## 3. Requisitos adicionais de consolidação
 

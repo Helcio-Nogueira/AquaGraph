@@ -75,14 +75,16 @@ flowchart TD
 
 - Cada adaptador implementa interface comum: `load(path) -> list[DomainEntity]`.
 - `DataIntegrationService` orquestra o fluxo completo: carrega cada fonte, normaliza, mapeia IDs, detecta conflitos.
-- `DataStore`: dicionários Python em memória indexados por ID do domínio.
+- `DataStore`: armazenamento em memória para testes de domínio; a persistência
+  operacional do replay será implementada no PostgreSQL conforme a arquitetura
+  e `docs/implantacao.md`.
 - Relatório de importação como dataclass serializada em JSON.
 
 ## Alternativas Consideradas
 
 | Alternativa | Decisão | Justificativa |
 |---|---|---|
-| Banco de dados SQLite | **Descartado** | Adiciona complexidade sem necessidade demonstrada na Etapa A (DEC-006) |
+| Banco de dados SQLite | **Descartado para o replay operacional** | O MVP requer PostgreSQL para separar referência completa, amostras liberadas e cursor de reprodução; SQLite permanece aceitável apenas para testes locais isolados |
 | Pandas DataFrames direto | **Descartado como primário** | Menor tipagem; preferir dataclasses com conversão para pandas quando necessário |
 
 ## Validação

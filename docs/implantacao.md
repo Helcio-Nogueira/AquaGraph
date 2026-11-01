@@ -94,6 +94,99 @@ PostgreSQL armazena ativos, medições, eventos, alertas, previsões, recomenda�
 
 Não armazenar artefatos essenciais somente no filesystem efêmero de um container nem expor PostgreSQL aos avaliadores. Índices iniciais devem cobrir consultas por sensor, trecho, setor e período; otimizações adicionais dependem de medição.
 
+## 5.1 Preparação reproduzível da Net3
+
+Esta seção é um procedimento planejado; não constitui evidência de que a Net3
+já esteja disponível ou executada no repositório.
+
+1. Verificar no repositório, no armazenamento persistente e no ambiente de
+   execução se existe um arquivo `*.inp`; registrar caminho efetivo, origem e
+   ausência caso não exista.
+2. Conferir a versão instalada do WNTR contra a versão aprovada na DEC-003.
+   A execução deve falhar explicitamente se a versão necessária não estiver
+   disponível; não substituir por uma versão não registrada.
+3. Obter a Net3 somente por uma fonte autorizada e verificável: biblioteca de
+   modelos da versão instalada ou repositório público da USEPA/WNTR. Confirmar
+   o caminho real do arquivo obtido; não presumir nome, URL ou estrutura externa.
+4. Preservar uma cópia local de referência, sem sobrescrever o original. Registrar
+   `fonte`, versão/commit, data de obtenção, condições de uso/atribuição e
+   SHA-256.
+5. Carregar o caminho efetivo com `wntr.network.WaterNetworkModel(path)` e
+   registrar erro completo se o carregamento falhar.
+6. Inspecionar e registrar unidades, contagens de elementos, padrões, controles,
+   condições de contorno, duração e passos de tempo. Não fixar contagens antes
+   dessa inspeção.
+7. Executar uma simulação inicial compatível com a versão instalada, preferindo
+   período estendido quando a Tela 1 precisar de uma sequência temporal.
+8. Verificar convergência, variabilidade entre amostras, unidades e associação
+   física: pressão nos nós; vazão e velocidade nos trechos.
+9. Exportar resultados com cenário, versão da rede, instante relativo, unidades,
+   configuração, versão do motor e semente quando houver aleatoriedade.
+10. Persistir o modelo e os resultados em armazenamento externo ao container,
+    mantendo manifesto e hash no PostgreSQL.
+
+Referências fornecidas para consulta:
+
+- [Repositório USEPA/WNTR](https://github.com/USEPA/WNTR)
+- [WaterNetworkModel](https://usepa.github.io/WNTR/waternetworkmodel.html)
+- [Biblioteca de modelos](https://usepa.github.io/WNTR/libraries.html)
+- [Getting started](https://usepa.github.io/WNTR/getting_started.html)
+
+O aplicativo não baixa a Net3 por consulta, não depende de API pública de
+telemetria e não recalcula toda a hidráulica a cada atualização da Tela 1.
+
+## 5.2 Reprodução temporal determinística da Tela 1
+
+A base de referência contém a sequência completa de estados preparados. Os
+dados operacionais disponibilizados contêm somente as amostras até a posição
+atual da reprodução. A separação pode ser lógica por consultas restritas,
+`reproducao_id` e `indice_amostra`; não é obrigatório duplicar fisicamente os
+resultados, mas é obrigatório impedir acesso às amostras futuras.
+
+Cada reprodução deve registrar:
+
+| Campo | Função |
+|---|---|
+| `reproducao_id` | Identifica uma execução da sequência |
+| `cenario_id`, `rede_versao` | Identifica cenário e referência |
+| `instante_inicial_simulado` | Origem do tempo do cenário |
+| `instante_inicio_real` | Início do relógio no servidor |
+| `passo_amostra`, `frequencia_consulta` | Relação entre amostras e consultas |
+| `fator_aceleracao` | Relação tempo real/tempo simulado |
+| `ultima_posicao_processada` | Cursor idempotente |
+| `estado` | `pendente`, `executando`, `pausada`, `concluida` ou `falhou` |
+
+Para cada amostra, separar `instante_relativo_cenario`, `data_hora_simulada`,
+`disponibilizada_em`, `ingerida_em` e `analisada_em`. Datas sintéticas devem ser
+marcadas como demonstração. Repetir a configuração deve produzir a mesma
+sequência; sementes usadas na preparação devem ser registradas.
+
+O agendador identifica o lote devido, registra tarefa idempotente, o worker
+libera a amostra, valida e persiste o processamento, verifica janela mínima,
+executa análises aplicáveis e atualiza o cursor. A interface apenas consulta o
+estado processado. Navegador aberto/fechado não altera velocidade, reinicia o
+relógio ou duplica lotes. A reprodução é compartilhada no servidor.
+
+Pausa, retomada e reinício devem ser operações explícitas. Ao fim da série,
+marcar `concluida`; selecionar outro cenário ou iniciar nova reprodução exige
+novo identificador. Não reiniciar silenciosamente nem contar uma repetição como
+nova observação independente.
+
+## 5.3 Mock data complementar
+
+O enriquecimento cadastral permanece separado do `.inp` e inclui somente
+atributos ausentes: material, instalação, idade, profundidade, vazamentos,
+rompimentos, manutenção e sensores acústicos. Cada conjunto deve registrar
+identificador do trecho, `fonte=mock`, versão do gerador, semente, data de
+referência, regras/faixas e limitações.
+
+Idade deve ser derivada da instalação e da data de referência; eventos não
+podem preceder a instalação; fatos posteriores à janela analisada não podem
+ser usados como conhecidos; reparos e substituições preservam o ativo. O
+gerador deve ser determinístico e não alterar atributos a cada atualização.
+Mock data pode demonstrar integração e fluxo experimental, mas não comprova
+treinamento, calibração ou desempenho em rede real.
+
 ## 6. Rotinas e recuperação
 
 Valores iniciais propostos, não validados:

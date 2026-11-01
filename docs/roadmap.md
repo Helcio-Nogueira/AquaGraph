@@ -26,13 +26,13 @@ flowchart LR
         F04 --> F08["F08: Registro Campo"]
     end
 
-    subgraph EB ["Etapa B: Integração Hidráulica e Net3"]
+    subgraph EB ["Etapa B: Evolução e validação"]
         direction TB
         EB1["WNTRSimulationAdapter"] --> EB2["Execução Real .INP / EPANET"]
         EB2 --> EB3["Diferenciação Visual Calculado vs Ilustrativo"]
     end
 
-    subgraph EC ["Etapa C: Validação com Dados Reais"]
+    subgraph EC ["Etapa C: Possível integração futura"]
         direction TB
         EC1["Carga Real GIS / SCADA"] --> EC2["Calibração de Modelos"]
         EC2 --> EC3["Avaliação Estatística / Preditiva"]
@@ -49,15 +49,16 @@ flowchart LR
 Construir uma vertical slice completa, navegável e demonstrável com duas telas conectadas, cobrindo o fluxo operacional ponta a ponta: **Detecta $\to$ Localiza $\to$ Investiga $\to$ Prioriza $\to$ Aprende**.
 
 ### 2.2 Recorte Inicial do MVP
-- **Dois Setores Demonstrativos:**
-  - *Setor Alpha (Principal):* 8 a 10 nós, 8 a 10 trechos, 3 sensores (pressão ativo, vazão sem comunicação, pressão desatualizado), 1 ocorrência com investigação completa, lacunas deliberadas de cadastro (material desconhecido, ano ausente).
-  - *Setor Beta (Mínimo):* 3 a 4 nós, 3 a 4 trechos, 1 sensor ativo, sem ocorrências (para validar isolamento e troca de contexto).
+- **Um setor demonstrativo:** A Net3 completa será o único setor operacional do MVP. Não haverá particionamento interno em Alpha, Beta ou subsetores derivados.
 - **Duas Telas Principais Conectadas:**
   - *Tela 1: Monitoramento e Diagnóstico* (com priorização preventiva integrada).
   - *Tela 2: Simulação e Planejamento de Sensores* (cenários operacionais e posicionamento virtual).
-- **Resultados Ilustrativos Identificados:** Todos os cálculos hidráulicos usam mocks pré-gerados devidamente rotulados como `ILUSTRATIVO`.
+- **Tela 1:** Consulta uma reprodução temporal determinística de resultados Net3/WNTR previamente preparados e persistidos. A mudança observada é a posição temporal liberada, não um recálculo a cada consulta.
+- **Tela 2:** Executa cenários modificados pelo usuário sob solicitação, a partir de uma referência ou snapshot identificado. Seus resultados não entram na reprodução da Tela 1.
+- **Resultados ilustrativos identificados:** Só são usados como fallback quando não houver resultado Net3/WNTR identificável, com o rótulo `ILUSTRATIVO`.
+- **Mock data complementar:** Atributos ausentes da Net3, como material, idade, profundidade, histórico de manutenção e vazamentos, são sintéticos e separados do modelo hidráulico.
 - **Modelo Preditivo Auditável:** A priorização preventiva usa o modelo aprovado na DEC-008, com fatores explicáveis, horizonte de 12 meses, validação temporal e incerteza cadastral explicitada; mocks não são evidência de treinamento ou calibração operacional.
-- **Estado de implementação:** A Etapa A está especificada, mas não implementada/verificada no repositório auditado. Os arquivos de mock são planejados em `mocks/README.md`; seus dados concretos ainda não estão presentes.
+- **Estado de implementação:** O fluxo Net3/replay está especificado, mas não implementado/verificado no repositório auditado. Os arquivos de mock complementar são planejados em `mocks/README.md`; seus dados concretos ainda não estão presentes.
 
 ---
 
@@ -94,13 +95,13 @@ Construir uma vertical slice completa, navegável e demonstrável com duas telas
 
 Antes ou em paralelo à integração hidráulica, implementar a fila persistente, worker, PostgreSQL, agendador controlado, artefatos e observabilidade descritos em [docs/implantacao.md](implantacao.md). A disponibilidade de um mês só começa após a disponibilização efetiva aos avaliadores.
 
-## 5. Etapa B — Integração Hidráulica com WNTR/EPANET
+## 5. Etapa B — Evolução e validação hidráulica
 
 ### 4.1 Objetivo
-Substituir os resultados ilustrativos por execução numérica real de simulação hidráulica baseada em modelos `.inp` via biblioteca WNTR 1.5.0.
+Preparar e validar a base fixa Net3, ampliar cenários calculados e verificar a reprodução temporal via WNTR/EPANET.
 
 ### 4.2 Escopo
-- Implementação completa do `WNTRSimulationAdapter`.
+- Implementação completa do `WNTRSimulationAdapter`, incluindo manifesto, hash, inspeção e exportação de resultados.
 - Execução de simulações em regime permanente e período estendido (EPS).
 - Suporte a cenários dinâmicos de quebra, vazamento em orifício e manobras de válvulas reais.
 - Diferenciação visual clara entre simulação calculada (`calculado_wntr`) e ilustrativa.
@@ -108,10 +109,10 @@ Substituir os resultados ilustrativos por execução numérica real de simulaç�
 
 ---
 
-## 6. Etapa C — Validação com Dados Reais e Modelagem Avançada
+## 6. Etapa C — Possível integração futura
 
 ### 5.1 Objetivo
-Conectar a base do AquaGraph a redes de abastecimento reais de concessionárias parceiras, calibrando modelos e avaliando a acurácia das recomendações operacionais.
+Avaliar futuramente, mediante dados autorizados, conexão com redes reais de concessionárias. Isso não é requisito de construção do MVP.
 
 ### 5.2 Escopo
 - Importação de bases geográficas corporativas (ArcGIS/QGIS/PostGIS).

@@ -20,7 +20,7 @@ No MVP (Etapa A), a solução permanece um **monólito modular Python 3.12 do po
 2. **Separação entre Arquitetura Lógica e Implantação Física:** As seis camadas definem contratos e limites de responsabilidade no código. Fisicamente, no MVP, executam no mesmo runtime local.
 3. **Não-sobrescrita do Estado Observado:** Cenários hipotéticos e simulações são isolados e nunca poluem o cadastro nem as leituras reais.
 4. **Independência dos Motores Analíticos:** A interface e os serviços de aplicação não dependem do LLM para seu funcionamento essencial. O assistente de IA é um componente de apoio cognitivo e explicação.
-5. **EPANET em Duplo Papel:** Distinção entre (a) arquivos legados de modelos/resultados importados como dados e (b) o motor de cálculo dinâmico executado via WNTR na camada analítica.
+5. **EPANET em Duplo Papel:** Distinção entre (a) o modelo Net3 e resultados preparados/importados como referência e (b) o motor de cálculo executado via WNTR para preparar a reprodução ou testar cenários da Tela 2.
 6. **Disponibilidade do Núcleo sem LLM:** Banco, motores, simulações, ingestão e interface convencional continuam operando com o notebook desligado; somente a interpretação agêntica dependente do Nemotron fica indisponível.
 
 ---
@@ -69,8 +69,8 @@ flowchart TD
     end
 
     subgraph C6 ["Camada 6: Interface AquaGraph"]
-        T1["Tela 1: Monitoramento e Diagnóstico<br/>(Mapa, Setores, Alertas, Painel de Trecho, Priorização Preventiva)"]
-        T2["Tela 2: Simulação e Planejamento<br/>(Cenários 'E Se', Diferenças de Pressão/Vazão, Sensores Virtuais)"]
+        T1["Tela 1: Monitoramento Operacional<br/>(Replay temporal, mapa, alertas, diagnóstico)"]
+        T2["Tela 2: Simulação e Testes<br/>(Cenários 'E Se', diferenças, sensores virtuais)"]
         ChatPanel["Painel Contextual do Assistente (Opcional)"]
     end
 
@@ -95,21 +95,58 @@ flowchart TD
 ## 3. Detalhamento das Camadas
 
 ### 3.1 Camada 1 — Fontes de Dados Existentes
-Representa os sistemas legados e instrumentos em operação nas companhias de saneamento. Todas as conexões nesta camada são estritamente **read-only**.
+Representa as fontes do modelo demonstrativo e, futuramente, sistemas legados
+e instrumentos de operação. No MVP, a Net3 e os arquivos complementares são
+fontes fixas; não há conexão de telemetria real.
 
 | Fonte | Informações Fornecidas | Identificadores Típicos | Relação com a Rede | Tratamento no MVP |
 |---|---|---|---|---|
-| **GIS / SIG** | Geometria vetorial, coordenadas geodésicas, cota de terreno, material, diâmetro, ano | `ID_TRECHO`, `COD_GIS`, `ID_NO` | Define o traçado físico e as conexões montante/jusante | Mocks em GeoJSON (`setores.geojson`, `trechos.geojson`, `nos.geojson`) |
-| **SCADA / Telemetria** | Séries temporais de pressão, vazão de macromedição, nível de reservatório, alarmes | `TAG_SCADA`, `ID_SENSOR`, `COD_ESTACAO` | Vincula-se a nós (pressão) ou tubulações (vazão) | Mocks em JSON (`leituras.json`, `sensores.json`) |
+| **Net3 / EPANET (.INP)** | Topologia, propriedades hidráulicas, padrões, controles e condições do modelo | IDs do arquivo adotado | Referência da rede demonstrativa e da preparação dos resultados | Artefato local versionado após inspeção |
+| **GIS / SIG complementar** | Geometria geográfica e atributos ausentes do modelo | `ID_TRECHO`, `COD_GIS`, `ID_NO` | Enriquecimento cadastral, sem alterar o `.inp` | Mock GeoJSON identificado |
+| **SCADA / Telemetria simulada** | Amostras de pressão, vazão, níveis e alarmes disponibilizadas no replay | `TAG_SCADA`, `ID_SENSOR`, `COD_ESTACAO` | Dados operacionais já liberados à Tela 1 | Resultados Net3/WNTR persistidos e consultas agendadas |
 | **Cadastro de Ativos** | Dados contábeis, data de tombamento, fabricante, profundidade de assentamento, classe de pressão | `NUM_PATRIMONIO`, `ID_ERP` | Metadados atribuídos a tubulações, válvulas e conjuntos moto-bomba | Mock embutido nas propriedades cadastrais |
 | **Histórico de Manutenção** | Ordens de serviço de vazamento, reparos, desobstruções, substituição de ramais | `NUM_OS`, `COD_CHAMADO`, `ID_ORDEM` | Associado a logradouros, trechos ou setores | Mocks em JSON (`intervencoes.json`, `inspecoes.json`) |
 | **Sensores IoT** | Medidores de pressão em cavaletes (datallogers), sensores acústicos, ultrassônicos | `DEV_EUI`, `SERIAL_NUM` | Localização pontual por coordenadas ou nó da rede | Mock integrado em `sensores.json` |
-| **Arquivos EPANET (.INP)** | Modelos matemáticos pré-existentes e curvas de consumo calibradas | `JUNCTION_ID`, `PIPE_ID`, `VALVE_ID` | Representação topológica orientada à simulação hidráulica | Arquivo `.inp` de referência e `cenarios.json` |
 
 > [!IMPORTANT]
 > **Duplo Papel do EPANET:**
-> 1. *Importação de modelos/resultados legados:* O arquivo `.inp` existente é lido como uma fonte de dados de cadastro e topologia na Camada 1.
-> 2. *Motor de cálculo dinâmico:* O motor embutido C do EPANET (via biblioteca WNTR 1.5.0) atua como executor analítico de novas simulações na Camada 4-D.
+> 1. *Preparação:* o arquivo `.inp` adotado é carregado, inspecionado e usado para gerar resultados hidráulicos versionados.
+> 2. *Execução analítica:* o motor EPANET via WNTR prepara a base fixa e executa cenários sob solicitação; nenhuma consulta da Tela 1 envia comandos físicos.
+
+### 3.1.1 Modelo, resultados e mock data
+
+- **Dados do modelo Net3:** somente informações efetivamente presentes no
+  `.inp`, como topologia, propriedades hidráulicas, padrões e controles.
+- **Resultados hidráulicos simulados:** pressão e demanda nos nós; vazão,
+  velocidade e perda de carga nos trechos; níveis, estados e demais variáveis
+  retornadas pelo EPANET/WNTR, sempre associadas ao instante da amostra.
+- **Mock data complementar:** material, data de instalação, idade, profundidade,
+  histórico de vazamentos, rompimentos, manutenção, sensores acústicos e
+  ocorrências ausentes do modelo. Esses atributos são sintéticos e não alteram
+  automaticamente rugosidade ou comportamento hidráulico.
+
+Pressão permanece associada aos nós; vazão, velocidade e perda de carga aos
+trechos. Conversões de unidade só podem ser feitas após inspeção das unidades
+do arquivo e da saída do WNTR, com registro da conversão.
+
+### 3.1.2 Duas telas e três fluxos
+
+| Tela | Comportamento |
+|---|---|
+| **Tela 1 — Monitoramento Operacional** | Consulta a base de resultados pré-calculados e libera amostras conforme o relógio de demonstração. Não recalcula a hidráulica nem acessa amostras futuras. |
+| **Tela 2 — Simulação e Testes** | Cria snapshot identificado, altera condições suportadas e executa cenário sob solicitação. Não aplica o resultado à Tela 1. |
+
+```mermaid
+flowchart LR
+    N["Net3 .inp"] --> P["Importar, inspecionar e preparar EPS"]
+    P --> R[("Base fixa de referência")]
+    R --> T["Relógio + consultas agendadas"]
+    T --> M["Tela 1: monitoramento simulado"]
+    R --> S["Snapshot identificado"]
+    S --> X["Tela 2: cenário alterado"]
+    X --> W["WNTR sob solicitação"]
+    W --> O["Resultado isolado"]
+```
 
 ---
 
@@ -188,7 +225,7 @@ flowchart LR
 - **Entradas:** Topologia da versão ativa da rede, demandas base, curvas de modulação e modificações do cenário alternativo (`AlteracaoCenario`).
 - **Saídas:** Perfis de pressão nos nós, vazões e velocidades nos trechos, e matriz de deltas ($\Delta P, \Delta Q$) em relação à referência.
 - **Limites e Regras:** O cenário de referência original é estritamente imutável. Resultados ilustrativos devem ser visualmente diferenciados de simulações calculadas. Trata estados de pendência (**CA-006**) sem exibir zeros.
-- **MVP vs Futuro:** No MVP (Etapa A), opera via `MockSimulationAdapter` retornando dados ilustrativos identificados; na Etapa B, passa a executar o `WNTRSimulationAdapter` com EPANET real.
+- **MVP vs Futuro:** No MVP, o `WNTRSimulationAdapter` prepara os resultados hidráulicos da Net3 antes do replay da Tela 1; a Tela 2 usa o mesmo contrato para cenários sob solicitação. Mock data complementar não substitui resultados hidráulicos.
 
 ---
 
@@ -299,12 +336,12 @@ sequenceDiagram
 
 | Componente | Etapa A (MVP Atual) | Etapa B (Integração WNTR) | Etapa C (Produção e Validação) |
 |---|---|---|---|
-| **Fontes Camada 1** | Arquivos locais JSON e GeoJSON estruturados | Arquivos locais e modelos `.inp` | Conectores de banco de dados e APIs corporativas |
-| **Integração Camada 2** | `DataIntegrationService` em memória | `DataIntegrationService` em memória / SQLite | Pipeline de ingestão contínua com histórico persistente |
-| **Modelo Camada 3** | Dataclasses Python em `DataStore` local | Dataclasses com sincronismo topológico WNTR | Banco relacional / geoespacial (PostGIS / SQLite) |
-| **Diagnóstico 4-A** | Ocorrências mock com evidências e hipóteses pré-definidas | Regras de gradiente de pressão e balanço de macrozonas | Modelos estatísticos e algoritmos de localização |
-| **Observabilidade 4-B** | Avaliação simplificada por comparação de deltas de cenários | Análise de sensibilidade hidráulica baseada em matrizes WNTR | Otimização combinatória com custos de instrumentação |
+| **Fontes Camada 1** | `.inp` Net3 versionado + mock data complementar identificado | Conectores de banco de dados e APIs corporativas | Integrações corporativas contínuas |
+| **Integração Camada 2** | Preparação da Net3 e persistência/replay planejados | Ingestão contínua com histórico persistente | Governança operacional de múltiplas fontes |
+| **Modelo Camada 3** | Modelo Net3 normalizado e referência temporal imutável | Banco relacional/geoespacial com dados operacionais | Modelo federado de concessionária |
+| **Diagnóstico 4-A** | Regras aplicadas aos resultados liberados e evidências sintéticas identificadas | Regras com telemetria operacional | Modelos estatísticos validados |
+| **Observabilidade 4-B** | Comparação de cenários Net3 sob solicitação | Análise de sensibilidade com dados operacionais | Otimização combinatória com custos reais |
 | **Risco 4-C** | Fórmula ponderada transparente e ajuste de incerteza | Fórmula ponderada integrada ao histórico operacional | Modelos de aprendizado de máquina validados temporalmente |
-| **Simulação 4-D** | Resultados ilustrativos identificados em mock | Execução numérica real via WNTR / EPANET embutido | Simulação automatizada com calibração de consumo |
+| **Simulação 4-D** | Preparação Net3/WNTR e cenários isolados sob solicitação | Calibração com telemetria operacional | Simulação automatizada calibrada |
 | **Assistente 5 (LLM)** | Especificado e planejado (arquitetura desacoplada) | Protótipo com LLM local para consultas básicas | Assistente integrado com orquestração de ferramentas |
 | **Interface Camada 6** | Duas telas conectadas (Web Python) | Duas telas com mapas interativos e gráficos dinâmicos | Interface operacional de suporte a centro de controle |

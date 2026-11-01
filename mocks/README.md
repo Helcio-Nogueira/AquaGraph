@@ -11,7 +11,11 @@
 
 ## 1. Visão Geral do Conjunto de Mocks
 
-Para a **Etapa A (Protótipo Navegável)**, o AquaGraph utiliza um conjunto demonstrativo estritamente controlado em arquivos JSON e GeoJSON. Este conjunto foi planejado para validar os fluxos ponta a ponta, as duas telas principais conectadas e todos os 10 critérios de aceite canônicos (**CA-001 a CA-010**), sem exigir dependência de bancos de dados ou serviços externos.
+Para o **MVP**, a Net3 será a referência hidráulica/topológica e os arquivos
+abaixo complementarão somente os dados ausentes do modelo. A Tela 1 consumirá
+resultados Net3/WNTR previamente preparados e persistidos; a Tela 2 criará
+cenários sob solicitação. Mock data não representa telemetria, cadastro real ou
+resultado hidráulico efetivamente calculado.
 
 > [!IMPORTANT]
 > Nesta fase preparatória, os arquivos abaixo são **especificados e documentados com exemplos mínimos**. As bases completas serão geradas na primeira tarefa de implementação da funcionalidade F01.
@@ -23,7 +27,7 @@ Para a **Etapa A (Protótipo Navegável)**, o AquaGraph utiliza um conjunto demo
 ```
 mocks/
 ├── gis/
-│   ├── setores.geojson          # Polígonos limítrofes dos setores Alpha e Beta
+│   ├── setores.geojson          # Limite do único setor demonstrativo Net3
 │   ├── nos.geojson              # Geometria e cotas altimétricas dos nós
 │   └── trechos.geojson          # Traçado e atributos cadastrais das tubulações
 ├── scada/
@@ -35,20 +39,26 @@ mocks/
 │   └── intervencoes.json        # Histórico de rompimentos e reparos
 ├── hidraulica/
 │   ├── cenarios.json            # Cenários de referência e alternativas hipotéticas
-│   └── resultados.json          # Resultados ilustrativos pré-calculados (pressão e vazão)
+│   └── resultados.json          # Resultados Net3/WNTR ou ilustrativos identificados
 └── mapeamento/
     └── id_mapping.json          # Tabela explícita de correspondência de IDs externos
 ```
 
 ---
 
-## 3. Topologia e Caracterização dos Setores
+## 3. Topologia e Caracterização do Setor Único
 
-### 3.1 Setor Alpha (Setor Principal de Investigação)
+A Net3 completa será tratada como o único setor demonstrativo do MVP. Não serão
+criados Setor Alpha, Setor Beta ou subsetores derivados da sua topologia. Os
+nomes Alpha/Beta que aparecem nos fixtures GIS existentes são dados sintéticos
+legados e não representam uma decisão de setorização da Net3.
+
+### 3.1 Rede Net3 (contexto operacional único)
 - **Finalidade:** Demonstrar o ciclo completo **Detecta $\to$ Localiza $\to$ Investiga $\to$ Prioriza $\to$ Aprende**.
 - **Topologia:**
-  - 8 a 10 nós (`N-001` a `N-010`), formando uma malha ramificada mista com ponto de alimentação e reservatório virtual.
-  - 8 a 10 trechos (`T-001` a `T-010`), conectando os nós com diâmetros de 100mm a 300mm.
+  - As quantidades, unidades, padrões e controles serão obtidos do `.inp`
+    efetivamente adotado e registrados no manifesto; não são fixados por este
+    catálogo antes da inspeção.
 - **Instrumentação:**
   - `S-001`: Sensor de pressão no nó `N-002` — **Ativo**, transmitindo a cada 15 min.
   - `S-002`: Medidor de vazão no trecho `T-002` — **Sem Comunicação** há 24 horas (valida **CA-004**).
@@ -62,15 +72,6 @@ mocks/
   - `C-ALT-01`: Hipótese 1 — Vazamento pontual de 5 L/s no trecho `T-004`.
   - `C-ALT-02`: Hipótese 2 — Alteração brusca de consumo industrial no nó `N-005` (indistinguível de C-ALT-01 nos sensores existentes, valida **CA-007**).
   - `C-ALT-03`: Cenário hipotético criado sem execução simulada (valida **CA-006**).
-
-### 3.2 Setor Beta (Setor Mínimo de Isolamento)
-- **Finalidade:** Validar a troca de contexto, isolamento de filtros e integridade geográfica (**CA-001**).
-- **Topologia:**
-  - 4 nós (`N-101` a `N-104`).
-  - 4 trechos (`T-101` a `T-104`).
-- **Instrumentação:**
-  - 1 sensor de pressão ativo (`S-101`).
-- **Ocorrências:** Nenhuma anomalia ativa (zona estável e operando normalmente).
 
 ---
 
@@ -194,4 +195,3 @@ Para assegurar que o sistema não presuma redes perfeitas nem invente informaç�
   "registrado_em": "2025-11-21T09:00:00-03:00"
 }
 ```
-

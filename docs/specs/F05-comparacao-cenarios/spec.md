@@ -40,8 +40,12 @@ Permitir ao operador de saneamento criar cenários operacionais hipotéticos ("e
    - Inserção de vazamento hipotético (orifício com coeficiente emissor ou demanda pontual).
 3. **Revisão de Parâmetros:** A interface sumariza as hipóteses declaradas antes do cálculo.
 4. **Execução ou Carga:** O usuário opta por acionar a simulação:
-   - *No MVP (Etapa A):* O sistema carrega resultados ilustrativos pré-definidos nos mocks, rotulados com destaque visual como `ILUSTRATIVO`.
-   - *Na Etapa B:* Execução real em WNTR/EPANET via `.inp`.
+   - *No MVP:* A Tela 1 consulta a sequência Net3/WNTR previamente persistida,
+     enquanto a Tela 2 executa cenários alterados pelo usuário sob solicitação.
+     Resultados da Tela 2 recebem execução e versão próprias e não são publicados
+     automaticamente como medições da Tela 1.
+   - Resultados sem base Net3/WNTR identificável podem ser ilustrativos, mas devem
+     exibir o badge `"Resultado Ilustrativo — Mock Demonstrativo"`.
 5. **Comparação Visual:**
    - Mapa: Trechos e nós coloridos de acordo com a variação percentual ou absoluta ($\Delta P$ em mca, $\Delta Q$ em L/s).
    - Gráficos: Curvas temporais sobrepostas (Referência vs Alternativa).
@@ -52,6 +56,9 @@ Permitir ao operador de saneamento criar cenários operacionais hipotéticos ("e
 ## 5. Regras Invioláveis
 
 - O cenário original de referência é **estritamente imutável**.
+- A referência completa e as amostras operacionais liberadas são separadas por
+  consulta restrita, cursor ou outro mecanismo equivalente; a Tela 2 não pode
+  ler amostras futuras da reprodução.
 - Todo resultado ilustrativo deve exibir alerta textual e badge indelével: `"Resultado Ilustrativo — Mock Demonstrativo"`.
 - Nenhum comando é transmitido a válvulas ou atuadores reais.
 - O sistema **não** infere quantidade de clientes desabastecidos exclusivamente a partir de pressões calculadas sem validação de cotas prediais e reservação domiciliar.
@@ -83,5 +90,4 @@ Permitir ao operador de saneamento criar cenários operacionais hipotéticos ("e
 
 - Otimização automática e multiobjetivo de manobras de rede.
 - Simulação dinâmica de transientes hidráulicos (golpe de aríete).
-- Execução direta de EPANET na Etapa A (postergada para a Etapa B).
-
+- Controle direto de bombas, válvulas ou qualquer atuador físico.

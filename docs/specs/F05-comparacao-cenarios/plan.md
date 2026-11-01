@@ -19,7 +19,7 @@ from src.domain.models import Cenario, ResultadoSimulacao
 class SimulationAdapter(ABC):
     @abstractmethod
     def execute_or_load(self, cenario: Cenario) -> List[ResultadoSimulacao]:
-        """Executa a simulação ou carrega resultados ilustrativos."""
+        """Executa cenário sob solicitação ou consulta resultados preparados."""
         pass
 ```
 
@@ -35,7 +35,7 @@ class SimulationService:
 
 ## 2. Dependências
 - `F01`: Modelos de domínio (`Cenario`, `ResultadoSimulacao`, `AlteracaoCenario`) e persistência básica.
-- `DEC-003`: Estratégia de transição mock ilustrativo (Etapa A) $\to$ WNTR (Etapa B).
+- `DEC-003`: Net3/WNTR como fonte dos resultados hidráulicos e mock data apenas como complemento identificado.
 
 ---
 
@@ -43,4 +43,3 @@ class SimulationService:
 - Teste unitário de imutabilidade do cenário de referência.
 - Teste de cálculo diferencial elemento a elemento ($\Delta P = P_{alt} - P_{ref}$).
 - Teste de interface para o critério canônico CA-006 (tratamento de estado pendente).
-

@@ -23,14 +23,14 @@ A validação no AquaGraph orienta-se pela verificação rigorosa de **comportam
 
 Os critérios CA-001 a CA-013 cobrem os cenários já especificados para o MVP. Os critérios CA-014 a CA-018 foram adicionados na consolidação arquitetural e permanecem não verificados até existirem implementação, dados e testes executáveis.
 
-### CA-001: Troca de Setor (Isolamento de Contexto)
+### CA-001: Contexto único da Net3
 - **Rastreabilidade:** Requisito RF-002, Spec `F02-consulta-setor`, Tarefa `T02-07`
-- **Dado:** O sistema exibe o mapa e os dados do Setor Alpha com seus respectivos indicadores (sensores, alertas e ocorrências).
-- **Quando:** O usuário seleciona o Setor Beta no seletor de setor.
+- **Dado:** O sistema exibe a Net3 completa como único setor demonstrativo.
+- **Quando:** O usuário atualiza a consulta ou abre a seleção de setor.
 - **Então:**
-  1. O mapa centraliza nos limites do Setor Beta;
-  2. Todos os indicadores numéricos, listas de sensores, ocorrências e alertas atualizam imediatamente para refletir exclusivamente o Setor Beta;
-  3. Nenhum dado ou elemento geométrico do Setor Alpha permanece visível ou contabilizado na interface.
+  1. Existe um único contexto de setor;
+  2. O mapa, indicadores, sensores, ocorrências e alertas permanecem sincronizados com a Net3 completa;
+  3. Não são criados ou exibidos subsetores Alpha/Beta derivados da Net3.
 
 ### CA-002: Cadastro Incompleto (Preservação de Desconhecidos)
 - **Rastreabilidade:** Requisito RF-003, Spec `F03-inspecao-trecho`, Tarefa `T03-05`
@@ -173,6 +173,39 @@ Os critérios CA-001 a CA-013 cobrem os cenários já especificados para o MVP. 
 - **Dado:** O assistente recebe uma solicitação de consulta ou simulação.
 - **Quando:** A solicitação é processada com Ollama/Nemotron disponível ou indisponível.
 - **Então:** Apenas ferramentas autorizadas com argumentos validados são chamadas, a execução recebe ID/status e é registrada; sem o assistente, a interface convencional continua funcional.
+
+### CA-019: Reprodução temporal determinística
+- **Rastreabilidade:** RF-012, RNF-013, RNF-014, DEC-015
+- **Dado:** Existe uma sequência fixa de resultados com `reproducao_id`,
+  cenário, versão, instante relativo e cursor.
+- **Quando:** O agendador e o worker processam as janelas devidas.
+- **Então:** As amostras são liberadas em ordem, sem duplicação, a Tela 1
+  mostra somente a posição liberada e nenhuma atualização do navegador executa
+  nova simulação hidráulica.
+
+### CA-020: Isolamento da Tela 2
+- **Rastreabilidade:** RF-013, RNF-008, DEC-015
+- **Dado:** A Tela 2 recebe um snapshot identificado da referência.
+- **Quando:** O usuário altera demanda, bomba, válvula, vazamento ou sensores
+  dentro dos parâmetros suportados e executa o cenário.
+- **Então:** O resultado possui execução e versão próprias e não altera a
+  referência, a sequência, o relógio, os alertas ou os históricos da Tela 1.
+
+### CA-021: Preparação e proveniência da Net3
+- **Rastreabilidade:** RF-012, RNF-007, RNF-013
+- **Dado:** Um `.inp` Net3 está disponível.
+- **Quando:** O procedimento de preparação é executado.
+- **Então:** origem, versão/commit, data, hash, licença/atribuição, unidades,
+  elementos, padrões, controles, duração, passos, parâmetros e falhas são
+  registrados; sem o arquivo ou WNTR compatível, a execução fica bloqueada.
+
+### CA-022: Coerência do mock data
+- **Rastreabilidade:** RF-001, RF-007, RNF-003, RNF-013
+- **Dado:** O cadastro complementar contém atributos sintéticos.
+- **Quando:** A reprodução ou uma análise é executada em uma janela temporal.
+- **Então:** cada conjunto informa gerador, versão, semente, data de referência
+  e trecho associado; idade deriva da instalação, eventos não precedem o ativo e
+  atributos sintéticos não são apresentados como evidência observada.
 
 ---
 

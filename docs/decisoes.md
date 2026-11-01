@@ -43,7 +43,7 @@ Este documento consolida as decisões estruturais, metodológicas e tecnológica
 - **Data:** 2026-10-29
 - **Contexto:** Suporte à execução de cálculos hidráulicos em redes pressurizadas e modelagem de componentes de saneamento.
 - **Decisão:** Adoção do pacote `WNTR==1.5.0` (Water Network Tool for Resilience), que encapsula o motor EPANET nativo em C.
-- **Consequências:** Na Etapa A do MVP, o sistema utiliza mocks com resultados ilustrativos pré-definidos para validação visual e do fluxo de navegação. Na Etapa B, o `WNTRSimulationAdapter` conecta diretamente aos modelos `.inp` para execução real.
+- **Consequências:** No MVP, o `WNTRSimulationAdapter` prepara uma base fixa de resultados hidráulicos da Net3 quando o artefato `.inp` estiver disponível. A Tela 1 consulta uma reprodução temporal determinística desses resultados; a Tela 2 executa cenários alternativos sob solicitação, sempre isolados da reprodução operacional. Mock data complementar e resultados meramente ilustrativos devem ser identificados separadamente.
 
 ### DEC-004: Estilo Arquitetural — Monólito Modular em Camadas
 - **Status:** Proposta Técnica (Reversível)
@@ -149,3 +149,21 @@ Este documento consolida as decisões estruturais, metodológicas e tecnológica
 - **Limites:** Não define fórmula de ajuste do ranking ou limiares de classificação automática. A classificação F07 deve ser justificável pelos fatores ausentes e evidências utilizadas.
 - **Impactos:** Restringe strings anteriormente aceitas pelo modelo; valores fora do conjunto passam a ser inválidos, sem conversão silenciosa de registros. Preserva nome, obrigatoriedade, nulabilidade e demais campos. Sincronizar modelo, testes e referência da F07; nenhum consumidor Python adicional identificado na inspeção desta entrega.
 - **Pendência relacionada:** PND-015 resolvida pela aprovação desta decisão; PND-011 permanece aberta.
+
+### DEC-015: Separação das telas e reprodução temporal determinística
+- **Status:** Aceita — escopo documental do MVP
+- **Responsável:** Helcio Nogueira
+- **Data:** 2026-11-01
+- **Contexto:** O MVP precisa demonstrar uma operação que evolui ao longo do tempo sem alegar telemetria real, mantendo os testes hipotéticos separados da observação operacional.
+- **Decisão:** A Tela 1 — Monitoramento Operacional — consumirá estados hidráulicos previamente preparados e persistidos. Um relógio de demonstração e consultas agendadas liberarão as amostras em ordem temporal. A Tela 2 — Simulação e Testes — permitirá alterar parâmetros suportados e executar cenários sob solicitação a partir de uma referência identificada.
+- **Invariantes:** A consulta da Tela 1 não recalcula a hidráulica nem expõe amostras futuras; atualizar o navegador não avança o relógio. Resultados da Tela 2 não alteram a sequência da Tela 1, seus alertas, medições, relógio ou históricos de treino/avaliação.
+- **Proveniência:** O modelo Net3, os resultados EPANET/WNTR, o mock data complementar e os resultados ilustrativos são categorias distintas. Nenhuma delas será apresentada como medição real de concessionária.
+- **Limite:** A decisão não constitui integração de telemetria real nem comprova que a Net3 já foi obtida, importada ou simulada; essas etapas permanecem bloqueadas até haver artefato e evidências.
+
+### DEC-016: Net3 como setor único do MVP
+- **Status:** Aceita — definição do MVP
+- **Responsável:** Helcio Nogueira
+- **Data:** 2026-11-01
+- **Contexto:** A Net3 será usada como rede demonstrativa completa, sem criar uma subdivisão artificial para o protótipo.
+- **Decisão:** A Net3 inteira será tratada como um único setor operacional demonstrativo. Não haverá particionamento interno em Setor Alpha, Setor Beta ou subsetores derivados da Net3 no MVP.
+- **Consequências:** A abstração de consulta por setor permanece por compatibilidade contratual, mas terá um único contexto Net3 e não filtrará partes da rede.
