@@ -13,10 +13,10 @@
 |---|---|
 | **Última atualização** | 2026-11-02 |
 | **Branch de trabalho** | `feature/mvp-aquagraph` (base `main` @ `0e6d380`) |
-| **Marco atual** | M0 — Fundação e governança · passo 1/15 concluído |
-| **Passo deste commit** | T00-02 — plano mestre versionado (`git log --grep T00-02`) |
-| **Hash do passo anterior** | `02377f8` |
-| **Próximo passo exato** | **M0 · passo 2/15 · T00-03** `docs(decisoes)`: registrar em `docs/decisoes.md` as DEC-019, DEC-020, DEC-021, DEC-022, DEC-023, DEC-024, DEC-025, DEC-026, DEC-027 e DEC-040, com o status **de cada item**. O texto-fonte está em `docs/plano/01-decisoes.md`, Blocos A, B e E. Junto: gravar nas DECs antigas as notas de §1.4 do cap. 1 (DEC-006 anotada como substituída) e acrescentar os dois status novos na §1 de `docs/decisoes.md`. Critério de pronto: linha T00-03 em `docs/plano/05-marcos.md` §5.4 |
+| **Marco atual** | M0 — Fundação e governança · passo 2/15 concluído |
+| **Passo deste commit** | T00-03 — decisões provisórias de governança e fundação em `docs/decisoes.md` (`git log --grep T00-03`) |
+| **Hash do passo anterior** | `760bd39` |
+| **Próximo passo exato** | **M0 · passo 3/15 · T00-04** `docs(decisoes)`: registrar em `docs/decisoes.md` §2 as DEC-028, DEC-029, DEC-030, DEC-031, DEC-037, DEC-032, DEC-033, DEC-035, DEC-036, DEC-034, DEC-041, DEC-042, DEC-043, DEC-039 e DEC-038, com o status **de cada item** e os desvios declarados (C-07 na DEC-030, C-08 na DEC-031). As DEC-028..DEC-039 entram entre a DEC-027 e a DEC-040; as DEC-041..DEC-043, depois da DEC-040. Texto-fonte: `docs/plano/01-decisoes.md` §1.3, Blocos C, D e E; mesmo formato e mesmas adaptações da T00-03 (título `### DEC-NNN: …`, campos Responsável/Data/Ratificação da §1.1, "§1.x" → `` `docs/plano/01-decisoes.md` §1.x ``). Em `docs/pendencias.md`, conforme `docs/plano/01-decisoes.md` §1.6: abrir PND-020 (com a lista à parte de desvios C-08, C-22 e C-07), PND-021 e PND-022; atualizar a PND-011 ("dependência scikit-learn decidida provisoriamente; elegibilidade aberta") e as demais PNDs da tabela. Critério de pronto: linha T00-04 em `docs/plano/05-marcos.md` §5.4.1 |
 
 ---
 
@@ -71,7 +71,7 @@ Cuidados conhecidos:
 
 | Marco | Objetivo | Estado | Passos (feitos/total) | Último commit conhecido | Push (hash) |
 |---|---|---|---|---|---|
-| M0 | Fundação e governança | 🟡 em andamento | 1/15 | este (T00-02) | — |
+| M0 | Fundação e governança | 🟡 em andamento | 2/15 | este (T00-03) | — |
 | M1 | PostgreSQL local e base fixa Net3 persistida | ⚪ | 0/9 | — | — |
 | M2 | Reprodução persistente + primeira fatia de UI | ⚪ | 0/14 | — | — |
 | M3 | Contrato v2, topologia e dados demonstrativos | ⚪ | 0/15 | — | — |
@@ -88,7 +88,7 @@ Cuidados conhecidos:
 | M14 | Verificação integrada e roteiro | ⚪ | 0/8 | — | — |
 | M15 | Implantação preparada | ⚪ | 0/6 | — | — |
 | M16 | F09 opcional e sincronização final | ⚪ | 0/12 | — | — |
-| **Total** | | | **1/189** | | |
+| **Total** | | | **2/189** | | |
 
 Legenda: ⚪ não iniciado · 🟡 em andamento · ✅ concluído e verificado · ⛔ bloqueado
 
@@ -99,9 +99,9 @@ Estados conforme a DEC-020: `Planejada`, `Pronta`, `Em execução`, `Bloqueada`,
 | Passo | ID | Descrição | Estado | Commit |
 |---|---|---|---|---|
 | — | T00-01 | `CLAUDE.md` + `PROJECT_STATE.md` (retomada entre sessões) | Concluída | `078a34e` |
-| 1 | T00-02 | Plano mestre e capítulos em `docs/plano/` | Concluída | este — `git log --grep T00-02` |
-| 2 | T00-03 | DECs de governança e fundação em `docs/decisoes.md` | Pronta | — |
-| 3 | T00-04 | DECs de dados, domínio e replay; PNDs novas | Planejada | — |
+| 1 | T00-02 | Plano mestre e capítulos em `docs/plano/` | Concluída | `760bd39` |
+| 2 | T00-03 | DECs de governança e fundação em `docs/decisoes.md` | Concluída | este — `git log --grep T00-03` |
+| 3 | T00-04 | DECs de dados, domínio e replay; PNDs novas | Pronta | — |
 | 4 | T00-05 | DECs de features, UI e escopo; cap. 1 reduzido às tabelas | Planejada | — |
 | 5 | T00-06 | Renumeração de CA/RF, matriz e índice de specs | Planejada | — |
 | 6 | T00-07 | Auditoria, pendências e coordenação sincronizadas | Planejada | — |
@@ -149,33 +149,40 @@ Estados conforme a DEC-020: `Planejada`, `Pronta`, `Em execução`, `Bloqueada`,
 
 | Data | Sessão | O que foi feito | Commits |
 |---|---|---|---|
-| 2026-11-02 | 1 | Clone; branch `feature/mvp-aquagraph`; leitura integral do repositório (10 agentes); venv Python 3.12 e 22 testes verificados; decisões do usuário registradas; PostgreSQL 17.11 dev instalado; plano mestre elaborado (linha de base em 5 capítulos, revisão adversarial) e versionado | `078a34e`, `02377f8`, T00-02 |
+| 2026-11-02 | 1 | Clone; branch `feature/mvp-aquagraph`; leitura integral do repositório (10 agentes); venv Python 3.12 e 22 testes verificados; decisões do usuário registradas; PostgreSQL 17.11 dev instalado; plano mestre elaborado (linha de base em 5 capítulos, revisão adversarial) e versionado; DECs de governança e fundação registradas | `078a34e`, `02377f8`, `760bd39`, T00-03 |
 
 ---
 
 ## 8. Último relatório de entrega
 
-Passo: M0 · 1/15 · tarefa T00-02 · commit: este (`git log --grep T00-02`) · passo anterior: `02377f8` · 2026-11-02
-Tarefa(s): T00-02 · Papel exercido: 1 — Especificação e Produto (coordenação) · Branch: `feature/mvp-aquagraph`
+Passo: M0 · 2/15 · tarefa T00-03 · commit: este (`git log --grep T00-03`) · passo anterior: `760bd39` · 2026-11-02
+Tarefa(s): T00-03 · Papel exercido: 1 — Especificação e Produto · Branch: `feature/mvp-aquagraph`
 
-1. **Tarefas concluídas:** T00-02 — plano mestre versionado: `PLANO_MESTRE.md` curto (modo de usar, resumo executivo e índice de marcos) e cinco capítulos em `docs/plano/`, com M0…M16 e a contagem de passos nesta §4.
-2. **Arquivos alterados:** `PLANO_MESTRE.md` (novo), `docs/plano/01-decisoes.md` (novo), `docs/plano/02-arquitetura.md` (novo), `docs/plano/03-contrato-dados.md` (novo), `docs/plano/04-visual-telas.md` (novo), `docs/plano/05-marcos.md` (novo), `PROJECT_STATE.md` (modificado).
+1. **Tarefas concluídas:** T00-03 — decisões provisórias de governança e fundação registradas em `docs/decisoes.md` §2: DEC-019, DEC-020, DEC-021, DEC-022, DEC-023, DEC-024, DEC-025, DEC-026, DEC-027 e DEC-040, com o texto de `docs/plano/01-decisoes.md` §1.3 e o status de cada item; notas "Atualização (2026-11-02)" da §1.4 do cap. 1 gravadas nas DEC-002, 005, 006 (anotada como **Substituída** quanto à persistência operacional), 007, 008, 010, 013, 016, 017 e 018; os dois status novos acrescentados à §1 de `docs/decisoes.md`.
+2. **Arquivos alterados:** `docs/decisoes.md` (modificado), `PROJECT_STATE.md` (modificado).
 3. **Critérios verificados e evidências:**
 
-   | Critério | Resultado observado | Evidência |
+   | Critério ("Pronto quando", `docs/plano/05-marcos.md` §5.4.1) | Resultado observado | Evidência |
    |---|---|---|
-   | "Plano versionado sem um arquivo único de ≈660 KB; `PLANO_MESTRE.md` curto que cita os capítulos" | `PLANO_MESTRE.md` com 16 KB; capítulos de 124 KB a 204 KB em `docs/plano/` | `wc -c PLANO_MESTRE.md docs/plano/*.md` |
-   | "§4 com M0…M16 e contagem de passos" | 17 marcos, 189 passos no total | §4 deste arquivo; `docs/plano/05-marcos.md` §5.5.1 |
+   | DEC-019, 020, 021, 023, 024, 022, 025, 027, 026 e 040 registradas | As 10 DECs presentes, em ordem numérica (DEC-040 depois da DEC-027; DEC-028..039 entram na T00-04) | `grep -n "^### DEC-0[1-4][0-9]" docs/decisoes.md` → DEC-019 (l. 219) … DEC-027 (l. 596), DEC-040 (l. 675) |
+   | Texto fiel ao cap. 1 | Comparação linha a linha de cada bloco com `docs/plano/01-decisoes.md`: as únicas diferenças são o título (`### DEC-NNN: …`), os campos comuns da §1.1 (Responsável, Data, Ratificação), a citação da decisão do usuário no status e as referências "§1.x" explicitadas como `docs/plano/01-decisoes.md` §1.x (DEC-021 item 4 traz a lista de campos da §1.2) | script de comparação com `difflib` (scratchpad, fora do repositório) |
+   | Cada item com o seu status (cap. 1 §1.1) | DEC-019: "Decisão do usuário/colaborador (decisão 1)"; DEC-020, 022, 025 e 026: status por item; DEC-021, 023, 024, 027 e 040: "Provisória — aguarda ratificação do PO", citando "adotada pela decisão 1 do usuário (DEC-019)" | `grep -n "Status:\|Provisória — aguarda" docs/decisoes.md` |
+   | Notas da §1.4 gravadas nas DECs antigas; DEC-006 anotada como substituída | 10 notas "Atualização (2026-11-02)"; DEC-006: "**Substituída** quanto à persistência operacional pela DEC-013, DEC-018 e DEC-040; o `DataStore` em memória continua para testes e validação de importação." | `grep -c "Atualização (2026-11-02)" docs/decisoes.md` → 10; `grep -n Substituída docs/decisoes.md` → l. 80 |
+   | §1 com os dois status novos | "Provisória — aguarda ratificação do PO" e "Decisão do usuário/colaborador" na lista da §1, com o significado da §1.1 do cap. 1 | `git diff docs/decisoes.md` (§1) |
 
 4. **Testes executados e resultado:**
 
    | Teste ou comando | Resultado | Saída relevante |
    |---|---|---|
-   | `-B -m unittest discover -s tests -v` (a partir de `implement/`) | passou | `Ran 22 tests ... OK` |
+   | `-B -m unittest discover -s tests -v` (a partir de `implement/`) | passou | `Ran 22 tests in 6.813s` / `OK` |
 
    Verificações não executadas: nenhuma (o passo só altera documentação).
-5. **Limitações e pendências:** adaptação de forma em relação à T00-02: o cap. 5 também foi para `docs/plano/05-marcos.md`, em vez de ficar no `PLANO_MESTRE.md`, para manter o mestre curto, como pede o próprio critério. Os experimentos de planejamento citados nos capítulos não são evidência versionada (ver §3).
-6. **Mudanças de contrato ou decisões necessárias:** nenhuma mudança de contrato. As DEC-019..053 estão só no plano; o registro em `docs/decisoes.md` começa na T00-03.
+5. **Limitações e pendências:**
+   - Adaptações de forma: (a) no status das DEC-021, 023, 024, 027, 040 e da regra geral da DEC-025, acrescentada a origem "adotada pela decisão 1 do usuário (DEC-019)", exigida pelo critério da T00-03 e pela §1.1 do cap. 1; (b) campos comuns da §1.1 repetidos em cada entrada; (c) nota de abertura da série antes da DEC-019 ("cap. N" = `docs/plano/0N-*.md`; caminhos relativos a `implement/`).
+   - As notas da §1.4 citam DECs ainda não registradas em `docs/decisoes.md` (DEC-028, 029, 041, 042, 047, 050, 051, 053); entram na T00-04 e na T00-05.
+   - A DEC-027 cita as verificações de `docs/plano/01-decisoes.md` §1.1, e a DEC-021 cita o formato da §1.2. A T00-05 reduz o cap. 1 às §1.4–§1.12: ela precisa preservar essas referências (a lista de campos da §1.2 já está copiada na DEC-021, item 4).
+   - Registrar as DECs não implementa os artefatos que elas preveem (ex.: `regras-v1.toml`, `verificar_ambiente.py`, lock, papéis do banco): cada um fica na tarefa citada na própria DEC.
+6. **Mudanças de contrato ou decisões necessárias:** nenhuma mudança de contrato. DEC-019..027 e DEC-040 registradas como provisórias (DEC-019 e itens locais: decisão do usuário/colaborador), aguardando ratificação do PO (PND-020, aberta na T00-04).
    Impacto em migrações: nenhum.
 
 ---
@@ -188,15 +195,15 @@ um passo implementar uma decisão, registre aqui o ID da tarefa, o commit e os a
 
 | DEC | Chave | Status | Desvio da resolução recomendada? | Commits (tarefa → hash) | Arquivos e módulos que a implementam |
 |---|---|---|---|---|---|
-| DEC-019 | politica-provisorias | Decisão do usuário/colaborador | Não | — | — |
-| DEC-020 | papeis-branch-push | Misto, por item (cap. 1) | Não | T00-01 → `078a34e` | `CLAUDE.md` |
-| DEC-021 | registro-decisoes-canonico | Provisória — aguarda ratificação do PO | Não | — | — |
-| DEC-022 | arquivo-estado | Misto, por item (cap. 1) | Não | T00-01 → `078a34e`; T00-02 → este | `PROJECT_STATE.md`, `CLAUDE.md`, `PLANO_MESTRE.md`, `docs/plano/` |
-| DEC-023 | numeracao-ca-rf | Provisória — aguarda ratificação do PO | Não | — | — |
-| DEC-024 | raiz-codigo | Provisória — aguarda ratificação do PO | Não | — | — |
-| DEC-025 | venv-externo | Provisória — aguarda ratificação do PO | Não | — | (ambiente local; §3) |
-| DEC-026 | postgres-local | Decisão do usuário/colaborador | Não | — (instância instalada fora do repositório; registrada em `02377f8`) | (ambiente local; §3) |
-| DEC-027 | dependencias | Provisória — aguarda ratificação do PO | Não | — | — |
+| DEC-019 | politica-provisorias | Decisão do usuário/colaborador (decisão 1) | Não | T00-03 → este | `docs/decisoes.md` (§1: dois status novos; DEC-019) |
+| DEC-020 | papeis-branch-push | Misto, por item: itens 3 e 4, Decisão do usuário/colaborador (decisões 4 e 7); itens 1, 2 e 5–7, Provisória — aguarda ratificação do PO (PO nº 1), adotados pelas decisões 4 e 7 do usuário | Não | T00-01 → `078a34e`; T00-03 → este | `CLAUDE.md`, `docs/decisoes.md` |
+| DEC-021 | registro-decisoes-canonico | Provisória — aguarda ratificação do PO, adotada pela decisão 1 do usuário (DEC-019) | Não | T00-03 → este | `docs/decisoes.md` (registro único; notas "Atualização (2026-11-02)" nas DECs antigas) |
+| DEC-022 | arquivo-estado | Misto, por item: cadência (item 2), Decisão do usuário/colaborador (decisão 7); itens 1–6, Provisória — aguarda ratificação do PO (PO nº 28), adotados pela decisão 7 do usuário | Não | T00-01 → `078a34e`; T00-02 → `760bd39`; T00-03 → este | `PROJECT_STATE.md`, `CLAUDE.md`, `PLANO_MESTRE.md`, `docs/plano/`, `docs/decisoes.md` |
+| DEC-023 | numeracao-ca-rf | Provisória — aguarda ratificação do PO (PO nº 2), adotada pela decisão 1 do usuário (DEC-019) | Não | T00-03 → este (registro) | `docs/decisoes.md` |
+| DEC-024 | raiz-codigo | Provisória — aguarda ratificação do PO (PO nº 3), adotada pela decisão 1 do usuário (DEC-019) | Não | T00-03 → este (registro) | `docs/decisoes.md` (DEC-024; nota na DEC-005) |
+| DEC-025 | venv-externo | Misto, por item: caminho do venv nesta máquina, Decisão do usuário/colaborador (local); regra geral do item 1 e itens 2–5, Provisória — aguarda ratificação do PO (PO nº 19), adotados pela decisão 1 do usuário | Não | T00-03 → este (registro) | (ambiente local; §3); `docs/decisoes.md` (DEC-025; nota na DEC-002) |
+| DEC-026 | postgres-local | Misto, por item: item 1, Decisão do usuário/colaborador (decisão 2); itens 2–6, Provisória — aguarda ratificação do PO (PO nº 19), adotados pela decisão 2 do usuário | Não | instância instalada fora do repositório (registrada em `02377f8`); T00-03 → este (registro) | (ambiente local; §3); `docs/decisoes.md` (DEC-026; nota na DEC-018) |
+| DEC-027 | dependencias | Provisória — aguarda ratificação do PO (PO nº 20), adotada pela decisão 1 do usuário (DEC-019) | Não | T00-03 → este (registro) | `docs/decisoes.md` (DEC-027; notas nas DEC-002, DEC-005 e DEC-013) |
 | DEC-028 | setor-unico | Provisória — aguarda ratificação do PO | Não | — | — |
 | DEC-029 | mapa-esquematico | Provisória — aguarda ratificação do PO | Não | — | — |
 | DEC-030 | ids-net3 | Provisória — aguarda ratificação do PO | **Sim** (C-07: vínculo narrativo no catálogo de fixtures) | — | — |
@@ -209,7 +216,7 @@ um passo implementar uma decisão, registre aqui o ID da tarefa, o commit e os a
 | DEC-037 | fixtures-catalogo | Provisória — aguarda ratificação do PO | Não | — | — |
 | DEC-038 | gerador-mocks | Provisória — aguarda ratificação do PO | Não | — | — |
 | DEC-039 | sem-vinculo | Provisória — aguarda ratificação do PO | Não | — | — |
-| DEC-040 | persistencia-postgres | Provisória — aguarda ratificação do PO | Não | — | — |
+| DEC-040 | persistencia-postgres | Provisória — aguarda ratificação do PO, adotada pela decisão 1 do usuário (DEC-019) | Não | T00-03 → este (registro) | `docs/decisoes.md` (DEC-040; DEC-006 anotada como substituída) |
 | DEC-041 | replay-persistente | Provisória — aguarda ratificação do PO | Não | — | — |
 | DEC-042 | controle-replay | Provisória — aguarda ratificação do PO | Não | — | — |
 | DEC-043 | horizonte-tela2 | Provisória — aguarda ratificação do PO | Não | — | — |
