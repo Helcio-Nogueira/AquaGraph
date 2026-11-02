@@ -30,9 +30,12 @@
    git log --oneline -5
    ```
 2. Ler, nesta ordem: este arquivo → a seção do marco atual no `PLANO_MESTRE.md` → `AGENTS.md`.
-3. Conferir o ambiente e rodar a suíte (resultado esperado: todos os testes OK):
+3. Subir o PostgreSQL local (não inicia sozinho após reiniciar o Windows), conferir o
+   ambiente e rodar a suíte (resultado esperado: todos os testes OK):
    ```bash
    cd implement
+   powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/postgres_dev.ps1 -Action Status
+   powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/postgres_dev.ps1 -Action Start   # se estiver parado
    /c/Users/lucas/.venvs/aquagraph/Scripts/python.exe -B -c "import wntr, streamlit; print(wntr.__version__, streamlit.__version__)"
    /c/Users/lucas/.venvs/aquagraph/Scripts/python.exe -B -m unittest discover -s tests -v
    ```
@@ -49,7 +52,7 @@
 | Python | 3.12.0 no venv **fora do OneDrive**: `C:\Users\lucas\.venvs\aquagraph` (o `python` do PATH é 3.13 e não deve ser usado) |
 | Pacotes | wntr 1.5.0, networkx 3.7, numpy 2.5.4, pandas 3.1.0, scipy 1.18.1, matplotlib 3.11.2, six 1.17.0 (exigido pelo WNTR e não declarado por ele), streamlit 1.66.1 (com pydeck 0.9.3 e altair 6.3.0), pytest 9.2.0 (opcional) |
 | Testes | unittest, a partir de `implement/`: `-B -m unittest discover -s tests -v` → `Ran 22 tests ... OK` (~12 s) |
-| PostgreSQL | Não instalado ainda. **Instalação autorizada** via `implement/tools/setup_postgres_dev.ps1` (evidência local separada; não sobrescrever `implement/data/environment/postgres-dev-validation.json`) |
+| PostgreSQL | **17.11 instalado em 2026-11-02** via `implement/tools/setup_postgres_dev.ps1`: `127.0.0.1:55432`, banco `aquagraph_dev`, usuário `aquagraph_dev`, só loopback, sem serviço Windows; binários/dados/credenciais em `%LOCALAPPDATA%\AquaGraph\PostgreSQL-17.11-5` (fora do repo). SHA-256 do ZIP `80379b2c…f82f`, igual ao registrado em `implement/tools/POSTGRES-DEV.md`. Smoke test: passou. **Não inicia com o Windows**: ver passo 3 da seção 2. Não sobrescrever `implement/data/environment/postgres-dev-validation.json` (evidência do PO); evidência desta máquina vai em arquivo separado |
 | Ollama / LLM | Ausente. F09 fica por último; instalar só com nova confirmação do usuário |
 | Docker | Ausente |
 
@@ -100,4 +103,5 @@ Legenda: ⚪ não iniciado · 🟡 em andamento · ✅ concluído e verificado �
 
 | Data | Sessão | O que foi feito | Commit |
 |---|---|---|---|
-| 2026-11-02 | 1 | Clone; branch `feature/mvp-aquagraph`; leitura integral do repositório (10 agentes); venv Python 3.12 criado e 22 testes verificados; decisões do usuário registradas; início do plano mestre | (este commit) |
+| 2026-11-02 | 1 | Clone; branch `feature/mvp-aquagraph`; leitura integral do repositório (10 agentes); venv Python 3.12 criado e 22 testes verificados; decisões do usuário registradas; início do plano mestre | `078a34e` |
+| 2026-11-02 | 1 | PostgreSQL 17.11 dev instalado e smoke test aprovado (sem alterar arquivos rastreados) | (este commit) |
