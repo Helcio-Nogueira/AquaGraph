@@ -208,13 +208,13 @@ Quando uma DEC mistura os dois status, cada item indica o seu (DEC-019, item 2).
 
 > **DEC-019 em diante — série de decisões provisórias (registrada em 2026-11-02).** Texto copiado de
 > `docs/plano/01-decisoes.md` (§1.3) nas tarefas T00-03 (governança e fundação: DEC-019..DEC-027 e DEC-040),
-> T00-04 (dados, domínio e replay) e T00-05 (features, UI e escopo). O status de cada item segue a §1 deste
-> documento; quando uma DEC mistura status, cada item indica o seu. Nestas entradas, "cap. N" designa o
-> capítulo `docs/plano/0N-*.md` do plano mestre ([PLANO_MESTRE.md](../PLANO_MESTRE.md)), e os caminhos `src/…`
-> e `tests/…` são relativos a `implement/` (DEC-024). Os parâmetros numéricos provisórios ficam em
+> T00-04 (dados, domínio e replay: DEC-028..DEC-039 e DEC-041..DEC-043) e T00-05 (features, UI e escopo).
+> O status de cada item segue a §1 deste documento; quando uma DEC mistura status, cada item indica o seu.
+> Nestas entradas, "cap. N" designa o capítulo `docs/plano/0N-*.md` do plano mestre
+> ([PLANO_MESTRE.md](../PLANO_MESTRE.md)), e os caminhos `src/…` e `tests/…` são relativos a `implement/` (DEC-024). Os parâmetros numéricos provisórios ficam em
 > `implement/config/regras-v1.toml` (DEC-019). O mapa de reversão (commits e arquivos por DEC) está na §9 do
-> `PROJECT_STATE.md`. Os números faltantes não estão vagos nem foram descartados: as DEC-028..DEC-039 entram
-> na T00-04, entre a DEC-027 e a DEC-040, e as DEC-041..DEC-053, nas T00-04 e T00-05.
+> `PROJECT_STATE.md`. Os números faltantes não estão vagos nem foram descartados: as DEC-044..DEC-053 entram
+> na T00-05, depois da DEC-043.
 
 ### DEC-019: Política de decisões provisórias
 
@@ -672,6 +672,534 @@ C:\Users\lucas\.venvs\aquagraph\Scripts\python.exe -B implement\tools\verificar_
   - SQLAlchemy: repositórios com psycopg direto (o SQL de views e gatilhos já é explícito).
   - Qualquer pacote: remover do `requirements.txt` e gerar o lock de novo.
 
+### DEC-028: Setor único `net3`: detalhes de implementação
+
+- **Chave:** `setor-unico`
+- **Status:** Provisória — aguarda ratificação do PO, adotada pela decisão 1 do usuário (DEC-019). Implementa a DEC-016 (Aceita); fixa o nome do setor previsto na decisão do PO nº 5.
+- **Responsável:** proposta do executor (agente de implementação no Papel 1), por autorização do colaborador.
+- **Data:** 2026-11-02.
+- **Ratificação:** Helcio Nogueira (PO).
+- **Contexto:** C-05.
+  - DEC-016 e o CA-001 definem contexto único.
+  - A spec F02 e T02-01/06/07 falam em listar e trocar setores.
+  - `docs/arquitetura.md:256` prevê seletor de setor; `docs/produto.md:104`, seleção de setores.
+  - Exemplos "setor-alpha"/"Setor Alpha" em `contracts/README.md` (`:77-78, 140, 206, 239, 468, 552, 774-778, 796, 1228`), `mocks/README.md:108,152` e `implement/src/persistence/README.md:14`.
+  - A matriz do CA-001 cita "mock de setores Alpha e Beta".
+  - O ID `net3` já é usado no manifesto e no `scenario.json`.
+- **Decisão:**
+  1. **Setor canônico:**
+     - `id="net3"`;
+     - `nome="Net3 — setor demonstrativo"`;
+     - `fonte="net3_inp"`;
+     - `versao_topologia` = SHA-256 do `Net3.inp` (o campo `sistema_origem_id` dá lugar ao mapa `sistema_origem_ids`; cap. 3 §3.3.3);
+     - `sistema_coordenadas="ESQUEMA:net3"` (DEC-029);
+     - `geometria_contorno` = retângulo do `[BACKDROP]` do `.inp`, no sistema `ESQUEMA:net3`.
+  2. **Sem seletor.** A UI não tem seletor de setor; o cabeçalho mostra o contexto fixo. A API mantém o parâmetro `setor_id` por compatibilidade com o contrato (`get_sector_detail("net3")`); a listagem retorna exatamente 1 setor.
+  3. **F02 reescrita:**
+     - T02-01 → "Carregar o contexto do setor `net3`";
+     - T02-06 → "Sincronizar o contexto único: mapa, indicadores, sensores, ocorrências e alertas";
+     - T02-07 → "Teste E2E do contexto único (CA-001)", em `tests/test_sector_switch.py` (nome da spec preservado).
+
+     A matriz do CA-001 passa a "Teste E2E do contexto único `net3`". Em `docs/validacao.md:17`, "isolamento entre setores" vira "isolamento entre referência e cenários".
+  4. **Exemplos.** Os exemplos de contratos e mocks trocam "setor-alpha" por `net3`. É mudança só de exemplo, registrada no histórico do contrato v2 (DEC-032).
+- **Alternativas consideradas:** seletor com uma única opção, que é informação desnecessária (decisão 5 do usuário).
+- **Consequências:** F02 fica mais simples; o CA-001 passa a ser testável sem fixtures Alpha/Beta.
+- **Artefatos afetados:**
+  - `docs/specs/F02-consulta-setor/{spec,plan,tasks}.md`;
+  - `docs/arquitetura.md` §3.6;
+  - `docs/produto.md` §8;
+  - `docs/validacao.md` (matriz e `:17`);
+  - `contracts/README.md` (exemplos);
+  - `mocks/README.md`;
+  - `implement/src/persistence/README.md`.
+- **Como reverter:** reativar o seletor. O contrato não muda, porque `setor_id` foi mantido.
+
+### DEC-029: Mapa esquemático em coordenadas de desenho
+
+- **Chave:** `mapa-esquematico`
+- **Status:** Provisória — aguarda ratificação do PO (decisão do PO nº 4), adotada pela decisão 1 do usuário (DEC-019).
+- **Responsável:** proposta do executor (agente de implementação no Papel 1), por autorização do colaborador.
+- **Data:** 2026-11-02.
+- **Ratificação:** Helcio Nogueira (PO).
+- **Contexto:** C-06 (bloqueante).
+  - O contrato (§1 e §2.1–2.4) e a DEC-007 exigem WGS84.
+  - O `[COORDINATES]` da Net3 está em unidades de desenho: x 8,0–44,86 e y 0,0–31,06, com `BACKDROP UNITS None`, `coordinate_crs: null` e `[VERTICES]` vazio.
+  - O desenho não tem escala: a razão entre comprimento e distância desenhada vai de 1 a ≈25.951 (`visual.md` §3.8).
+  - `models.py:88-91` aceita essas coordenadas como lon/lat sem aviso. Tratadas assim, a rede cairia entre 8°E–45°E e 0°–31°N.
+  - Não há PND nem DEC sobre o tema.
+- **Decisão:**
+  1. **Representação.** **Mapa esquemático** no plano cartesiano das coordenadas de desenho, com Y para cima. Sem mapa-base, tiles, rosa-dos-ventos ou escala em km. Rótulo fixo: "Esquema da rede Net3 — sem localização geográfica" (DEC-051). As ligações são segmentos retos entre os nós extremos, porque a Net3 não tem vértices.
+  2. **Contrato v2.** Novo campo obrigatório `Setor.sistema_coordenadas: str`, com valor `EPSG:4326` ou `ESQUEMA:<setor>` (Net3: `ESQUEMA:net3`; cap. 3 §3.3.3). Na tabela de unidades, "Coordenadas" passa a ser: graus WGS84 quando `EPSG:4326`; unidades de desenho do modelo (adimensionais, sem escala métrica) quando `ESQUEMA:<setor>`.
+  3. **Validação.**
+     - `_check_geometry` em `models.py` mantém a validação de estrutura GeoJSON e passa a exigir números finitos.
+     - A **checagem de faixa WGS84 sai do modelo** e vai para `src/services/normalization.py::validar_coordenadas(geometria, sistema)`, aplicada na integração da F01 só quando o setor é `EPSG:4326`; com `ESQUEMA:<setor>`, a coordenada precisa cair dentro do contorno do setor (cap. 3 §3.9.1).
+     - Testes: coordenadas da Net3 aceitas como `ESQUEMA:net3`; as mesmas coordenadas rejeitadas quando declaradas `EPSG:4326` e fora da faixa.
+  4. **Sem georreferência sintética.** Nenhuma transformação afim para lon/lat fictícios: criaria uma localização falsa (DEC-015, produto §6).
+  5. **Medidas e renderização.** Nenhuma distância é calculada a partir das coordenadas de desenho; extensões vêm do `.inp`, convertidas para metros. A renderização usa pydeck `OrthographicView` com `map_provider=None` (DEC-027). Se o mapa falhar, a UI cai para lista (F02).
+  6. **DEC-007.** Continua valendo para dados georreferenciados (Etapa C) e recebe nota de atualização (`docs/plano/01-decisoes.md` §1.4).
+- **Alternativas consideradas:**
+  - (b) Transformação afim sintética para lon/lat, rotulada como ilustrativa: rejeitada, porque exporta coordenadas falsas que parecem localização real.
+  - (c) Manter WGS84 implícito: rejeitada, porque é um erro silencioso.
+- **Consequências:**
+  - Os componentes de mapa de F02–F06 consomem coordenadas de desenho.
+  - Exportar para GIS fica proibido quando o sistema é `ESQUEMA:<setor>`.
+  - Uma georreferência real fica para dados autorizados (PND-021, `docs/plano/01-decisoes.md` §1.6).
+- **Artefatos afetados:**
+  - `contracts/README.md` §1 e exemplos de §2.1–2.4;
+  - `src/domain/models.py` (`Setor` e `_check_geometry`);
+  - `src/services/normalization.py` (`validar_coordenadas`);
+  - `tests/test_geometria_sistema_coordenadas.py`;
+  - DEC-007 (nota);
+  - `docs/dados.md`;
+  - `docs/produto.md` ("mapa georreferenciado" → "mapa esquemático da rede");
+  - spec e plan da F02 (Folium → pydeck ortográfico).
+- **Como reverter:** o campo é aditivo. Uma georreferência sintética, se o PO a exigir, entraria só em `src/services/normalization.py`.
+
+### DEC-030: IDs canônicos dos elementos Net3 e `id_mapping`
+
+- **Chave:** `ids-net3`
+- **Status:** Provisória — aguarda ratificação do PO (decisão do PO nº 5, parte IDs; PND-019 parcial), adotada pela decisão 1 do usuário (DEC-019).
+- **Responsável:** proposta do executor (agente de implementação no Papel 1), por autorização do colaborador.
+- **Data:** 2026-11-02.
+- **Ratificação:** Helcio Nogueira (PO).
+- **Contexto:** C-07 (bloqueante).
+  - 72 IDs da Net3 existem ao mesmo tempo como nó e como ligação (ex.: `10` é Junction e é Pump).
+  - O contrato exige ID único "em todo o sistema", e o `DataStore` rejeita duplicata entre tipos.
+  - Não existe tabela de tipos WNTR → contrato.
+  - `mocks/README.md:44` prevê `mapeamento/id_mapping.json`, que ninguém cria.
+- **Decisão:**
+  1. **Formato `<prefixo>-<id nativo>`**, com o ID nativo preservado exatamente (sem preenchimento nem mudança de caixa):
+     - junções (Junction): `N-` (ex.: `N-10`, `N-15`); tanques (Tank): `TQ-` (`TQ-1`…`TQ-3`); reservatórios (Reservoir): `RSV-` (`RSV-Lake`, `RSV-River`);
+     - tubulações (Pipe): `T-` (ex.: `T-20`);
+     - bombas (Pump): `B-` (`B-10`, `B-335`);
+     - válvulas (Valve): `V-` (a Net3 não tem);
+     - sensores: `S-` + 3 dígitos sequenciais (`S-001`…); não existem no `.inp` e vêm do catálogo da DEC-037;
+     - setor: `net3`.
+
+     O prefixo separa os espaços de nomes de nós e ligações, então a unicidade vale por construção.
+  2. **Origem.** No e Trecho levam `sistema_origem_ids={"epanet": "<id nativo>"}`.
+  3. **Tipos:**
+     - Junction → `junção`, Reservoir → `reservatório`, Tank → `tanque` (`No.tipo`);
+     - Pipe → entidade `Trecho` (só tubulações); Pump → entidade `Bomba`; Valve → entidade `Valvula` (DEC-031; tabela completa no cap. 3 §3.4.2);
+     - `bomba_conexão` (`No.tipo`) não é usado na Net3.
+  4. **`mocks/mapeamento/id_mapping.json`.** Tabela explícita (contrato §4), gerada de forma determinística pelo gerador (DEC-038) a partir do `Net3.inp`:
+     - 216 registros `sistema="epanet"` (97 nós + 119 ligações), ex.: `{"tipo_mapeamento":"trecho","id_interno":"T-20","sistema":"epanet","id_externo":"20"}`;
+     - registros dos sistemas mock (`gis`, `scada`): total de 437 linhas (epanet 216, gis 215, scada 6), no formato v2 do cap. 3 §3.4.5; o código de OS legado (`sap`) fica em `sistema_origem_ids` da `Intervencao`;
+     - busca nos dois sentidos; nenhuma heurística (contrato §4, regras 1–5).
+  5. **Artefatos preparados imutáveis.** Os CSVs de `reference-v1` mantêm os IDs nativos, protegidos por hash. A tradução nativo → canônico acontece na camada de integração/consulta (`src/domain/ids.py`: `id_no(tipo_wntr, nativo)`, `id_ligacao(tipo_wntr, nativo)`, `nativo_de(id_canonico)`; cap. 3 §3.4.4). As tabelas `hydraulic_*_results` guardam IDs nativos, como no contrato do replay. As views operacionais expõem IDs canônicos pela função SQL imutável `id_canonico(tipo, nativo)`, criada na migração 0001 (o ID canônico é determinístico; a 0001 não depende da `network_elements`, que só nasce na 0003). Um teste de paridade compara a função com `src/domain/ids.py` nos 216 elementos (cap. 2 §2.6.2).
+  6. **IDs narrativos.** Os IDs narrativos dos CAs e mocks (T-003, N-005, S-001…) são trocados pelos canônicos via catálogo de fixtures (DEC-037), cuja tabela de migração (cap. 3 §3.5.3) é o vínculo versionado narrativo → Net3.
+  7. **Desvio da resolução recomendada (C-07).** A recomendação pedia um `id_mapping.json` "ligando as fixtures narrativas a elementos Net3 concretos". Aqui esse vínculo fica em `mocks/catalogo_fixtures.json` (tabela de migração, muitos-para-um), e o `id_mapping.json` guarda só sistemas externos (`epanet`, `gis`, `scada`), como manda o contrato §4. Justificativa: IDs narrativos de documento não são IDs de sistema de origem, e misturá-los criaria aliases ambíguos (o legado `T-004` e o `T-010` apontam ambos para `T-151`). Custo de reversão **baixo**: o gerador pode acrescentar linhas `sistema="legado_doc"` a partir do catálogo, sem mudar o restante.
+- **Alternativas consideradas:**
+  - Prefixos em inglês (`J-`, `P-`, `PU-`): equivalentes, mas destoam dos nomes das entidades.
+  - UUIDs: ilegíveis.
+  - Manter IDs nativos e relaxar a unicidade: viola o contrato.
+- **Consequências:** `N-10` e `B-10` convivem. A UI mostra o ID canônico e "EPANET: 10" no tooltip e no painel.
+- **Artefatos afetados:**
+  - `contracts/README.md` §4 (exemplo com Net3);
+  - `mocks/mapeamento/id_mapping.json`;
+  - `src/domain/ids.py`;
+  - `tests/test_ids_canonicos.py`: 216 IDs únicos, ida e volta, 72 colisões resolvidas;
+  - `docs/dados.md`.
+- **Como reverter:** trocar o mapa de prefixos num único módulo e gerar o mapeamento de novo (é determinístico).
+
+### DEC-031: Bombas, válvulas e alterações oferecidas na Tela 2
+
+- **Chave:** `bombas-valvulas`
+- **Status:** Provisória — aguarda ratificação do PO (decisão do PO nº 6), adotada pela decisão 1 do usuário (DEC-019).
+- **Responsável:** proposta do executor (agente de implementação no Papel 1), por autorização do colaborador.
+- **Data:** 2026-11-02.
+- **Ratificação:** Helcio Nogueira (PO).
+- **Contexto:** C-08, C-09.
+  - No contrato, Trecho é só "tubulação (pipe)", e `Alteracao.componente_tipo` admite `no`, `trecho` e `sensor`.
+  - A Net3 tem 2 bombas e 0 válvulas:
+    - bomba `10`, de Lake para 10, com controles por horário;
+    - bomba `335`, de 60 para 61, controlada pelo nível do tanque 1;
+    - a tubulação 330 também é controlada.
+  - Pedem válvulas: CA-008 (VRP), CA-012 (V-02), CA-020, F05 (manobra de válvula), F06 (`:50,60`), dados.md e arquitetura.md.
+  - O experimento `exp01` verificou as alterações no WNTR (`docs/plano/01-decisoes.md` §1.1).
+- **Decisão:**
+  1. **Contrato v2** (campo a campo no cap. 3 §3.3.5–§3.3.7).
+     - `Trecho` passa a significar **só tubulação**. Bombas e válvulas ganham entidades próprias: `Bomba` (IDs `B-…`; curva de carga, estado inicial, controle por regra) e `Valvula` (IDs `V-…`; sem instâncias na Net3).
+     - `ResultadoTrecho` continua só para tubulações; a série de ligações (`AmostraResultadoLigacao`) cobre tubulação, bomba e válvula, com velocidade `null` em bombas; `ResultadoSimulacao.resultados_bombas` traz o instantâneo das bombas.
+     - A F07 ranqueia só tubulações.
+  2. **Alterações oferecidas** (lista fechada de pares `componente_tipo`/`campo`, aplicadas a todo o horizonte do cenário; cap. 3 §3.3.13-A).
+
+| Componente | `campo` | Domínio | Implementação WNTR (adaptador) | Verificação |
+|---|---|---|---|---|
+| Nó (junção) | `multiplicador_demanda` | (0, 5] | multiplica as demandas do nó | exp01 ✅ |
+| Nó (junção) | `demanda_adicional_ls` | [0, 500] L/s | demanda constante com padrão `[1.0]` (não herda o padrão 1) | a verificar (mesma API de demanda) |
+| Nó (junção) | `coef_emissor` | (0, 10] L/s/m^0,5 | `emitter_coefficient` convertido para SI (orifício, dependente da pressão) | exp01 ✅ |
+| Tubulação | `estado_operacional` | `aberto` \| `fechado` | `initial_status` + remoção dos controles que agem sobre a tubulação (ex.: `T-330`) | exp01 ✅ (fechada) |
+| Tubulação | `vazamento_ls` | (0, 200] L/s | `split_pipe` no ponto médio + demanda constante no nó criado; regra de extração para a tubulação dividida fixada na T05-02.d (cap. 2 §2.5.4) | verificado no planejamento (`net3_cenarios_fixture.py`, `critica_viab/split_dq.py`); confirmado no `test_wntr_adapter` |
+| Bomba | `estado_operacional` | `ligada` \| `desligada` | remove os controles da bomba; `initial_status` Open/Closed | exp01 ✅ (desligada) |
+| Bomba | `velocidade_relativa` | (0, 1,2] (a UI oferece 0,5–1,2) | `base_speed` | exp01 ✅ (efeito na vazão a verificar na T05-02) |
+| Sensor | `localizacao_no_id` / `localizacao_trecho_id` | — | não altera a hidráulica (F06) | — |
+
+  3. **Sem válvulas no MVP** (desvio declarado no item 5). Nenhuma válvula é inserida nos cenários. Na UI, o fechamento de tubulação aparece como "Fechar tubulação (equivale a fechar registro)".
+  4. **CAs reescritos** com fenômenos que existem na Net3:
+     - CA-008: em vez de "a jusante de VRP", o nó `N-60`, isolado pelo reservatório River, escolhido com evidência WNTR (DEC-037);
+     - CA-012: "Qual será a pressão exata no nó `N-15` se eu desligar a bomba `B-335`?";
+     - CA-020: "altera demanda, bomba, fechamento de tubulação, vazamento ou sensores".
+  5. **Desvio da resolução recomendada (C-08).** A recomendação era "contrato v2 com **tipo de ligação** (pipe/pump/valve) e `Alteracao.componente_tipo` incluindo bomba/válvula; […] válvula só inserida no snapshot como alteração experimental". Esta DEC segue a parte de `Alteracao` e mantém o tipo de ligação nas séries (`AmostraResultadoLigacao.ligacao_tipo ∈ {tubulacao, bomba, valvula}`), no `id_mapping` (`tipo_mapeamento`) e em `network_elements`, mas se afasta em dois pontos:
+     - (a) **forma do cadastro:** entidades `Bomba` e `Valvula` em vez do campo `Trecho.tipo_ligacao`. Justificativa: bombas e tubulações não compartilham atributos (curva de carga × material, ano, profundidade); o campo único exigiria `nao_aplicavel` em vários enums, e a F07 ranqueia só tubulações;
+     - (b) **válvula experimental:** nenhuma inserção de válvula é oferecida no MVP. Justificativa: a Net3 tem 0 válvulas, e uma válvula sintética acrescenta topologia inexistente e complica a comparação com a referência.
+
+     **Custo de reversão:** (a) é **alto** — voltar a `Trecho.tipo_ligacao` exige mover registros de `Bomba` para `Trecho`, reintroduzir `nao_aplicavel` e refazer exemplos e testes; é mitigado porque não existem dados v1 persistidos e a série já usa o tipo de ligação. (b) é **baixo** — a inserção experimental seria aditiva (novo par `valvula`/`inserir`, atrás de uma flag em `[tela2]`). Os dois pontos estão na lista de desvios da PND-020, com pedido de ratificação prioritário, de preferência antes da TCV-02.b (M3); sem resposta, a DEC segue provisória (DEC-019).
+- **Alternativas consideradas:**
+  - Campo `Trecho.tipo_ligacao` (bomba como Trecho; resolução recomendada do C-08 e versão inicial desta DEC): menos tipos, mas mistura atributos de tubulação e de bomba e exige o valor `nao_aplicavel` em vários enums. Substituído na consolidação pelo modelo do cap. 3, como desvio declarado (item 5).
+  - Inserir válvulas sintéticas no snapshot, como alteração experimental (resolução recomendada do C-08): acrescenta topologia que não existe na Net3 e complica a comparação com a referência. Fica fora do MVP, como desvio declarado (item 5).
+- **Consequências:** a Tela 2 só oferece o que o motor executa. As alterações são validadas em `Alteracao` (DEC-032) e no adaptador.
+- **Artefatos afetados:**
+  - `contracts/README.md` §2.3, §2.10;
+  - `src/domain/models.py`;
+  - `src/simulation/wntr_adapter.py`;
+  - `docs/validacao.md` (CA-008, CA-012, CA-020);
+  - spec F05 §4.2;
+  - spec F06 (`:50`, `:60`);
+  - `docs/dados.md`, `docs/arquitetura.md:172`, `docs/architecture/SDD.md:78`;
+  - `docs/roadmap.md:106` ("manobras de válvulas reais" → "fechamento de tubulações e operação de bombas");
+  - `mocks/README.md` (N-010).
+- **Como reverter:** as entidades `Bomba` e `Valvula` são aditivas; voltar a `Trecho.tipo_ligacao` (resolução recomendada) exige mover os registros e reintroduzir `nao_aplicavel` (custo alto, item 5). Por isso a ratificação deste ponto é pedida com prioridade, de preferência antes da TCV-02.b.
+
+### DEC-032: Contrato v2 (proposta única, aplicação síncrona)
+
+- **Chave:** `contrato-v2`
+- **Status:** Provisória — aguarda ratificação do PO (decisão do PO nº 7), adotada pela decisão 1 do usuário (DEC-019).
+- **Responsável:** proposta do executor (agente de implementação no Papel 1), por autorização do colaborador.
+- **Data:** 2026-11-02.
+- **Ratificação:** Helcio Nogueira (PO).
+- **Contexto:** C-11 (bloqueante), C-16, C-40, mais os campos que as DEC-029..DEC-049 exigem. O AGENTS.md proíbe alterar contrato em silêncio e exige atualizar ao mesmo tempo os consumidores, as specs e os testes (§2.4 e §3.7). O código atual implementa fielmente o contrato v1 (cruzamento §2).
+- **Decisão:**
+  1. **Versões dos contratos.**
+     - `contracts/README.md` passa a "Versão 2 — provisória (DEC-032)", com uma §6 nova, "Histórico de versões", em formato de tabela: mudança | seção | DEC | passo | compatibilidade. É o **único changelog** do contrato: não existe `contracts/CHANGELOG.md`.
+     - **Status de versão por seção.** Como as seções F07, F06 e F10 só são aplicadas na hora do uso (M7, M11, M13), cada seção do contrato traz uma linha de status: "v2 aplicada (TCV-xx)" ou "v1 vigente; v2 proposta (DEC-032), aplicação na TCV-xx". O `test_contrato_modelos` lê essa linha e compara a seção com as dataclasses **da versão vigente**, o que mantém a atualização síncrona (AGENTS.md §3.7) durante a versão mista do M3 ao M13.
+     - `contracts/replay-temporal.md` passa à versão 2 pelas mudanças da DEC-041.
+     - A docstring de `models.py` passa a citar a v2.
+  2. **Mudanças da v2.** Os 16 grupos abaixo são distribuídos pelos passos TCV do cap. 5 (§5.4.4); cada passo é **um** commit com contrato + `models.py` + testes + exemplos e pode reunir grupos de DECs diferentes da mesma entidade. Por isso a reversão de uma DEC de contrato é feita por commit de correção, guiado pelo mapa de reversão (DEC-019, item 3d).
+
+| # | Mudança | DEC | Passo (cap. 5) |
+|---|---|---|---|
+| a | `Setor.sistema_coordenadas` (`EPSG:4326` \| `ESQUEMA:<setor>`) e `Setor.versao_topologia`; tabela de unidades das coordenadas; checagem WGS84 movida para a integração | DEC-029 | TCV-02.a |
+| b | `Trecho` = tubulação; entidades novas `Bomba` e `Valvula`; `OrigemAtributo` (`cadastro`/`modelo`/`estimativa`/`desconhecido`) nos atributos da tubulação; `material` em vocabulário controlado | DEC-031 | TCV-02.b |
+| c | `Alteracao`: `componente_tipo` + `bomba`/`valvula`, campo `unidade` e pares (`componente_tipo`, `campo`) da lista fechada, validados em `__post_init__` | DEC-031 | TCV-03 |
+| d | `No.elevacao_hipotese: str \| None`, obrigatória quando `elevacao_origem="estimada"`; `elevacao_origem` ganha o valor `modelo` e passa a obrigatório no contrato (C-40). Nós da Net3: `modelo` (cota lida do `.inp`); `estimada` só na fixture `N-120` (cap. 3 §3.5.2) | DEC-032 | TCV-02.b |
+| e | Envelope `Proveniencia` obrigatório em toda entidade de topo; `Leitura.origem` + `simulada`; `Leitura.valor = None` quando indisponível (NaN proibido em dado persistido e na serialização, C-40) | DEC-033 | TCV-02.a (envelope); TCV-04.a (`Leitura`) |
+| f | `ResultadoSimulacao` = **cabeçalho de uma execução**, com `execucao_id`, `serie_id`, `rede_versao` e proveniência `simulado` \| `ilustrativo`; a série fica em `SerieResultado` + `AmostraResultadoNo`/`AmostraResultadoLigacao`, com o vocabulário de colunas do replay; `run_simulation(cenario_id, limite_amostra) -> ResultadoSimulacao`; `motor_simulacao="WNTR 1.5.0 / EPANET 2.2"` (cap. 3 §3.3.14, §3.3.16-G) | DEC-045 | TCV-03 |
+| g | `Cenario.rede_versao` (SHA-256 do `.inp`), `preparacao_base_id`, `limite_amostra`, `ocorrencia_id`/`hipotese_id`; `Cenario.status` + `em_execucao` e `falhou`; estado derivado `VisaoCenario.estado_resultado` (com `pendente_execucao`) no §5 (DEC-045, item 1); mapeamento `scenario.json` → `Cenario` (`id="net3-reference-v1"`, `status="simulado"`, `timestamp_referencia=instante_inicial_simulado`; cap. 3 §3.3.16-H) | DEC-045 | TCV-03 |
+| h | `Ocorrencia`: `hipoteses_indistinguiveis: bool \| None`, `comparacao_id`, `informacoes_ausentes`, `recomendacoes: list[Recomendacao]`, `severidade`, `origem_deteccao`, `historico_status`; `Hipotese`: `evidencias_favor/contra`, `informacoes_ausentes`, `localizacao_ids`; `Evidencia`: `sensor_id`, `valor`, `unidade`, `desvio`, `referencia_desvio` opcionais e tipo `inspecao`; novas descrições de `confianca`/`score` | DEC-044 | TCV-05 |
+| i | Subestrutura `TransicaoStatus` (lista append-only `Ocorrencia.historico_status`); `Inspecao.versao`, `Inspecao.substitui_id`; `Intervencao.motivo`, `ocorrencia_id`, `diametro_instalado_mm` | DEC-048 | TCV-05 (`TransicaoStatus`); TCV-06 (`Inspecao`, `Intervencao`) |
+| j | `RecomendacaoSensor`: `sem_ganho`, `comparacao_id`, `delta_max_abs`, `unidade_delta`, `limiar`, `regra_id`, `limitacoes`, `dados_ausentes`, `modalidade`, `objetivo`; nova assinatura de `evaluate_virtual_sensor` (§5.2-B) | DEC-046 | TCV-09 |
+| k | `AvaliacaoPrioridade`: `ajuste_incerteza`, `calibrado` (false no MVP), `consequencia_estimada`; exemplo AP-001 migrado | DEC-047 | TCV-08 |
+| l | Tipos novos (lista completa no cap. 3 §3.3.16): `IntervaloTempo`, `Alerta`, `ComparacaoCenarios`, `ParecerTecnico`, `ResultadoDeteccao`, `RelatorioImportacao` (§5.1, com `total_sem_vinculo`), `RegistroRejeitado`, `ConflitoImportacao`, `RegistroSemVinculo`, `RegistroMapeamento`, `SerieResultado` e amostras | DEC-049, 042, 045, 039 | `IntervaloTempo`: TCV-02.a; `SerieResultado`, `ComparacaoCenarios`, `ParecerTecnico`: TCV-03; integração: TCV-04.b; `Alerta`: TCV-05; `ResultadoDeteccao`: TCV-10 |
+| m | `AnalyticalTask.tipo` + `liberacao_replay`, `controle_replay` e `avaliacao_hipoteses` (DEC-044) | DEC-041, DEC-042, DEC-044 | TOP-01 (M2) |
+| n | `AnalysisArtifact`: classificação de proveniência alinhada a `{real, simulado, sintetico, ilustrativo}` | DEC-033 | TOP-01 (M2) |
+| o | Convenções de sinal (§1); unidades `%` (`qualidade_trace_pct`), `BRL` (`custo_estimado`), `m` (nível); valores de enum acentuados mantidos e documentados como strings exatas; IDs externos (Setor: string; Nó/Trecho: mapa) documentados como estão | DEC-034, C-40 | TCV-02.a |
+| p | Exemplos: Alpha → `net3`; IDs narrativos → canônicos; OC-001 coerente com CEN-002 (AP-001 fica com o grupo k) | DEC-028, DEC-037 | TCV-07 |
+
+     Os grupos m e n mudam a §5.4/§5.5 do contrato na TOP-01 (M2), antes do M3, porque a fila precisa dos tipos novos. É a única mudança de contrato fora de um passo TCV, feita com as mesmas regras (contrato + `src/domain/tarefas.py` + teste no mesmo commit, status "v2 aplicada (TOP-01)" na seção) e registrada no §6.
+  3. **Aplicação.**
+     - Num marco próprio, **antes** dos adaptadores da F01.
+     - Inclui um teste de conformidade, `tests/test_contrato_modelos.py` (T00-13), que lê as tabelas de campos de `contracts/README.md`, respeita o status de versão de cada seção e compara com as dataclasses (nome, obrigatoriedade, nulabilidade e enum). Ele falha em qualquer divergência silenciosa (C-28).
+     - Os 22 testes atuais precisam continuar verdes; só os fixtures recebem os campos obrigatórios novos.
+  4. **Equivalência entre motores do contrato e serviços** (resolve C-33 na tarefa documental):
+
+| Motor (§5.2) | Implementação | Módulo (em `implement/`) |
+|---|---|---|
+| A. `DiagnosticEngine` | `OccurrenceInvestigationService` (indistinguibilidade em `analysis/indistinguishability.py`) | `src/services/occurrence_investigation.py` |
+| B. `ObservabilityEngine` | `SensorEvaluationService` | `src/services/sensor_evaluation.py` (+ `src/analysis/observability.py`) |
+| C. `RiskEngine` | `PriorityCalculationService` + `PredictiveFailureModel` | `src/services/priority_service.py`, `src/analysis/predictive_models.py` |
+| D. `LeakDetectionEngine` | `LeakDetectionService` (algoritmos em `analysis/leak_detection.py` e `analysis/leak_localization.py`) | `src/services/leak_detection_service.py` |
+| E. `SimulationEngine` | `SimulationService` sobre o `WNTRSimulationAdapter` | `src/services/simulation_service.py`, `src/simulation/wntr_adapter.py` |
+| F04/F08 `OccurrenceInvestigationService` | É o próprio motor A | `src/services/occurrence_investigation.py` |
+
+     Os Protocolos ficam em `src/services/motores.py`; a tabela do cap. 2 §2.4 é a fonte desta equivalência.
+
+- **Alternativas consideradas:**
+  - Mudar o contrato aos poucos, feature a feature: gera várias rodadas de mudança e contraria a recomendação de uma proposta única.
+  - Arquivo `contracts/v2/README.md` separado: duplica o contrato.
+- **Consequências:**
+  - As mudanças são aditivas, salvo o enum de `material_origem` e o de `AnalysisArtifact` (sem consumidores hoje).
+  - O `DataStore` só amplia `_ENTITY_TYPES` (cap. 3 §3.3.18); a lógica não muda.
+  - Specs e mocks são atualizados no mesmo marco.
+- **Artefatos afetados:** `contracts/README.md` (inclui a §6 "Histórico de versões" e o status por seção), `contracts/replay-temporal.md`, `src/domain/models.py`, `tests/test_*`, `docs/dados.md`, specs F01–F10 (seções de contrato) e `mocks/README.md`.
+- **Como reverter:** cada linha da tabela está ligada a uma DEC e a um passo. Se uma DEC for rejeitada, um commit de correção desfaz os campos do grupo dela (guiado pelo §9 do `PROJECT_STATE.md`), atualiza o status da seção e registra a reversão no §6. `git revert` só vale para o último passo, quando ele não tem dependentes (CT-01).
+
+### DEC-033: Taxonomia: origem do valor × proveniência do conjunto × rótulo de UI
+
+- **Chave:** `taxonomia-proveniencia`
+- **Status:** Provisória — aguarda ratificação do PO (decisão do PO nº 8), adotada pela decisão 1 do usuário (DEC-019).
+- **Responsável:** proposta do executor (agente de implementação no Papel 1), por autorização do colaborador.
+- **Data:** 2026-11-02.
+- **Ratificação:** Helcio Nogueira (PO).
+- **Contexto:** C-12, C-13.
+  - `Leitura.origem` no contrato e no código: `medida, estimada, interpolada, default`.
+  - `docs/dados.md:85-88`, `arquitetura.md:176` e o plano da F03 usam `medida, estimada, simulada, ilustrativa`, com `pendente`/`nao_verificada`.
+  - Os artefatos usam `real, simulado, sintetico, estimado`.
+  - O manifesto traz `source="simulado"` e `temporal_origin="demonstracao_sintetica"`; `implantacao.md:180` usa `fonte=mock`.
+  - `ResultadoSimulacao` não tem proveniência.
+  - A F01 fala em 5 dimensões; o RNF-003, em quatro.
+- **Decisão:** três eixos independentes.
+
+  **(a) Origem do valor** (método de obtenção do valor, não o canal): `Leitura.origem` ganha `simulada` (valor de motor hidráulico) e `medida` fica só para instrumento real (Etapa C); os atributos ganham a origem `modelo` (valor lido do `.inp`). "Ilustrativa" **não** é origem: é classe do conjunto (cap. 3 §3.6.1).
+
+  **(b) Proveniência do conjunto ou artefato:**
+
+| Valor | Quando |
+|---|---|
+| `real` | Medição de concessionária (Etapa C). Não ocorre no MVP. |
+| `simulado` | Calculado pelo WNTR/EPANET a partir da Net3, sem dado sintético somado: replay e execuções da Tela 2. |
+| `sintetico` | Produzido para demonstração: o modelo Net3 em si (`provenance.json`), o gerador determinístico de mocks (cadastro complementar, histórico, perfis de sensores e eventos sintéticos) e os eventos de vazamento da F10 (vazamentos sorteados, multiplicadores de demanda e ruído sintéticos), com as saídas do detector calibrado sobre eles. |
+| `ilustrativo` | Resultado predefinido, sem cálculo WNTR identificável; só pela ação "Carregar Resultado Ilustrativo". |
+
+  - Onde fica gravada: envelope `Proveniencia` (`classe`, `conjunto_id`, `lote_id`, `importado_em`, `gerado_por`), obrigatório em toda entidade de topo, mais a classificação de `AnalysisArtifact` (cap. 3 §3.3.2). Saídas de motores herdam a classe mais restritiva entre os dados consumidos (cap. 3 §3.6.2).
+  - `temporal_origin="demonstracao_sintetica"` continua como metadado do eixo de tempo (datas de demonstração).
+  - `Disponibilidade pendente` e `Validade nao_verificada` não são adotados: prevalecem os enums do contrato.
+
+  **(c) Rótulo de UI**, derivado da classe e da `fonte` e definido em `src/ui/components/textos.py`:
+  - `simulado` → "Simulado — Net3/WNTR";
+  - `sintetico` com `fonte = net3_inp` (atributos lidos do `.inp`: diâmetro, extensão, cota, topologia) → "Modelo Net3 — exemplo EPANET", com o chip de origem "Modelo";
+  - `sintetico` das demais fontes (mocks, registros da UI) → "Sintético — dado demonstrativo";
+  - `sintetico` da F10 → "Experimental — eventos sintéticos" (+ "Não calibrado" no score);
+  - `ilustrativo` → "Resultado Ilustrativo — Mock Demonstrativo";
+  - `real` → "Medição real" (não usado no MVP).
+
+  Assim o modelo Net3 e o mock nunca aparecem como a mesma coisa (DEC-015). A UI mostra a **origem** na quádrupla de qualidade ("Simulada · Disponível · Válida · Atual") e a **proveniência** uma vez, no selo do bloco; a proveniência não se repete na quádrupla (cap. 4 §4.2.3–§4.2.4).
+
+  **Outras regras:**
+  - Leituras derivadas do replay: `origem="simulada"`; `proveniencia.classe="simulado"`; `fonte="replay_net3"` (vocabulário controlado do cap. 3 §3.6.3); a preparação e o índice da amostra ficam em `preparacao_id` e `indice_amostra`.
+  - A quádrupla do RNF-003 continua sendo de 4 dimensões. A "qualidade" da F01 é `qualidade_notas`/`qualidade_cadastro`, não uma quinta dimensão.
+  - O `ValorComOrigem` do plano da F03 passa a ter `valor` (pode ser nulo), `unidade`, `origem` (enum de origem do campo) e `proveniencia`.
+- **Alternativas consideradas:** manter `origem="medida"` para leituras simuladas, com a proveniência ao lado (versão inicial desta DEC). Trocada na consolidação: quem lesse só `origem` tomaria valor simulado por medido (AGENTS.md §2, regra 8). O CA-003 continua valendo, porque a origem registrada não muda por defasagem.
+- **Consequências:** nenhum valor simulado ou sintético é apresentado como medição real (DEC-015). O CA-003 continua valendo, com o texto "a origem registrada (no MVP, `simulada`) permanece inalterada" (cap. 3 §3.6.4).
+- **Artefatos afetados:** `contracts/README.md` §2.5, §2.11, §5.5; `src/domain/models.py`; `docs/dados.md` §1 (premissa 4) e §3.2; `docs/arquitetura.md` §3.3; plano da F03; `src/ui/components/textos.py`.
+- **Como reverter:** os campos de proveniência são aditivos.
+
+### DEC-034: Pressões negativas, faixa física e convenções de sinal
+
+- **Chave:** `pressoes-negativas`
+- **Status:** Provisória — aguarda ratificação do PO (decisão do PO nº 11), adotada pela decisão 1 do usuário (DEC-019).
+- **Responsável:** proposta do executor (agente de implementação no Papel 1), por autorização do colaborador.
+- **Data:** 2026-11-02.
+- **Ratificação:** Helcio Nogueira (PO).
+- **Contexto:** C-15.
+  - `arquitetura.md:160` define pressão ∈ [0, 150] mca; `dados.md:32`, "pressões não negativas".
+  - `replay-temporal.md:31` determina "sem coerção".
+  - O manifesto registra 8 amostras negativas no nó `10`, com mínimo −0,6586295366287231 mca em 169.200 s.
+  - Demanda negativa nas fontes, 5.219 linhas de vazão negativa e perda de carga de até −29,47 m nas bombas.
+- **Decisão:**
+  1. Valores simulados **nunca** são cortados nem coagidos.
+  2. **Validade para proveniência `simulado`:** pressão < 0 mca → `validade="suspeita"`, com `qualidade_notas="Pressão negativa em simulação por demanda (DDA/EPANET); valor do modelo preservado"`. Acima de 0, `valida`. Não há teto para dados simulados.
+  3. A faixa de plausibilidade **[0, 150] mca vale só para proveniência `real`** (Etapa C): fora dela, `suspeita`.
+  4. **Convenções de sinal** (contrato v2 §1):
+     - `vazao_ls > 0` = sentido nó de montante → nó de jusante (node1 → node2 do `.inp`); negativo = sentido oposto, indicado na UI como "jusante → montante" com o valor original;
+     - `perda_carga_m = H_montante − H_jusante`, assinada; negativa indica ganho de carga (bombas);
+     - `demanda_ls > 0` = consumo; negativa = fornecimento (reservatórios e tanques).
+  5. **UI e análises.** A pressão negativa aparece fora da escala de cor, com a legenda "< 0 mca · valor do modelo preservado". Os detectores (F10) trabalham com resíduos em relação à referência, então esse artefato do modelo não vira alarme sozinho.
+- **Alternativas consideradas:**
+  - Marcar como `invalida`: esconderia um artefato do modelo.
+  - Cortar em 0: falsifica o dado.
+  - Simular por pressão (PDD): mudaria a referência Net3 já preparada e verificada.
+- **Consequências:** o CA-003 e o RNF-003 continuam coerentes, e o nó `10` aparece honestamente.
+- **Artefatos afetados:** `contracts/README.md` §1, §2.11; `docs/arquitetura.md:160`; `docs/dados.md:32`; `implement/config/regras-v1.toml` (`[validacao_fisica]`, regra `validacao-fisica-v1`); serviço de ingestão do replay (DEC-041).
+- **Como reverter:** mudar o parâmetro em `regras-v1.toml`.
+
+### DEC-035: Fonte das leituras da Tela 1, "agora", linha do tempo e fuso
+
+- **Chave:** `fonte-leituras-tela1`
+- **Status:** Provisória — aguarda ratificação do PO (decisão do PO nº 9), adotada pela decisão 1 do usuário (DEC-019).
+- **Responsável:** proposta do executor (agente de implementação no Papel 1), por autorização do colaborador.
+- **Data:** 2026-11-02.
+- **Ratificação:** Helcio Nogueira (PO).
+- **Contexto:** C-13.
+  - `arquitetura.md:106` (11-01) diz que a Tela 1 é replay; `:318-321` (10-29), que lê `mocks/scada/leituras.json` com origem "medida".
+  - O exemplo L-010 vem como "medida"/"scada_telemetria", o que contraria a DEC-015.
+  - As datas dos mocks são de 2026-10-28 (−03:00), e o replay vai de 2026-11-01T00:00Z a 2026-11-08T00:00Z.
+  - O "agora" não está definido.
+  - O mock de S-001 transmite "a cada 15 min", contra amostras de 3.600 s no replay.
+- **Decisão:**
+  1. **As leituras da Tela 1 vêm só do replay** de `net3-reference-v1` (DEC-015/017).
+     - Cada sensor do catálogo (DEC-037) fica ancorado num elemento Net3: pressão num nó → `pressao_mca` de `nodes.csv`; vazão numa ligação → `vazao_ls` de `links.csv`.
+     - A `Leitura` da amostra *i* é criada na ingestão, quando a amostra é liberada (DEC-041), com `origem="simulada"`, `proveniencia.classe="simulado"`, `fonte="replay_net3"` e `timestamp=data_hora_simulada(i)`; amostra em lacuna do perfil gera `Leitura` com `valor=None` e `disponibilidade="indisponivel"`.
+     - Os sensores **selecionados** do RNF-014 são os do catálogo com `virtual=false`.
+     - Não há exceção: a F10 não troca a fonte da Tela 1 nem injeta eventos no replay (DEC-049, item 6).
+  2. **"Agora"** = `data_hora_simulada` da amostra do cursor.
+     - Antes do início, não há "agora" e a UI mostra "Reprodução não iniciada".
+     - Depois de concluída, "agora" é a última amostra (168 h) e a UI informa que não há reinício automático.
+     - Consultas e eventos com `timestamp` posterior ao "agora" não aparecem: não há futuro.
+  3. **Mocks SCADA** fornecem só metadados (`mocks/scada/sensores.json`), **perfis de telemetria** em tempo simulado (`mocks/scada/perfil_telemetria.json`: lacunas por índice de amostra, aplicadas na ingestão) e casos de borda anteriores à data de referência (`scada/leituras_borda.json`, `scada/alarmes.json`). Exemplos (cap. 3 §3.8.6):
+     - S-002, vazão no `T-149` (FX-04): última leitura de borda em 2026-10-31T00:00Z e lacuna nas amostras 0–168; o CA-004 aparece a partir do cursor 1, quando a idade passa de 24 h;
+     - S-003, pressão no `N-127` (FX-06): lacunas **recorrentes** nas amostras 1–6, 49–54, 97–102 e 145–150; o CA-003 aparece nos cursores 3–6, 51–54, 99–102 e 147–150, ou seja, a cada 48 min de reprodução, e não só nos primeiros minutos (o roteiro de demonstração também pausa num desses cursores — TVAL-07).
+
+     Fora do replay, o único valor sem simulação é **um valor sintético estimado**: a leitura de borda do S-002 (`L-S-002-M24`), com origem `estimada`, classe `sintetico` e nota de método ("valor da amostra 0, na mesma hora do dia, 24 h antes da janela simulada"). A nota aparece também no `mocks/README.md` e no popover da leitura. `mocks/scada/leituras.json` deixa de existir, e o exemplo L-010 é substituído por `L-S-003-000`.
+  4. **Linha do tempo única.** Tudo fica ancorado na linha do replay. O histórico sintético (cadastro, falhas, intervenções) é anterior à data de referência `2026-11-01T00:00:00Z` (DEC-038). A cadência dos sensores é 1 amostra por hora simulada.
+  5. **Fuso.**
+     - Armazenamento e contrato: ISO 8601 com offset (no banco, `timestamptz` em UTC).
+     - Exibição: **UTC**, com o rótulo "UTC · data de demonstração". Os padrões da Net3 são horas do modelo, e exibir em −03:00 deslocaria o pico diário em 3 h.
+  6. A faixa "Modo demonstração — telemetria simulada" fica sempre visível na Tela 1 (SDD.md:80).
+- **Alternativas consideradas:**
+  - `mocks/scada/leituras.json` como fonte: contraria a DEC-015/017 e desconecta a linha do tempo.
+  - Ruído sintético nas leituras: seria medição inventada; fica de fora.
+- **Consequências:** CA-003 e CA-004 são demonstrados no próprio replay, e a Tela 1 nunca mostra o futuro.
+- **Artefatos afetados:** `docs/arquitetura.md` §6.1; `mocks/README.md` §2–5; spec da F03; `src/services/simulated_telemetry.py` (TNET3-12); `mocks/scada/sensores.json` e `perfil_telemetria.json`.
+- **Como reverter:** a ingestão é o único ponto de entrada das leituras, então trocar a fonte é uma mudança local.
+
+### DEC-036: Limiares de atualidade e de comunicação (PND-005)
+
+- **Chave:** `limiares-atualidade`
+- **Status:** Provisória — aguarda ratificação do PO (decisão do PO nº 10; PND-005), adotada pela decisão 1 do usuário (DEC-019).
+- **Responsável:** proposta do executor (agente de implementação no Papel 1), por autorização do colaborador.
+- **Data:** 2026-11-02.
+- **Ratificação:** Helcio Nogueira (PO).
+- **Contexto:** C-14. Os documentos citam 2 h para leitura desatualizada (PND-005 "Em Análise", arquitetura `:319`, contrato `leitura_max_2h`, validação `:47`) e 24 h sem comunicação (validação `:56`), mas não dizem se é tempo simulado ou real. Pela DEC-017, 1 h simulada = 60 s reais.
+- **Decisão:**
+  1. **Desatualizada** quando `agora_simulado − leitura.timestamp > 2 h` (estritamente maior).
+  2. **`sem_comunicacao`** quando `agora_simulado − ultima_comunicacao > 24 h`.
+  3. **`intermitente` e `desativado`** vêm só dos metadados do sensor; não são derivados. Nos demais casos, `ativo`.
+  4. **Tempo de referência.** Tudo é medido em **tempo simulado**. Em tempo real, a 60×, qualquer leitura ficaria desatualizada em 2 minutos.
+  5. **Versão da regra.** `atualidade_regra="leitura_max_2h"` e, para o status do sensor, `comunicacao_max_24h` (cap. 3 §3.7.4); cada análise grava `versao_regras="regras-v1"`. Parâmetros `[atualidade]` em `regras-v1.toml`.
+  6. **Atualidade reavaliada na consulta.** O valor gravado vale só para `atualidade_avaliada_em`; o serviço de consulta reavalia a atualidade para o cursor corrente (cap. 3 §3.7.4).
+  7. A PND-005 passa a "Resolvida provisoriamente (DEC-036)".
+- **Alternativas consideradas:**
+  - Tempo real: incompatível com a aceleração de 60×.
+  - Gravar a atualidade na ingestão: ela fica obsoleta logo depois.
+- **Consequências:** CA-003 e CA-004 ficam testáveis com relógio injetado.
+- **Artefatos afetados:** `contracts/README.md` §2.5 (exemplo); `docs/pendencias.md` (PND-005); `regras-v1.toml`; `src/services/simulated_telemetry.py` e `src/services/alert_service.py`; `tests/test_atualidade.py`.
+- **Como reverter:** mudar os parâmetros.
+
+### DEC-037: Catálogo único de fixtures ancorado na Net3
+
+- **Chave:** `fixtures-catalogo`
+- **Status:** Provisória — aguarda ratificação do PO (decisão do PO nº 5, parte fixtures; PND-019), adotada pela decisão 1 do usuário (DEC-019).
+- **Responsável:** proposta do executor (agente de implementação no Papel 1), por autorização do colaborador.
+- **Data:** 2026-11-02.
+- **Ratificação:** Helcio Nogueira (PO).
+- **Contexto:** C-10, C-09, C-07. Os IDs e números das fixtures divergem entre `validacao.md` (10-29), specs, `mocks/README.md` (11-01) e contratos:
+  - S-001 × S-003;
+  - T-010 × T-004;
+  - N-020 × N-010;
+  - T-015 × T-003;
+  - OS-999 × INT-999;
+  - C-REF × CEN-001;
+  - OC-001 incoerente com CEN-002.
+
+  T-010, N-020, T-015, T-009, N-008 e V-02 não existem em lugar nenhum. Nenhum deles existe na Net3.
+- **Decisão:**
+  1. **Catálogo único** em `mocks/catalogo_fixtures.json` (entrada versionada, mantida à mão), com versão legível em `mocks/README.md`. O conteúdo normativo está no cap. 3 §3.5: 22 papéis `FX-01`…`FX-22`, cada um com elemento canônico Net3 (ou ID de registro), CA ou regra, critério verificado no WNTR/`reference-v1` e a tabela de migração dos IDs legados (§3.5.3). Depois de congelado o catálogo, `validacao.md`, specs e exemplos de contrato passam a citar os IDs canônicos.
+  2. **Zona escolhida por simulação WNTR:** ramal industrial `N-141 → T-149 → N-143 → T-151 → N-15` (pontes do grafo). H1 = vazamento de 10 L/s no meio do `T-151` × H2 = +10 L/s de consumo no `N-15`: Δ = 0,9938 mca no `N-15` e ≤ 8×10⁻⁶ mca nos outros 96 nós, desde a amostra 0. O resultado vale para limiares de 0,1, 0,2 e 0,5 mca e não depende do horizonte do cursor.
+  3. **Papéis principais por CA:**
+
+| CA | Fixture(s) | Elemento |
+|---|---|---|
+| CA-002, CA-009 | FX-10 | `T-169` (material, ano e profundidade nulos; sem OS) |
+| CA-003 | FX-06, FX-22 | S-003 no `N-127`, lacunas recorrentes nas amostras 1–6, 49–54, 97–102 e 145–150; `L-S-003-000` |
+| CA-004 | FX-04 | S-002 (vazão) no `T-149`, sem comunicação |
+| CA-005 | FX-17 | `OS-999` → `PIPE-XYZ` (quarentena) |
+| CA-006 | FX-21 | `C-ALT-03` (desligar `B-335`), `pronto`, sem resultado |
+| CA-007 | FX-20, FX-02, FX-03, FX-05 | `OCO-2026-001`; H1 no `T-151`, H2 no `N-15`; S-001 no `N-143` |
+| CA-008 | FX-07 (sem ganho), FX-08 (com ganho) | `N-60` (isolado pelo River); `N-15` |
+| CA-010 | FX-03 | `INSP-002`, acústica inconclusiva no `T-151` |
+| CA-012 | FX-02, FX-14 | `N-15`, `B-335` |
+| CA-013 | FX-15 | `INSP-003` no `T-247` |
+| RNF-003, C-15 | FX-12 | S-006 no `N-10` (pressão simulada negativa) |
+
+  4. **Conjunto de sensores** (os "selecionados" do RNF-014): S-001…S-006, congelados no catálogo (cap. 3 §3.8.6).
+  5. **Evidência.** Os valores que justificam a escolha foram medidos no planejamento (cap. 3 §3.1) e são reverificados no produto pela tarefa TMOCK-05 (`tests/test_fixtures_wntr.py`, com o adaptador WNTR), com tolerância de 10⁻³ mca.
+  6. **Testes sem IDs fixos.** Os testes resolvem as fixtures pelo papel (`fixture("FX-07")`, em `tests/apoio.py`), nunca por ID escrito à mão.
+  7. **Visibilidade no tempo.** `OCO-2026-001` é aberta em 2026-10-30T09:00Z, a partir do relato `EV-001` (anterior à data de referência), e já aparece na amostra 0; nenhum registro mock fica depois da data de referência.
+- **Alternativas consideradas:**
+  - Manter os IDs narrativos como aliases no `id_mapping` (resolução recomendada do C-07): nomes duplicados. O vínculo narrativo → Net3 fica na tabela de migração do catálogo, como desvio de forma declarado na DEC-030 (item 7).
+  - Escolher IDs sem simulação: seria inventar resultados (a escolha do cap. 3 foi medida no WNTR e é reverificada pela TMOCK-05).
+  - Critérios calculados pelo gerador na hora da geração (versão inicial desta DEC): adiava a escolha e deixava os CAs sem elemento conhecido.
+- **Consequências:** CA-007 e CA-008 ficam fisicamente verdadeiros na Net3, verificados pelo motor.
+- **Artefatos afetados:** `mocks/catalogo_fixtures.json`, `mocks/README.md`, `docs/validacao.md` (CA-002..CA-013), exemplos de `contracts/README.md`, specs F03–F09 (§CA), `tests/apoio.py` (`fixture()`), `tests/test_fixtures_wntr.py` (TMOCK-05).
+- **Como reverter:** trocar elementos do catálogo numa nova versão e reexecutar a TMOCK-05; os testes acompanham, porque resolvem pelo papel.
+
+### DEC-038: Gerador determinístico de mock data
+
+- **Chave:** `gerador-mocks`
+- **Status:** Provisória — aguarda ratificação do PO (decisão do PO nº 26; PND-019), adotada pela decisão 1 do usuário (DEC-019).
+- **Responsável:** proposta do executor (agente de implementação no Papel 1), por autorização do colaborador.
+- **Data:** 2026-11-02.
+- **Ratificação:** Helcio Nogueira (PO).
+- **Contexto:** C-43.
+  - `mocks/README.md:21` diz que as bases serão geradas "na primeira tarefa da F01", mas nenhuma tarefa gera mocks.
+  - T04-05 aponta para `mocks/ocorrencias/`, divergente da árvore planejada.
+  - Não há arquivo de `EventoOperacional`.
+  - `implantacao.md` §5.3 exige gerador determinístico com fonte, versão, semente, data de referência e regras/faixas, e o CA-022 cobra o mesmo.
+- **Decisão:**
+  1. **Ferramenta.** `implement/tools/gerar_mocks.py` + pacote auxiliar `implement/tools/mockgen/` (ferramenta, fora de `src/`), com parâmetros em `implement/config/gerador_mocks.toml`. Entradas: só `data/prepared/net3/topologia-v1/` (exportada pelo adaptador WNTR na TNET3-11, com IDs canônicos e unidades SI), `reference-v1` e o catálogo. O gerador **não importa `wntr`** nem lê o `.inp` (AGENTS.md §3, regra 4); o `test_mockgen_sem_import_wntr` garante isso por `ast`.
+  2. **Parâmetros:**
+     - `versao_gerador="aquagraph-mockgen@1.0.0"` (SemVer) e `conjunto_id="mocks-net3@1.0.0+s20261101"`;
+     - `semente=20261101`;
+     - `data_referencia="2026-11-01T00:00:00+00:00"` (início do replay);
+     - `inicio_historico="2006-01-01T00:00:00+00:00"`;
+     - `rede="Net3.inp sha256 ea3e825c…"`.
+  3. **Volumes, faixas, lacunas e processos** — fonte única: cap. 3 §3.8.3–§3.8.6.
+     - Cadastro das 117 tubulações por diâmetro e material, com anos por material; diâmetro e extensão vêm do `.inp`.
+     - 14 lacunas deliberadas: as 9 originais, reancoradas em elementos Net3, e 5 novas.
+     - Histórico de falhas por taxa λ dependente de material, extensão, idade, pressão média e diâmetro (≈ 166 falhas em 2006–2026 no experimento; contagens efetivas no manifesto), com verdade oculta: os atributos verdadeiros não são gravados.
+     - Sensores S-001…S-006 com perfis de telemetria (lacunas do S-003 recorrentes, DEC-035); cenários `C-ALT-01..03`; `OCO-2026-001`, `INSP-002`, `INSP-003`, `EV-001` e `EV-002`.
+     - Os **eventos operacionais derivados** das mudanças de `estado_codigo` (B-10, B-335 e T-330; 42 na semana) **não** são gerados aqui: o worker os cria ao liberar cada amostra (DEC-041), para não expor o futuro.
+  4. **Regras:**
+     - a idade é derivada da instalação e da data de referência;
+     - nenhum evento antes da instalação;
+     - nenhum fato depois da data de referência, exceto eventos roteirizados da demonstração, que só aparecem via cursor;
+     - substituições não alteram o `Trecho` (DEC-048);
+     - mesma semente → mesmos bytes;
+     - todo registro tem `fonte` do vocabulário controlado (`mock_gis`, `mock_scada`, `mock_manutencao`, `mock_hidraulica`; cap. 3 §3.6.3) e `Proveniencia.classe="sintetico"` (`ilustrativo` no resultado ilustrativo), com `gerado_por="aquagraph-mockgen@1.0.0"`.
+  5. **Saída** conforme o cap. 3 §3.8.3 (todo JSON no formato `{cabecalho, registros}`; `mocks/.gitattributes` com `-text`):
+     - `manifest.json`: versão, semente, data de referência, entradas com hash, SHA-256 de cada arquivo, contagens, lacunas e limitações;
+     - `mapeamento/id_mapping.json`;
+     - `gis/setores.geojson`, `gis/nos.geojson`, `gis/trechos.geojson`;
+     - `scada/sensores.json`, `scada/perfil_telemetria.json`, `scada/leituras_borda.json`, `scada/alarmes.json`;
+     - `manutencao/ordens_servico.json`, `manutencao/relatos.json`, `manutencao/ocorrencias.json`, `manutencao/inspecoes.json`;
+     - `hidraulica/cenarios.json`, `hidraulica/resultados_ilustrativos.json`.
+
+     `catalogo_fixtures.json` é entrada mantida à mão (DEC-037).
+  6. **Teste de reprodutibilidade.** `tests/test_gerador_mocks.py` gera em diretório temporário e compara os hashes com o manifesto versionado (CA-022).
+- **Alternativas consideradas:**
+  - JSON escrito à mão: incoerente e não reproduzível.
+  - Aleatoriedade sem semente: não determinística.
+- **Consequências:** desbloqueia T01-02..T01-05 (antes "bloqueadas por mocks concretos") e é a base sintética da F07 (DEC-047).
+- **Artefatos afetados:** `implement/tools/gerar_mocks.py`, `implement/tools/mockgen/**`, `implement/config/gerador_mocks.toml`, `mocks/**`, `mocks/README.md`, T04-05 (caminho corrigido para `mocks/manutencao/ocorrencias.json`) e PND-019.
+- **Como reverter:** mudar os parâmetros no TOML e gerar uma nova versão do gerador.
+
+### DEC-039: Registros externos sem vínculo: quarentena
+
+- **Chave:** `sem-vinculo`
+- **Status:** Provisória — aguarda ratificação do PO (decisão do PO nº 24), adotada pela decisão 1 do usuário (DEC-019).
+- **Responsável:** proposta do executor (agente de implementação no Papel 1), por autorização do colaborador.
+- **Data:** 2026-11-02.
+- **Ratificação:** Helcio Nogueira (PO).
+- **Contexto:** C-36.
+  - A spec da F01 diz "sinalizar sem descartar" e também "rejeitar com motivo".
+  - Ela pede `sem_vinculo=true` na entidade, mas o contrato exige FK válida (`:697`) e põe o órfão só em `registros_sem_vinculo` (`:1176`).
+  - O exemplo de relatório (24/23/1) é ambíguo.
+  - "Sem duplicatas" (F01) × o `DataStore` rejeita reenvio.
+  - Datas: "UTC" (F01) × "com timezone" (contrato).
+- **Decisão:**
+  1. **Quarentena.** Registro cujo ID externo não tem mapeamento:
+     - **não** vira entidade de domínio: as invariantes de FK e o `models.py` não mudam;
+     - **não** é descartado: vai para a tabela/coleção `registros_sem_vinculo`.
+  2. **`RegistroSemVinculo` (contrato v2; campos no cap. 3 §3.3.16-F):**
+     - `id` (`SV-<lote>-<n>`), `lote_id`, `sistema`, `tipo_entidade_alvo`, `id_externo`, `motivo`, `registro_bruto` (JSON), `recebido_em`, `proveniencia`;
+     - `estado_revisao ∈ {pendente, vinculado_manualmente, descartado_manualmente}`;
+     - `revisado_por`, `revisado_em`, `justificativa_revisao`.
+  3. **Contagens no relatório de importação** (§5.1):
+     - `rejeitado` = inválido (schema ou unidade);
+     - sem vínculo = em quarentena, em contagem própria (`total_sem_vinculo`);
+     - exemplo do CA-005: 24 recebidos, 23 validados, 0 rejeitados, 1 em quarentena.
+  4. **UI.** Painel secundário "Pendências de integração" na Tela 1, com o rótulo "Sem vínculo conhecido" (CA-005, item 4). Vincular manualmente exige criar um registro de mapeamento auditável (contrato §4, regra 3) e reimportar.
+  5. **Regras correlatas da F01:**
+     - **Idempotência por lote:** chave = `fonte` + SHA-256 do arquivo, verificada na camada de integração; reimportar não duplica. O `DataStore` continua rejeitando duplicatas.
+     - **Datas:** ISO 8601 com timezone (contrato), normalizadas para UTC só na persistência.
+- **Alternativas consideradas:**
+  - Flag `sem_vinculo` na entidade: exige FK nulável e quebra as invariantes.
+  - Só relatório: perde o registro, contrariando o CA-005 ("não é descartado", "acessível para auditoria").
+- **Consequências:** o CA-005 fica atendido integralmente, sem associação forçada.
+- **Artefatos afetados:** `contracts/README.md` §5.1 + entidades novas; `src/services/integration_service.py`; repositório de quarentena; spec da F01 (`:26`, `:49`, `:57`, `:58`); `tests/test_sem_vinculo.py`.
+- **Como reverter:** a quarentena é aditiva. Para adotar a flag, migrar as linhas para entidades com FK nulável (exige mudança de contrato).
+
 ### DEC-040: PostgreSQL como fonte canônica do estado operacional
 
 - **Chave:** `persistencia-postgres`
@@ -718,3 +1246,163 @@ C:\Users\lucas\.venvs\aquagraph\Scripts\python.exe -B implement\tools\verificar_
 - **Consequências:** atende RNF-009/010 e dá base às tarefas do replay e das features.
 - **Artefatos afetados:** `src/persistence/**`, `implement/migrations/versions/0001_*.py` em diante, DEC-006 (nota), `docs/requirements.md` (RNF-004), `docs/arquitetura.md`, `docs/architecture/SDD.md` §4.
 - **Como reverter:** os repositórios abstraem o armazenamento, e a implementação em memória continua disponível.
+
+### DEC-041: Replay persistente (PND-017)
+
+- **Chave:** `replay-persistente`
+- **Status:** Provisória — aguarda ratificação do PO, adotada pela decisão 1 do usuário (DEC-019). C-17 e C-44 não pedem decisão de produto, salvo o enum de tarefa (DEC-032 m).
+- **Responsável:** proposta do executor (agente de implementação no Papel 1), por autorização do colaborador.
+- **Data:** 2026-11-02.
+- **Ratificação:** Helcio Nogueira (PO).
+- **Contexto:** C-17, C-44.
+  - Os nomes de coluna divergem entre `replay-temporal.md` §5–6 e `implantacao.md` §5.2.
+  - `clock.py` não tem `started_at`/`revision`/`erro`, usa 60 s fixos e campos `init=False` sem API de reidratação.
+  - O estado `falhou` existe, mas nada chega a ele.
+  - "Consulta" é ambígua.
+  - O hash do manifesto depende da plataforma (blob `331762ce…` × cópia `3e1df4b8…`, verificado).
+  - O `AnalyticalTask` não tem tipo para liberação.
+  - Não há spec nem tasks do replay; a PND-017 está aberta.
+- **Decisão:**
+  1. **Fonte normativa e vocabulário.** A fonte é `contracts/replay-temporal.md` (v1, 2026-11-01 20:49). Os nomes de tabelas e colunas dela, em inglês, são o **vocabulário único**. A v2 do arquivo ganha um glossário que mapeia os termos de `implantacao.md` §5.2:
+     - `reproducao_id` → `replay_runs.id`;
+     - `ultima_posicao_processada` → `cursor`;
+     - `fator_aceleracao` → `acceleration`;
+     - `frequencia_consulta` → `poll_interval_s`;
+     - `instante_inicio_real` → `started_at`;
+     - `passo_amostra` → `sample_step_s`;
+     - `instante_inicial_simulado` → `simulated_start`;
+     - `data_hora_simulada` → `hydraulic_samples.simulated_at`;
+     - `disponibilizada_em` / `ingerida_em` / `analisada_em` → `available_at` / `ingested_at` / `analyzed_at`.
+
+     "Consulta: 1 s real" é o intervalo de varredura do agendador, não uma consulta da UI.
+  2. **Relógio único:** `clock_timestamp()` do PostgreSQL, lido dentro da transação do tick e válido para todos os processos. O `ReplayClock` continua sendo o núcleo puro, com os acréscimos aditivos `ReplayClock.reidratar(...)` e `falhar(...)` (cap. 2 §2.5.3); `acceleration`/`sample_step_s` vêm da execução, sem os 60 s fixos no código.
+  3. **Tick como tarefa.**
+     - O agendador (ciclo de 1 s) verifica as execuções em `executando`. Se o índice devido for maior que o cursor, registra uma `AnalyticalTask` `liberacao_replay` com `chave_idempotencia="replay:{id}:{indice_devido}"`.
+     - O worker executa, **numa única transação**:
+       1. `SELECT … FOR UPDATE` em `replay_runs`;
+       2. recalcula o índice devido;
+       3. insere as liberações contíguas (`available_at=now`);
+       4. atualiza `cursor`, `active_elapsed_us`, `last_real_at` e `revision`.
+     - Depois, faz a ingestão: leituras dos sensores do catálogo e eventos derivados das mudanças de estado de bombas e do by-pass (`ingested_at`; cap. 3 §3.8.6) e, quando a F10 existir, registro das tarefas `deteccao` (`analyzed_at` ao concluir; `null` enquanto não houver análise).
+     - As tarefas leves do replay (`liberacao_replay`, `controle_replay`) rodam no laço principal do worker, antes das pesadas, que rodam no processo filho (cap. 2 §2.5.6).
+     - Tick repetido não duplica nada, porque a PK é `(replay_id, sample_index)`.
+  4. **Estados terminais.** A v2 do contrato do replay acrescenta o estado terminal **`encerrada`** aos cinco da v1 (`pendente`, `executando`, `pausada`, `concluida`, `falhou`), para que uma decisão do operador nunca apareça como falha.
+     - **`encerrada`:** comando `encerrar` do operador (DEC-042). Na faixa, "Reprodução encerrada pelo operador"; severidade `informativo`, sem banner.
+     - **`falhou`**, com `erro`:
+       - (a) na partida: preparação com status ≠ `passed` ou hash da rede/manifesto divergente → a execução já nasce em `falhou`;
+       - (b) 3 ticks seguidos com falha na mesma execução: exceção com rollback ou falha de dados persistente. O **relógio real que retrocede não conta** como falha: o worker registra o evento e pula o tick até `agora >= last_real_at` (cap. 2 §2.5.3), para que um ajuste de NTP não derrube a reprodução compartilhada;
+       - (c) amostra liberada com linhas incompletas (falha de dados, não ausência de anomalia — CA-042).
+
+     O cursor nunca recua. Não há retomada: recuperar ou recomeçar significa abrir uma **nova execução com novo ID** sobre a mesma preparação. Execuções encerradas ou que falharam ficam guardadas para auditoria.
+  5. **Hash estável do manifesto.**
+     - `manifest_sha256` = SHA-256 dos **bytes LF versionados**, calculado por `carregar_preparacao` sobre os bytes lidos com normalização CRLF→LF **em memória**. Dá `331762ce…` em qualquer checkout, inclusive nesta cópia CRLF (`3e1df4b8…` no disco), sem regravar nada.
+     - A cópia de trabalho **nunca** é regravada pelo plano. Os manifestos já versionados (`reference-v1/manifest.json` e `reference/net3/validation/manifest.json`) **não** recebem `-text`: com o atributo, a cópia CRLF desta máquina passaria a aparecer modificada, e limpá-la exigiria `git checkout --`, que a coordenação (§11) e o AGENTS.md §2.5 proíbem sem autorização explícita. Se um dia for preciso regravar, só com autorização do usuário registrada no `PROJECT_STATE.md` e depois de conferir que `git diff --ignore-cr-at-eol -- <arquivo>` sai vazio.
+     - Artefatos novos (`topologia-v1/`, `eventos-vazamento-v1/`, `mocks/`) nascem com LF e com `-text` em padrões que não alcançam os manifestos existentes.
+     - `preparation.py` passa a gravar JSON com `newline="\n"`.
+     - O importador confere o SHA-256 de cada CSV e do cenário listados no manifesto (já conferem: esses arquivos já têm `-text`).
+  6. **Importação.** `implement/tools/importar_preparacao.py --preparacao data/prepared/net3/reference-v1`:
+     - transacional, via `COPY`;
+     - valida as contagens (169 amostras, 16.393 linhas de nó, 20.111 de ligação);
+     - rejeita importação parcial e reimportação do mesmo ID (append-only).
+
+     As diferenças de chaves entre manifestos (`seed` × `random_seed`…) ficam como estão: os artefatos são imutáveis, e o importador só lê o schema do manifesto de **preparação**.
+  7. **Views** `v_amostras_liberadas`, `v_resultados_nos_liberados` e `v_resultados_ligacoes_liberados`:
+     - fazem junção com `replay_releases` e expõem os IDs canônicos pela função SQL imutável `id_canonico(tipo, nativo)`, criada na própria 0001 (DEC-030, item 5);
+     - o papel de app só tem `SELECT` nelas;
+     - um teste confirma que nenhuma linha futura fica visível (como no `exp05`).
+  8. **Spec.** Criar `docs/specs/F11-reproducao-temporal/` (spec, plan e tasks), rastreada a RF-016/CA-019 e RF-012/CA-021, mantendo o prefixo **TNET3**:
+     - documentadas retroativamente: TNET3-01 (obtenção e validação do `.inp`), TNET3-02 (manifesto reprodutível, CA-017), TNET3-03 (preparação, CA-021), TNET3-04 (núcleo do relógio);
+     - TNET3-05 em diante no backlog do plano: migração, importação, views/papéis, tick, agendador, controles (DEC-042), ingestão e integração com a Tela 1.
+- **Alternativas consideradas:**
+  - Tick direto no laço do worker, sem tarefa: mais simples, mas contraria `implantacao.md` §5.2 (agendador registra tarefa idempotente).
+  - Tick disparado pela UI: proibido.
+- **Consequências:** CA-019 verificável localmente com o PostgreSQL da DEC-026.
+- **Artefatos afetados:**
+  - `contracts/replay-temporal.md` (v2);
+  - `src/replay/clock.py`, `src/replay/preparacao.py`;
+  - `src/services/replay_service.py`, `src/services/simulated_telemetry.py`;
+  - `src/persistence/postgres/replay.py`;
+  - `src/tasks/handlers.py`, `src/tasks/worker.py`, `src/tasks/scheduler.py`;
+  - `implement/migrations/versions/0001_replay_temporal.py`;
+  - `implement/tools/importar_preparacao.py`;
+  - os `.gitattributes`;
+  - `src/simulation/preparation.py`;
+  - `docs/specs/F11-reproducao-temporal/**`;
+  - `docs/specs/README.md`;
+  - matriz de `validacao.md`.
+- **Como reverter:** o tick como tarefa pode ser trocado por um laço do worker que chame a mesma função.
+
+### DEC-042: Controle do replay, perfis de acesso e severidade de alertas
+
+- **Chave:** `controle-replay`
+- **Status:** Provisória — aguarda ratificação do PO (decisão do PO nº 23), adotada pela decisão 1 do usuário (DEC-019).
+- **Responsável:** proposta do executor (agente de implementação no Papel 1), por autorização do colaborador.
+- **Data:** 2026-11-02.
+- **Ratificação:** Helcio Nogueira (PO).
+- **Contexto:** C-35.
+  - A DEC-017 prevê pausa e retomada explícitas.
+  - A reprodução é compartilhada (`implantacao.md:168`).
+  - Nenhuma tarefa trata dos controles nem do banner.
+  - A severidade só existe em `EventoOperacional`; os mocks trazem `prioridade_investigacao=8.5`.
+- **Decisão:**
+  1. **Quem controla.** Só o **operador da demonstração**: o colaborador, no ambiente local; o PO, numa implantação futura.
+     - Comandos: `iniciar` (nova execução para uma preparação), `pausar`, `retomar` e `encerrar` (leva a execução ao estado terminal `encerrada`, DEC-041; como há uma única execução ativa, é o caminho para um novo início antes do fim da série).
+     - Não há "reiniciar" (novo início = novo ID), nem mudança de velocidade (60× fixo), nem salto no tempo.
+  2. **Canais de controle:**
+     - CLI `implement/tools/replay_ctl.py {iniciar|pausar|retomar|encerrar|status|listar} [--replay-id]`;
+     - painel "Controle da demonstração" na UI, exibido **só** com `AQUAGRAPH_MODO_OPERADOR=1` na partida do servidor (padrão: desligado).
+
+     Os dois canais apenas registram tarefas `controle_replay` (origem `interface`). O worker as executa dentro da transação do replay; a pausa processa o tick devido e congela o tempo. A UI nunca libera amostras.
+  3. **Avaliadores: somente leitura.** Veem a faixa e o estado da reprodução, sem nenhum controle.
+  4. **Uma única execução ativa (reprodução compartilhada)**, garantida por índice único parcial em `replay_runs` para os estados `pendente`, `executando` e `pausada` (cap. 2 §2.6.2).
+  5. **Severidade e banner.**
+     - Escala: o enum de `EventoOperacional.severidade` (`informativo < atencao < alerta < critico`).
+     - O `AlertService` (F02) deriva entidades `Alerta` (contrato v2) das regras abaixo, versionadas em `[severidade]`:
+
+| Fonte | Severidade |
+|---|---|
+| Sensor `sem_comunicacao` | `atencao` |
+| Sensor `intermitente` | `informativo` |
+| Sensor `desativado` | sem alerta (listado como inativo) |
+| Leitura desatualizada | `informativo` |
+| Pressão negativa simulada | `informativo` |
+| Ocorrência | `Ocorrencia.severidade`: `alerta` na fixture; **`atencao` quando a origem é a detecção experimental da F10** (o mesmo teto da linha "Detecção experimental": uma detecção não calibrada nunca acende o banner); escolhida pelo operador quando manual |
+| Evento operacional | `EventoOperacional.severidade`, **só** se ≥ `atencao` e se o evento ocorreu na última `janela_evento_operacional_h` (1 h simulada); eventos `informativo` (ex.: os 42 acionamentos de B-10, B-335 e T-330) não geram alerta e vão para a linha do tempo da aba Aprende |
+| Leitura inválida | `alerta` |
+| Detecção experimental (F10) sem ocorrência aberta | `atencao` (teto: nunca `critico`) |
+| Reprodução em `falhou` | `critico` |
+| Reprodução `encerrada` pelo operador | sem alerta; o estado aparece só na faixa (`informativo`) |
+
+     - O banner só aparece quando há alerta ativo com severidade ≥ `alerta`: "N situação(ões) exige(m) atenção" + a maior severidade. Sem texto de probabilidade. O banner e as linhas de alerta e de ocorrência levam o **selo de proveniência** do item (ex.: `Sintético — dado demonstrativo` para a `OCO-2026-001`; `Experimental — eventos sintéticos` para origem F10). Um item de origem experimental nunca aparece sem esse selo.
+     - O KPI "Alertas ativos" conta os alertas acima; como eventos `informativo` não viram alerta, ele não incha com operação rotineira.
+     - `prioridade_investigacao` do mock é descartada.
+- **Alternativas consideradas:**
+  - Botões para todos: um avaliador poderia pausar a reprodução compartilhada.
+  - Partida automática junto com o servidor: mudança de estado oculta, contrária às operações explícitas.
+- **Consequências:** atende DEC-017, CA-019 e CA-004 sem dar controle a visitantes.
+- **Artefatos afetados:** `implement/tools/replay_ctl.py`, `src/ui/components/replay_bar.py` (+ painel "Controle da demonstração"), `src/services/alert_service.py`, `regras-v1.toml` (`[severidade]`), contrato v2 (`Alerta`, `Ocorrencia.severidade`), spec da F02 (`status_comunicacao != "ativo"` substituído pela tabela acima), `tests/test_alert_service.py` (eventos `informativo` não viram alerta; detecção F10 nunca gera banner nem linha sem o selo `Experimental`; encerramento sem alerta).
+- **Como reverter:** flag de ambiente e regras no TOML.
+
+### DEC-043: Horizonte da referência visível na Tela 2
+
+- **Chave:** `horizonte-tela2`
+- **Status:** Provisória — aguarda ratificação do PO (decisão do PO nº 27), adotada pela decisão 1 do usuário (DEC-019).
+- **Responsável:** proposta do executor (agente de implementação no Papel 1), por autorização do colaborador.
+- **Data:** 2026-11-02.
+- **Ratificação:** Helcio Nogueira (PO).
+- **Contexto:** C-45. `replay-temporal.md:78-81` e a spec F05 `:59-61` impõem os limites do cursor também na Tela 2; o SDD e a arquitetura falam em "referência completa".
+- **Decisão:**
+  1. **Referência na Tela 2** = amostras de 0 até o **cursor** da execução de contexto (a ativa ou a mais recente da preparação).
+  2. **Cenários alternativos.** Cada execução usa as mesmas condições iniciais da referência e grava a série só até `limite_amostra` = cursor no momento da execução (a simulação truncada é idêntica à completa no trecho comum, verificado no cap. 3 §3.1; ≈0,15 s por execução). As comparações usam o horizonte comum, nunca além do cursor atual (`ComparacaoCenarios`, cap. 3 §3.3.16-C); para estender a comparação depois que o replay avança, executa-se de novo, gerando outro `ResultadoSimulacao`. Isso vale para tabelas, deltas no mapa, avaliação da F06 e indistinguibilidade da F04.
+  3. **Rastreio.** O cenário registra `preparacao_base_id` e `limite_amostra`; a tarefa registra o `replay_id`. Resultados persistidos da F04/F06 registram o horizonte usado.
+  4. **Bordas.**
+     - Cursor −1: a Tela 2 permite editar cenários e mostra "Aguardando amostras liberadas — a comparação usa somente o período já reproduzido".
+     - Reprodução concluída: horizonte 0..168.
+  5. Parâmetro `[tela2] horizonte = "cursor"`.
+- **Alternativas consideradas:**
+  - Referência completa: vaza o futuro em relação à Tela 1.
+  - Simular e gravar 168 h e expor até o cursor da consulta (versão inicial desta DEC): grava o futuro hipotético no banco; trocada na consolidação pela gravação até `limite_amostra`, que é o desenho dos caps. 2 e 3.
+  - Simular a partir do estado no cursor (níveis de tanque no cursor): operacionalmente atraente, mas complexo; fica para depois.
+- **Consequências:** a Tela 2 não revela o futuro (RNF-014), e as comparações crescem a cada nova execução, à medida que o replay avança.
+- **Artefatos afetados:** `src/services/simulation_service.py`, `src/services/scenario_diff.py`, spec da F05 §4.4, `regras-v1.toml`.
+- **Como reverter:** `horizonte = "completo"`.
