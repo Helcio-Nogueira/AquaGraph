@@ -35,8 +35,8 @@ Este registro mapeia formalmente todas as incertezas, decisões dependentes de a
 | **PND-014** | Capacidade real da VPS e do endpoint Ollama privado | **Médio:** pode limitar filas, simulações e interação agêntica | Equipe Técnica | Medir CPU, RAM, disco, latência, timeout e acelerador efetivo | **Aberta — não bloqueia desenho documental** |
 | **PND-015** | Valores de incerteza_cadastral em AvaliacaoPrioridade | **Alto:** enum obrigatório indefinido bloqueava conformidade integral do modelo | Helcio Nogueira | Aprovar valores e semântica, sem redução automática da prioridade preventiva | **RESOLVIDA em 2026-10-31 — DEC-014: baixa, media, alta, indeterminada** |
 | **PND-016** | Obtenção e inspeção do arquivo Net3 `.inp` | **Alto:** bloqueia preparação da base fixa e a reprodução da Tela 1 | Equipe Técnica / Helcio | Seguir procedimento de `docs/implantacao.md`, registrar origem, hash, licença, unidades e contagens observadas | **RESOLVIDA tecnicamente em 2026-11-01 — evidência Net3 aprovada; adaptador/replay não implementados** |
-| **PND-017** | Esquema de referência completa versus amostras liberadas | **Alto:** evita acesso a dados futuros pelos detectores | Dados e Integração / Simulação | Definir tabelas/consultas restritas, cursor, idempotência e política de reinício | **Aberta — esquema registrado e PostgreSQL dev disponível; faltam persistência e validação do replay** |
-| **PND-018** | Configuração do relógio de demonstração | **Médio:** define relação entre tempo real, simulado e frequência de consulta | Especificação e Produto | Aprovar passo, frequência, aceleração, pausa, retomada e fim da série | **RESOLVIDA quanto à configuração — DEC-017: 1 h simulada / 60 s reais; implementação pendente** |
+| **PND-017** | Esquema de referência completa versus amostras liberadas | **Alto:** evita acesso a dados futuros pelos detectores | Dados e Integração / Simulação | Definir tabelas/consultas restritas, cursor, idempotência e política de reinício | **Em revisão — persistência, importação, consultas restritas e worker/agendador validados no PostgreSQL local; DEC-019** |
+| **PND-018** | Configuração do relógio de demonstração | **Médio:** define relação entre tempo real, simulado e frequência de consulta | Especificação e Produto | Aprovar passo, frequência, aceleração, pausa, retomada e fim da série | **RESOLVIDA quanto à configuração — DEC-017; backend local validado, integração visual pendente** |
 | **PND-019** | Gerador e dataset de mock data complementar | **Médio:** evita dados sintéticos incoerentes ou mutáveis | Dados e Integração / Validação | Definir regras, faixas, semente, versão e data de referência | **Aberta — não implementado** |
 
 ---
@@ -80,9 +80,17 @@ Este registro mapeia formalmente todas as incertezas, decisões dependentes de a
 - **Limitações:** 8 amostras de pressão negativa no nó 10, mínimo -0,6586295366 m em 47 h, preservadas para interpretação. Convergência numérica não é aceitabilidade operacional. Não existe conversão geográfica comprovada para WGS84.
 - **Encaminhamento:** Artefatos e esta atualização aguardam versionamento/integração. Adaptador hidráulico do produto, exportação completa das séries, PostgreSQL e replay permanecem pendentes; PND-017, PND-018 e PND-019 continuam abertas.
 
-### PND-017 e PND-018: Preparação do replay e ambiente de desenvolvimento
+### PND-017 e PND-018: Preparação do replay e ambiente de desenvolvimento (histórico da etapa anterior)
 - **PND-018:** Configuração aprovada pelo PO e registrada na DEC-017: 3600 s simulados para 60 s reais, consulta a cada segundo, pausa/retomada explícitas, conclusão sem loop.
 - **PND-017:** Esquema e invariantes registrados em contracts/replay-temporal.md antes da liberação operacional. PostgreSQL local preparado e verificado (DEC-018); ainda não há tabelas de replay aplicadas, cursor transacional, views restritas, worker ou agendador.
 - **Preparação TNET3-03:** implement/data/prepared/net3/reference-v1 contém 169 amostras, 16.393 linhas nodais e 20.111 linhas de ligações, fonte simulado, unidades canônicas e hashes. Datas de demonstração explícitas; nenhuma alteração da referência.
 - **Núcleo TNET3-04 (parcial):** Relógio imutável isolado, com fator 60 e controle de consultas futuras testados em memória. Não substitui integração PostgreSQL nem comprova CA-019 integral.
 - **Verificação:** 22 testes Python aprovados; ambiente PostgreSQL local aprovado separadamente. Dados preparados ainda não foram importados para o banco.
+
+### PND-017: Implementação persistente validada — em revisão
+- **Incremento:** Tabelas e funções aplicadas no aquagraph_dev local; importação integral de 169 amostras, 16.393 linhas nodais e 20.111 de ligações, com hashes/unidades e oito pressões negativas preservados.
+- **Atendido no backend:** Cursor/liberações transacionais, PKs/FKs, importação idempotente, consultas por papéis restritos, fila persistente, worker e agendador independentes de navegador.
+- **Evidências:** 41 testes na suíte final, sem falhas/ignores; interrupção real de conexão de teste fez rollback e retentativa segura; prova de relógio real liberou 3600 s simulados em 60,465618 s reais, sem liberar a amostra futura.
+- **Referências:** DEC-019, contracts/replay-temporal.md (adendo 1.1), implement/data/environment/replay-postgres-validation-fixed-rate.json e implement/reports/replay-postgres-fixed-rate-tests.log.
+- **Revisão:** A implementação desta pendência está tecnicamente atendida no desenvolvimento local; aguarda revisão e integração antes do encerramento formal pela coordenação.
+- **Fora da evidência:** Integração visual das telas, serviço automático/implantação externa, telemetria real e execução de análises F07/F10. A reprodução de prova foi pausada e o serviço de prova encerrado.

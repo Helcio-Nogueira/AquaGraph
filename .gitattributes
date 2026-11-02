@@ -1,0 +1,3 @@
+# Política do repositório: trailing whitespace não bloqueia diffs/commits.
+# Mantém as demais verificações e não modifica bytes ou finais de linha.
+* whitespace=-trailing

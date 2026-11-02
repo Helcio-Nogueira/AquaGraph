@@ -1,0 +1,9 @@
+{
+  "status": "passed",
+  "tests": 41,
+  "failures": 0,
+  "errors": 0,
+  "skipped": 0,
+  "test_log_sha256": "92aee6a8566afce339e619ddcf852161691fbb01e66e0733c2ebafbd776704ab",
+  "real_clock_evidence": "data/environment/replay-postgres-validation-fixed-rate.json"
+}

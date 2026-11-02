@@ -1,0 +1,82 @@
+{
+  "created_at_utc": "2026-11-02T00:24:06.207973+00:00",
+  "status": "passed",
+  "environment": "local PostgreSQL aquagraph_dev only",
+  "failures": [],
+  "tests": {
+    "run": 37,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "real_minute_proof": {
+    "replay_id": "proof-real-minute-adbcffdb74f3416ba94d38b85f1cd9c9",
+    "real_seconds_between_releases": 60.610186,
+    "simulated_seconds_between_samples": 3600.0,
+    "future_sample_2_hidden": true,
+    "nodes": 97,
+    "links": 119,
+    "final_state": {
+      "id": "proof-real-minute-adbcffdb74f3416ba94d38b85f1cd9c9",
+      "state": "pausada",
+      "cursor": 1,
+      "released": [],
+      "revision": 51
+    },
+    "worker_scheduler_stats": {
+      "polls": 50,
+      "scheduled": 49,
+      "processed": 49,
+      "failed_jobs": 0,
+      "transient_errors": 0
+    },
+    "note": "Relógio de servidor real, sem instante injetado; reprodução de prova pausada após verificação."
+  },
+  "database_counts": {
+    "samples": 169,
+    "link_rows": 20111,
+    "node_rows": 16393,
+    "negative_pressures": 8
+  },
+  "schema": {
+    "sha256": "0c8d9bc5786c1e248d2088628005fdcb165c8e2a83a23ec0fdcb72ebb5244517",
+    "version": 1,
+    "applied_at": "2026-11-02T00:12:55.682482+00:00"
+  },
+  "roles": [
+    {
+      "role": "aquagraph_preparer",
+      "createdb": false,
+      "superuser": false,
+      "createrole": false
+    },
+    {
+      "role": "aquagraph_worker",
+      "createdb": false,
+      "superuser": false,
+      "createrole": false
+    },
+    {
+      "role": "aquagraph_scheduler",
+      "createdb": false,
+      "superuser": false,
+      "createrole": false
+    },
+    {
+      "role": "aquagraph_reader",
+      "createdb": false,
+      "superuser": false,
+      "createrole": false
+    }
+  ],
+  "source_manifest_sha256": "3e1df4b8358a2da7759522847211cf6b4b7a7d3a800f0617bd81c577c4be77ff",
+  "network_sha256": "ea3e825c4fef0b5cba47fb06301bc85253f18b6364dc96c44d9fb492c40faa52",
+  "limits": [
+    "Backend local; sem UI, implantação externa ou telemetria real.",
+    "Tempo de consulta alvo 1 s; tempo de processo/SQL pode acrescentar atraso, nunca autoriza amostra antecipada.",
+    "Análises F07/F10 não executadas; analyzed_at permanece NULL.",
+    "Worker/agendador de prova encerrados; reprodução pausada, dados persistidos."
+  ],
+  "finished_at_utc": "2026-11-02T00:25:33.334411+00:00",
+  "test_log_sha256": "83c8196fdd14c9e63e1012e0dbc712f16dbbef7f36831d4ce7c6751c5e6e6817"
+}

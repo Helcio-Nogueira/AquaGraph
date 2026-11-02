@@ -109,3 +109,21 @@ Atualização em 2026-11-01; não é evidência de integração operacional.
 - **Contratos/decisões:** [replay-temporal.md](../contracts/replay-temporal.md), DEC-017 e DEC-018. Modelos de domínio existentes não foram alterados; nenhuma dependência Python adicionada.
 - **Pendências:** Aplicação do esquema, importação no PostgreSQL, cursor/liberação transacional, papel de consulta restrito, worker/agendador e integração da Tela 1. PND-017 continua aberta e CA-019 integral não foi demonstrado.
 - **Estado:** Nova branch feature/net3-preparar-series-replay-temporal-60x, base 49cd26fce31c8dc9244bdf68f85e0d4c4eb12e3d, sem commit/merge/push nesta entrega.
+
+## 7. PND-017 — backend persistente de replay validado localmente
+
+Este incremento supera as pendências de schema/importação/worker/agendador
+registradas na seção 6 somente no limite do backend de desenvolvimento. Não
+declara telas integradas, implantação externa ou operação de concessionária.
+
+- Base: main, commit 0e6d380da903f6097e63de4f22bd4175d41b8e82, estado inicial limpo. Branch: feature/replay-postgresql-importacao-worker-consultas-restritas.
+- Migração 001 aplicada atomicamente no aquagraph_dev; hash 0c8d9bc5786c1e248d2088628005fdcb165c8e2a83a23ec0fdcb72ebb5244517.
+- Importação: 169 amostras, 16.393 linhas nodais, 20.111 de ligações. Repetição idempotente; erros revertem importação integral. Referência Net3 e arquivos preparados não foram modificados.
+- Segurança: papéis sem superuser/createdb/createrole; leitor somente em views temporais. Acesso direto à referência e funções de controle negado. Credenciais novas somente no pgpass local privado.
+- Concorrência/atomicidade: bloqueios no replay, SKIP LOCKED para jobs e chaves únicas; workers concorrentes não duplicam. Falha durante publicação e interrupção real de conexão de teste reverteram cursor/liberações.
+- Agenda/worker: processo explícito independente do navegador/LLM, consulta-alvo de 1 s compensada pelo tempo de SQL, sem WNTR no loop. Pausa/retomada, fim sem loop e reconexão conservando cursor testados.
+- Evidência final: [manifesto](../implement/data/environment/replay-postgres-validation-fixed-rate.json) e [log](../implement/reports/replay-postgres-fixed-rate-tests.log). 38 testes na prova de relógio real; suíte final com 41 testes, zero falhas/erros/ignores. Ver também implement/data/environment/replay-postgres-final-tests.json e implement/reports/replay-postgres-final-tests.log.
+- Prova real: amostra horária seguinte liberada em 60,465618 s reais; 97 nós/119 ligações na leitura; amostra seguinte continuou oculta. Reprodução de prova pausada com cursor 1; worker/agendador de prova encerrados.
+- Evidência inicial de 37 testes e prova de 60,610186 s preservada separadamente, anterior ao ajuste da cadência-alvo. A evidência final acima corresponde ao código entregue.
+- Pendências remanescentes: UI/E2E das telas, implantação externa/serviço automático, medições reais e análises F07/F10. analyzed_at permanece NULL.
+- PND-017 passa a em revisão, tecnicamente atendida no desenvolvimento local. Nenhum commit, merge ou push foi executado nesta implementação.

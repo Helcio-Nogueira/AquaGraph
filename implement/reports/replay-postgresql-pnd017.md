@@ -1,0 +1,86 @@
+# Entrega — backend PostgreSQL de replay Net3
+
+### Tarefas Concluídas
+
+- PND-017: tabelas aplicadas, importação completa, cursor/liberação transacionais, consultas restritas, worker e agendador persistentes. Validado no PostgreSQL real local; em revisão antes do fechamento administrativo.
+- Continuação da integração TNET3-04; TNET3-03 preservada. Integração visual e CA-019 integral não declarados concluídos.
+
+### Arquivos Alterados
+
+Lista completa do diff e arquivos novos, com caminhos absolutos existentes, sem duplicação:
+
+- `C:\Users\helci\OneDrive\Documentos\Mackenzie\Desafio Sonda Documentos\MVP\MVP - versão III\.gitattributes`
+- `C:\Users\helci\OneDrive\Documentos\Mackenzie\Desafio Sonda Documentos\MVP\MVP - versão III\contracts\replay-temporal.md`
+- `C:\Users\helci\OneDrive\Documentos\Mackenzie\Desafio Sonda Documentos\MVP\MVP - versão III\docs\auditoria.md`
+- `C:\Users\helci\OneDrive\Documentos\Mackenzie\Desafio Sonda Documentos\MVP\MVP - versão III\docs\decisoes.md`
+- `C:\Users\helci\OneDrive\Documentos\Mackenzie\Desafio Sonda Documentos\MVP\MVP - versão III\docs\pendencias.md`
+- `C:\Users\helci\OneDrive\Documentos\Mackenzie\Desafio Sonda Documentos\MVP\MVP - versão III\implement\data\environment\replay-postgres-final-tests.json`
+- `C:\Users\helci\OneDrive\Documentos\Mackenzie\Desafio Sonda Documentos\MVP\MVP - versão III\implement\data\environment\replay-postgres-validation-fixed-rate.json`
+- `C:\Users\helci\OneDrive\Documentos\Mackenzie\Desafio Sonda Documentos\MVP\MVP - versão III\implement\data\environment\replay-postgres-validation.json`
+- `C:\Users\helci\OneDrive\Documentos\Mackenzie\Desafio Sonda Documentos\MVP\MVP - versão III\implement\reports\.gitattributes`
+- `C:\Users\helci\OneDrive\Documentos\Mackenzie\Desafio Sonda Documentos\MVP\MVP - versão III\implement\reports\.gitignore`
+- `C:\Users\helci\OneDrive\Documentos\Mackenzie\Desafio Sonda Documentos\MVP\MVP - versão III\implement\reports\replay-postgres-final-tests.log`
+- `C:\Users\helci\OneDrive\Documentos\Mackenzie\Desafio Sonda Documentos\MVP\MVP - versão III\implement\reports\replay-postgres-fixed-rate-tests.log`
+- `C:\Users\helci\OneDrive\Documentos\Mackenzie\Desafio Sonda Documentos\MVP\MVP - versão III\implement\reports\replay-postgres-tests.log`
+- `C:\Users\helci\OneDrive\Documentos\Mackenzie\Desafio Sonda Documentos\MVP\MVP - versão III\implement\reports\replay-postgresql-pnd017.md`
+- `C:\Users\helci\OneDrive\Documentos\Mackenzie\Desafio Sonda Documentos\MVP\MVP - versão III\implement\src\persistence\REPLAY-POSTGRES.md`
+- `C:\Users\helci\OneDrive\Documentos\Mackenzie\Desafio Sonda Documentos\MVP\MVP - versão III\implement\src\persistence\postgres.py`
+- `C:\Users\helci\OneDrive\Documentos\Mackenzie\Desafio Sonda Documentos\MVP\MVP - versão III\implement\src\persistence\sql\001_replay.sql`
+- `C:\Users\helci\OneDrive\Documentos\Mackenzie\Desafio Sonda Documentos\MVP\MVP - versão III\implement\src\replay\README.md`
+- `C:\Users\helci\OneDrive\Documentos\Mackenzie\Desafio Sonda Documentos\MVP\MVP - versão III\implement\src\replay\importer.py`
+- `C:\Users\helci\OneDrive\Documentos\Mackenzie\Desafio Sonda Documentos\MVP\MVP - versão III\implement\src\replay\postgres.py`
+- `C:\Users\helci\OneDrive\Documentos\Mackenzie\Desafio Sonda Documentos\MVP\MVP - versão III\implement\src\replay\service.py`
+- `C:\Users\helci\OneDrive\Documentos\Mackenzie\Desafio Sonda Documentos\MVP\MVP - versão III\implement\src\simulation\README.md`
+- `C:\Users\helci\OneDrive\Documentos\Mackenzie\Desafio Sonda Documentos\MVP\MVP - versão III\implement\tests\test_postgres_client.py`
+- `C:\Users\helci\OneDrive\Documentos\Mackenzie\Desafio Sonda Documentos\MVP\MVP - versão III\implement\tests\test_replay_importer.py`
+- `C:\Users\helci\OneDrive\Documentos\Mackenzie\Desafio Sonda Documentos\MVP\MVP - versão III\implement\tests\test_replay_postgres.py`
+- `C:\Users\helci\OneDrive\Documentos\Mackenzie\Desafio Sonda Documentos\MVP\MVP - versão III\implement\tests\test_replay_service.py`
+- `C:\Users\helci\OneDrive\Documentos\Mackenzie\Desafio Sonda Documentos\MVP\MVP - versão III\implement\tools\POSTGRES-DEV.md`
+- `C:\Users\helci\OneDrive\Documentos\Mackenzie\Desafio Sonda Documentos\MVP\MVP - versão III\implement\tools\replay_db.py`
+- `C:\Users\helci\OneDrive\Documentos\Mackenzie\Desafio Sonda Documentos\MVP\MVP - versão III\implement\tools\verify_replay_postgres.py`
+
+Todos os arquivos acima pertencem à entrega. A árvore estava limpa na base main/0e6d380da903f6097e63de4f22bd4175d41b8e82, sem alterações locais preexistentes. Relatórios anteriores e CSVs preparados preservados. Cluster, binários, runtime, pgpass, senhas e logs do servidor em LOCALAPPDATA são artefatos locais não versionáveis, fora desta lista. Sem staging ou commits.
+
+### Critérios Verificados e Evidências
+
+- Banco: 169 amostras, 16.393 linhas nodais e 20.111 de ligações; oito pressões negativas preservadas. Hashes, unidades, fonte simulado e desconhecidos preservados. Evidência: data/environment/replay-postgres-validation-fixed-rate.json.
+- Importação atômica/idempotente, referência imutável, hash divergente rejeitado, FK inválida com rollback integral: testes reais aprovados.
+- Dois workers sem duplicação, revisão obsoleta rejeitada; falha injetada e interrupção real de conexão demonstram rollback e retentativa segura.
+- Quatro papéis sem superuser/createdb/createrole. Leitor não acessa tabelas privadas nem controle; views filtram por liberações/cursor e preparação correta.
+- 59/60 s, atraso, pausa/retomada e conclusão sem loop testados. Prova real: 3600 s simulados liberados em 60,465618 s reais, com 97 nós/119 ligações; amostra seguinte oculta. Consultas não avançam cursor.
+- Fila persistente, reivindicação concorrente e reconexão verificadas. Worker/agendador independem de UI/LLM/WNTR. Cadência-alvo 1 s desconta processamento; atraso não permite antecipação.
+- Migração 1 aplicada, SHA-256 normalizado: 0c8d9bc5786c1e248d2088628005fdcb165c8e2a83a23ec0fdcb72ebb5244517.
+
+### Testes Executados e Resultado
+
+Diretório: implement; Python do ambiente existente com -B.
+
+- Suíte final: AQUAGRAPH_POSTGRES_TESTS=1; unittest.defaultTestLoader.discover('tests') e TextTestRunner(verbosity=2), equivalentes a `..\.venv\Scripts\python.exe -B -m unittest discover -s tests -v`, com captura em arquivo. Passou: 41 testes em 20,055 s, zero falhas/erros/skips. Variável removida ao terminar. Evidências: data/environment/replay-postgres-final-tests.json e reports/replay-postgres-final-tests.log; SHA-256 do log 92aee6a8566afce339e619ddcf852161691fbb01e66e0733c2ebafbd776704ab.
+- `..\.venv\Scripts\python.exe -B tools/verify_replay_postgres.py --output data/environment/replay-postgres-validation-fixed-rate.json --test-log reports/replay-postgres-fixed-rate-tests.log`: passou, 38 testes naquela versão e prova real de 64 s. Suíte final acrescenta três testes do cliente (timeout, credenciais/comando, restrição ao ambiente), preservando migração e relógio. Evidências anteriores não sobrescritas.
+- CLI tools/replay_db.py apply/import e reaplicação/reimportação idempotentes: passaram no banco real; instruções reproduzíveis em src/persistence/REPLAY-POSTGRES.md.
+- `.\tools\postgres_dev.ps1 -Action Stop`: passou; saída server stopped. Reprodução de prova pausada e serviço encerrado antes da parada.
+- `git diff --check`: passou, sem erros de whitespace; apenas avisos de conversão LF/CRLF. Lista de arquivos conferida contra Git, caminhos existentes e únicos.
+
+### Limitações e Pendências
+
+- PND-017 em revisão: backend local atendido; Tela 1 e consumidores visuais pendentes. Sem deploy externo, telemetria real ou validação operacional de concessionária.
+- Execução integral de 168 minutos reais não realizada; conclusão validada deterministicamente e relação temporal comprovada em um minuto real.
+- Cliente via psql existente limitado ao Windows local, 127.0.0.1:55432/aquagraph_dev. Sem dependências Python adicionais.
+- analyzed_at permanece NULL: F07/F10 não executadas. Nenhuma análise preditiva inventada.
+- Inicialização de worker/agendador explícita via CLI, sem serviço automático. Parar o processo não pausa o relógio; pause explícito congela tempo.
+- Testes/reproduções preservados no cluster para auditoria. PostgreSQL deixado parado; iniciar pelo script para usar novamente. Nenhum dado real alterado.
+
+### Mudanças de Contrato ou Decisões Necessárias
+
+- contracts/replay-temporal.md 1.1 explicita API SQL, papéis, views, fila, timestamps e transações. DEC-019 registra a escolha técnica no escopo solicitado. Pendências e auditoria sincronizadas.
+- Artefatos preparados v1, fator 60 da DEC-017, setor único net3 e contratos/dataclasses existentes preservados. Novo ReplayReader consome somente views liberadas; nenhum consumidor existente migrado silenciosamente.
+- Sem dependências novas, mudanças de UI/análise/cálculo hidráulico ou configurações globais. README de simulação apenas sincronizado com importação realizada.
+- Revisão e integração pelo fluxo do projeto permanecem necessárias. Nenhum commit, merge ou push executado.
+
+### Estado atual
+
+Correção do bloqueio de versionamento: reports/.gitattributes aplica `*.log -text whitespace=-trailing` aos logs de evidência atuais e futuros neste diretório e subdiretórios. Os bytes e hashes dos logs são preservados. A regra adicional `.gitattributes` na raiz aplica `* whitespace=-trailing` a todos os arquivos atuais e futuros do repositório. O Git deixa de bloquear trailing whitespace (incluindo linhas em branco no final); outras verificações, como espaço antes de tabulação na indentação, continuam ativas. Regras -text dos artefatos permanecem preservadas. Configuração versionada do repositório, sem alteração de configuração global da máquina. Validar o diff preparado em índice temporário antes do staging definitivo; nenhuma aprovação de commit é inferida desta correção.
+
+Branch feature/replay-postgresql-importacao-worker-consultas-restritas; base main/0e6d380da903f6097e63de4f22bd4175d41b8e82. Pronto para revisão local. PostgreSQL parado; dados/cursor persistidos, sem worker/agendador de prova ativo.
+
+Validação da correção de whitespace: índice temporário com os 29 arquivos reais; `git diff --cached --check` passou. Cinco caminhos sintéticos (.txt, .md, .py, .log e .csv) também passaram com trailing whitespace; espaço antes de tabulação foi corretamente rejeitado. Os três hashes dos logs coincidem com os manifestos originais. Índice real preservado, sem staging/commit.
