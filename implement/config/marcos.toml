@@ -1,0 +1,145 @@
+# AquaGraph — CAs de saída de cada marco (T00-14; RNF-005).
+#
+# Espelho da tabela 5.5.1 de docs/plano/05-marcos.md (colunas "Marco", "Objetivo (fatia vertical)",
+# "Passos" e "CAs de saída"). Lido por tools/matriz_ca.py: com `--marco Mx`, a ferramenta sai com 1
+# só quando um CA de `cas_saida` do Mx (mais os herdados por `inclui_saidas_de`) não tem teste
+# aprovado ou tem teste pulado, ou quando há alvo de @rastreia inválido (cap. 2 §2.8.3;
+# docs/testing.md §7.2). Os demais CAs aparecem como "sem teste" ou "fora do marco".
+#
+# Campos de cada [marcos.Mx]:
+#   objetivo, passos, texto_5_5_1 — cópias literais das células da tabela 5.5.1; o
+#       tests/test_matriz_ca.py confere que continuam iguais ao plano;
+#   cas_saida          — CAs de saída verificados por teste (todo CA citado na célula, salvo os de
+#                        `documentais`);
+#   qualificadores     — o parêntese da célula (ex.: "parcial", "backend"). Só informativo: a
+#                        ferramenta não distingue "parcial" de "completo"; quem distingue são os
+#                        testes que a tarefa do marco cria;
+#   documentais        — CAs citados na célula que o marco só registra (não exigem teste);
+#   inclui_saidas_de   — marcos cujos `cas_saida` também são de saída deste marco;
+#   nota               — o que a célula diz sem ID de CA.
+#
+# Para mudar um marco, mude primeiro a tabela 5.5.1 e depois este arquivo, no mesmo commit.
+
+[meta]
+fonte = "docs/plano/05-marcos.md §5.5.1, coluna \"CAs de saída\""
+tarefa = "T00-14"
+
+[marcos.M0]
+objetivo = 'Fundação: plano, decisões provisórias, estado e numeração sincronizados, dependências fixadas, guardas de arquitetura e contrato'
+passos = 15
+texto_5_5_1 = '— (RNF-001, RNF-005)'
+cas_saida = []
+nota = 'Sem CA de produto como critério de saída: o relatório de base marca os CAs de produto como "sem teste" e sai com 0 (§5.6, M0, Demonstração). RNF-001 e RNF-005 são os requisitos atendidos pelo marco, não CAs de saída.'
+
+[marcos.M1]
+objetivo = 'PostgreSQL local e base fixa Net3 persistida'
+passos = 9
+texto_5_5_1 = 'CA-021, CA-040 (preparação), CA-048 (local)'
+cas_saida = ["CA-021", "CA-040", "CA-048"]
+qualificadores = { "CA-040" = "preparação", "CA-048" = "local" }
+
+[marcos.M2]
+objetivo = 'Reprodução temporal persistente (worker, agendador e fila) **e a primeira fatia de UI: reprodução visível**'
+passos = 14
+texto_5_5_1 = 'CA-019 (backend + faixa: refresh inerte), CA-037, CA-039, CA-041, CA-051, CA-052'
+cas_saida = ["CA-019", "CA-037", "CA-039", "CA-041", "CA-051", "CA-052"]
+qualificadores = { "CA-019" = "backend + faixa: refresh inerte" }
+
+[marcos.M3]
+objetivo = 'Contrato v2, topologia exportada e dados demonstrativos coerentes'
+passos = 15
+texto_5_5_1 = 'CA-022'
+cas_saida = ["CA-022"]
+
+[marcos.M4]
+objetivo = 'F01: modelo digital integrado (Net3 + mocks) persistido'
+passos = 14
+texto_5_5_1 = 'CA-005 (serviço), CA-040'
+cas_saida = ["CA-005", "CA-040"]
+qualificadores = { "CA-005" = "serviço" }
+
+[marcos.M5]
+objetivo = 'Tela 1 v1 (mapa, F02 e faixa completa)'
+passos = 14
+texto_5_5_1 = 'CA-001, CA-004, CA-019 (completo), CA-042 (parcial)'
+cas_saida = ["CA-001", "CA-004", "CA-019", "CA-042"]
+qualificadores = { "CA-019" = "completo", "CA-042" = "parcial" }
+
+[marcos.M6]
+objetivo = 'F03: inspeção de trecho, leituras e aba Integração'
+passos = 9
+texto_5_5_1 = 'CA-002, CA-003, CA-005 (completo)'
+cas_saida = ["CA-002", "CA-003", "CA-005"]
+qualificadores = { "CA-005" = "completo" }
+
+[marcos.M7]
+objetivo = 'F07: priorização preventiva na Tela 1'
+passos = 12
+texto_5_5_1 = 'CA-009, CA-049 (F07)'
+cas_saida = ["CA-009", "CA-049"]
+qualificadores = { "CA-049" = "F07" }
+
+[marcos.M8]
+objetivo = 'Motor de simulação Net3/WNTR (Etapa B, backend)'
+passos = 11
+texto_5_5_1 = 'CA-017, CA-020 (backend), CA-043, CA-049'
+cas_saida = ["CA-017", "CA-020", "CA-043", "CA-049"]
+qualificadores = { "CA-020" = "backend" }
+
+[marcos.M9]
+objetivo = 'F04: investigação de ocorrência'
+passos = 8
+texto_5_5_1 = 'CA-007'
+cas_saida = ["CA-007"]
+
+[marcos.M10]
+objetivo = 'F05: Tela 2 (cenários) e "Investigar no simulador"'
+passos = 10
+texto_5_5_1 = 'CA-006, CA-020 (completo), CA-052'
+cas_saida = ["CA-006", "CA-020", "CA-052"]
+qualificadores = { "CA-020" = "completo" }
+
+[marcos.M11]
+objetivo = 'F06: planejamento de sensores (Tela 2, Modo 2)'
+passos = 11
+texto_5_5_1 = 'CA-008, CA-016 (incluído pela DEC-046; adiável só com registro)'
+cas_saida = ["CA-008", "CA-016"]
+qualificadores = { "CA-016" = "incluído pela DEC-046; adiável só com registro" }
+
+[marcos.M12]
+objetivo = 'F08: registro de campo e ciclo "Aprende"'
+passos = 10
+texto_5_5_1 = 'CA-010, ciclo E2E'
+cas_saida = ["CA-010"]
+nota = 'O "ciclo E2E" não tem ID de CA: é verificado pelo test_full_cycle.py (T08-07; cap. 2 §2.2.5).'
+
+[marcos.M13]
+objetivo = 'F10: detecção e localização experimental'
+passos = 11
+texto_5_5_1 = 'CA-014, CA-015, CA-042'
+cas_saida = ["CA-014", "CA-015", "CA-042"]
+
+[marcos.M14]
+objetivo = 'Verificação integrada, operação local e roteiro (candidato a versão local)'
+passos = 8
+texto_5_5_1 = 'Todos os CAs do escopo local, como "Verificado em demonstração — não é validação operacional" (DEC-023); CA-038, CA-044, CA-053 (parcial)'
+cas_saida = ["CA-038", "CA-044", "CA-053"]
+qualificadores = { "CA-053" = "parcial" }
+inclui_saidas_de = ["M1", "M2", "M3", "M4", "M5", "M6", "M7", "M8", "M9", "M10", "M11", "M12", "M13"]
+nota = '"Todos os CAs do escopo local" é lido como os CAs de saída de M1 a M13 (inclui_saidas_de); os do M16 (F09) vêm depois do M14. CAs condicionais ou fora da execução local seguem o §5.7.3 e são registrados como tal no relatório do marco.'
+
+[marcos.M15]
+objetivo = 'Artefatos de implantação (preparados, não executados)'
+passos = 6
+texto_5_5_1 = 'CA-047…CA-054 registrados como planejados; CA-050 (ensaio local)'
+cas_saida = ["CA-050"]
+qualificadores = { "CA-050" = "ensaio local" }
+documentais = ["CA-047", "CA-048", "CA-049", "CA-051", "CA-052", "CA-053", "CA-054"]
+nota = 'CA-047…CA-054 são registrados como planejados (deploy não autorizado; DEC-053); só o CA-050 tem ensaio local executável.'
+
+[marcos.M16]
+objetivo = 'F09: assistente (opcional) e sincronização final'
+passos = 12
+texto_5_5_1 = 'CA-011, CA-012, CA-013, CA-018, CA-045, CA-046, CA-047 (configuração)'
+cas_saida = ["CA-011", "CA-012", "CA-013", "CA-018", "CA-045", "CA-046", "CA-047"]
+qualificadores = { "CA-047" = "configuração" }

@@ -16,7 +16,7 @@ do PO (PND-020); reverter uma DEC é trocar o valor numa nova versão das regras
 | Arquivo | Conteúdo | Tarefa |
 |---|---|---|
 | `regras-v1.toml` | Conteúdo inicial copiado do cap. 1 §1.5 | T00-17 |
-| `marcos.toml` | CAs de saída de cada marco, lidos por `tools/matriz_ca.py` | T00-14 (planejado) |
+| `marcos.toml` | CAs de saída de cada marco (espelho da tabela 5.5.1 de `docs/plano/05-marcos.md`), lidos por `tools/matriz_ca.py`; o `tests/test_matriz_ca.py` confere o espelho | T00-14 |
 | `gerador_mocks.toml` | Parâmetros do gerador de mocks (DEC-038) | TMOCK-02 (planejado) |
 
 ## 2. Semântica das seções de `regras-v1.toml`

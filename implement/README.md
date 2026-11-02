@@ -91,7 +91,8 @@ cd "/c/Users/lucas/OneDrive/Área de Trabalho/aquagraphvideo/AquaGraph/implement
 /c/Users/lucas/.venvs/aquagraph/Scripts/python.exe -B -m unittest discover -s tests -p "test_config.py" -v
 # fechamento de marco: integração PostgreSQL obrigatória (pulado ≠ aprovado) — a partir do M1
 AQUAGRAPH_EXIGIR_PG=1 /c/Users/lucas/.venvs/aquagraph/Scripts/python.exe -B -m unittest discover -s tests -v
-/c/Users/lucas/.venvs/aquagraph/Scripts/python.exe -B tools/matriz_ca.py --marco M0   # [T00-14]
+# relatório de aceite: reports/aceite/<marco>.md (ou --saida); sem --marco, matriz informativa em reports/matriz-ca.md
+PYTHONIOENCODING=utf-8 /c/Users/lucas/.venvs/aquagraph/Scripts/python.exe -B tools/matriz_ca.py --marco M0   # sai com 1 se um CA de saída do marco não passou
 ```
 
 O executor é o `unittest` da biblioteca padrão; o pytest é opcional e fica fora de
@@ -101,10 +102,10 @@ O executor é o `unittest` da biblioteca padrão; o pytest é opcional e fica fo
 
 | Pasta | Conteúdo |
 |---|---|
-| `config/` | Regras versionadas (`regras-v1.toml`) e, depois, `marcos.toml` [T00-14] e `gerador_mocks.toml` [TMOCK-02] |
+| `config/` | Regras versionadas (`regras-v1.toml`), CAs de saída por marco (`marcos.toml`) e, depois, `gerador_mocks.toml` [TMOCK-02] |
 | `src/` | Código do produto (`config.py`, `domain/`, `persistence/`, `replay/`, `simulation/`; demais pacotes nas tarefas do plano) |
 | `tests/` | Suíte `unittest` |
-| `tools/` | Ferramentas de linha de comando (ambiente, lock, Net3, PostgreSQL local) |
+| `tools/` | Ferramentas de linha de comando (ambiente, lock, matriz CA → teste, Net3, PostgreSQL local) |
 | `data/` | Referência Net3 imutável, preparações e evidências de ambiente |
 | `reports/` | Relatórios de evidência |
 
