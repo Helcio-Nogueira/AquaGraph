@@ -1,0 +1,2 @@
+# Pins e lock sempre em LF, inclusive com core.autocrlf=true (DEC-027, T00-11).
+requirements*.txt text eol=lf

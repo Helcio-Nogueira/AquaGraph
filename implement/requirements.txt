@@ -1,0 +1,28 @@
+# -*- coding: utf-8 -*-
+# AquaGraph — dependências DIRETAS com pins exatos (DEC-027, docs/decisoes.md; AGENTS.md §5).
+#
+# - Os transitivos ficam fixados em requirements-lock.txt, gerado por tools/gerar_lock.py
+#   (venv descartável fora do repositório, UTF-8 sem BOM, LF). Não gere o lock com ">" do PowerShell.
+# - Cada pacote entra no marco em que é usado, em commit próprio que atualiza este arquivo, o lock
+#   e a DEC-027 (AGENTS.md §4-A, "Planejadas"): pydeck e altair no 1º commit de UI; psycopg[binary]
+#   e SQLAlchemy no M1 (TOP-04); alembic no M1 (TOP-05); APScheduler no M2 (TOP-06); websockets no
+#   M2 (TUI-08); scikit-learn no M7 (T07-09), condicionado à PND-011.
+# - O pytest é opcional e não entra aqui: o executor é o unittest (DEC-027, item 4).
+# - Conferência do ambiente: tools/verificar_ambiente.py (DEC-025, item 3).
+
+# Stack aprovada (DEC-002/DEC-003)
+wntr==1.5.0
+numpy==2.5.4
+pandas==3.1.0
+scipy==1.18.1
+networkx==3.7
+matplotlib==3.11.2
+
+# Correção: o WNTR 1.5.0 importa six sem declará-lo (P1)
+six==1.17.0
+
+# Transitiva fixada: dependência do pandas e do matplotlib; a 4.0.0 deixou de trazer o six
+python-dateutil==4.0.0
+
+# Web App (DEC-005)
+streamlit==1.66.1

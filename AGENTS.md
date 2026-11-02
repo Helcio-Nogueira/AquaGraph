@@ -103,7 +103,9 @@ Toda entrega de agente **deve** conter as seguintes seções:
 | pandas        | 3.1.0     | Manipulação de dados tabulares     |
 | scipy         | 1.18.1    | Algoritmos científicos             |
 | matplotlib    | 3.11.2    | Visualização e gráficos            |
-| **Frontend**  | Streamlit | Web App Python em `implement/src/ui/` (DEC-005, DEC-024)|
+| six           | 1.17.0    | Correção: o WNTR 1.5.0 importa `six` sem declará-lo (DEC-027; verificado na T00-11) |
+| python-dateutil | 4.0.0   | Transitiva fixada (pandas, matplotlib) (DEC-027; verificado na T00-11) |
+| **Frontend**  | Streamlit 1.66.1 | Web App Python em `implement/src/ui/` (DEC-005, DEC-024); pin verificado na T00-11 (DEC-027) |
 | **LLM Local** | Ollama    | Nemotron 3 Nano 4B (DEC-010, F09). Não instalado nesta execução: F09 opcional e por último; instalação só com nova confirmação do usuário (DEC-050) |
 
 ### Planejadas (DEC-027, provisória)
@@ -112,9 +114,6 @@ Pacotes previstos pela DEC-027 (critério do mínimo necessário, dentro da stac
 
 | Pacote (pin) | Tipo | Entra |
 |---|---|---|
-| `six==1.17.0` | direta (correção: o WNTR 1.5.0 importa `six` sem declará-lo) | 1º commit de ambiente |
-| `python-dateutil==4.0.0` | transitiva fixada | 1º commit de ambiente |
-| `streamlit==1.66.1` | direta (DEC-005) | 1º commit de ambiente |
 | `pydeck==0.9.3` | direta (já transitiva) | 1º commit de UI |
 | `altair==6.3.0` | direta (já transitiva) | 1º commit de UI |
 | `psycopg[binary]==3.3.6` (psycopg 3.3.6 + psycopg-binary 3.3.6) | direta | M1 (TOP-04) |
