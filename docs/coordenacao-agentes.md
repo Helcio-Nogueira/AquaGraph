@@ -6,6 +6,7 @@
 | Método | SDD — Spec-Driven Development |
 | Estado | Guia operacional; nenhuma sessão externa foi iniciada |
 | Fonte normativa | [`AGENTS.md`](../AGENTS.md) e decisões em [`docs/decisoes.md`](decisoes.md) |
+| Atualização | 2026-11-02 — nesta execução, executor único na branch única `feature/mvp-aquagraph` (DEC-020); o estado das tarefas fica no [`PROJECT_STATE.md`](../PROJECT_STATE.md), o registro central (DEC-022) |
 
 Este documento organiza a execução entre Copilot e Codex. Ele não cria um
 sexto papel permanente, não altera contratos e não significa que uma tarefa foi
@@ -33,6 +34,13 @@ iniciada apenas porque existe uma especificação ou um prompt.
   As tarefas devem solicitar explicitamente a leitura de [`AGENTS.md`](../AGENTS.md)
   e dos arquivos listados no pacote de tarefa.
 
+> **Atualizado em 2026-11-02 — ver DEC-022 e [`docs/auditoria.md`](auditoria.md) §7.**
+> O `Net3.inp` está versionado (commit `49cd26f`) e preparado em
+> `implement/data/prepared/net3/reference-v1` (commit `0e6d380`). O PostgreSQL 17.11 dev
+> está instalado nesta máquina, fora do repositório (DEC-026). Continuam ausentes os
+> mocks concretos, a implantação executável, o worker, o Docker Compose, o Tailscale, o
+> Caddy e o Ollama. O plano está versionado em `PLANO_MESTRE.md` e `docs/plano/`.
+
 ### Classificação
 
 | Área | Estado | Consequência |
@@ -41,7 +49,9 @@ iniciada apenas porque existe uma especificação ou um prompt.
 | Contratos | Documentados | Precisam virar modelos/testes executáveis antes dos adaptadores |
 | F01 | T01-01 e T01-09 implementadas | Adaptadores e integração permanecem pendentes |
 | F02–F10 | Especificadas ou planejadas | Dependem de entregas anteriores e/ou dados ausentes |
-| Net3 e implantação | Bloqueadas para execução real | Não declarar evidência operacional sem arquivos e ambiente |
+| Net3 | Versionada e preparada (`reference-v1`); sem adaptador hidráulico do produto nem replay persistente (atualizado em 2026-11-02 — ver DEC-022) | Não declarar evidência operacional: a Net3 é simulada |
+| Infraestrutura local | PostgreSQL 17.11 dev instalado; persistência, worker e agendador não iniciados (M1, M2), sem bloqueio (atualizado em 2026-11-02 — ver DEC-026 e DEC-053) | Banco e diretórios isolados por tarefa (§4) |
+| Implantação externa | Bloqueada para execução: VPS, domínio, backups externos e Tailscale dependem de PND-012–014; só os artefatos são preparados, sem execução (M15; DEC-053) | Não declarar ambiente disponível |
 
 ## 2. Papel, ferramenta, instância e tarefa
 
@@ -65,7 +75,7 @@ outra, salvo decisão explícita da coordenação.
 | 1. Especificação e Produto | Requisitos, decisões, critérios e backlog; não implementa código nem testes de produção | Refinar tarefa e registrar bloqueios; não há mudança de produto pendente nesta rodada | `docs/produto.md`, `docs/decisoes.md`, `docs/specs/**`, `docs/roadmap.md`, `docs/pendencias.md` | PO para decisões substanciais; revisão de qualquer alteração de contrato |
 | 2. Dados e Integração | Modelos, contratos executáveis, adaptadores, normalização e mocks; não implementa UI ou motores | Adaptadores e mocks de F01, após leitura dos contratos | `contracts/**`, `mocks/**`, `implement/src/domain/**`, `implement/src/adapters/**` | Contratos estáveis; revisão de integração e proveniência |
 | 3. Interface | Apresentação, telas, mapas e interações; não calcula risco ou hidráulica | Aguardar adaptadores e serviços de F01/F02 | `implement/src/ui/**`, `implement/src/components/**` | Contratos de dados; revisão visual e de desacoplamento |
-| 4. Simulação e Análise | WNTR/EPANET, análise, F07 e backend F09; não recebe regras da UI ou do LLM | Aguardar modelos, adaptadores e dados; Net3 permanece bloqueada | `implement/src/simulation/**`, `implement/src/analysis/**`, `implement/src/assistant/**` | Contratos do Papel 2 e specs; revisão de leakage, idempotência e análise |
+| 4. Simulação e Análise | WNTR/EPANET, análise, F07 e backend F09; não recebe regras da UI ou do LLM | Aguardar modelos, adaptadores e dados; Net3 versionada e preparada, com o motor WNTR do produto no M8 (atualizado em 2026-11-02 — ver DEC-022) | `implement/src/simulation/**`, `implement/src/analysis/**`, `implement/src/assistant/**` | Contratos do Papel 2 e specs; revisão de leakage, idempotência e análise |
 | 5. Validação | Testes, critérios de aceite e evidências; não altera código para fazer teste passar | Validar T01-01/T01-09 e preparar testes dos próximos adaptadores | `implement/tests/**`, `docs/validacao.md`, `docs/testing.md` | Entregáveis dos demais papéis; revisão independente de mudanças críticas |
 
 O Papel 5 pode criar testes da tarefa atribuída em conjunto com a entrega,
@@ -82,6 +92,9 @@ do escopo deve ser registrada para a coordenação; não deve ser feita
 silenciosamente.
 
 ### Worktrees e recursos
+
+> **Suspenso nesta execução — DEC-020** (atualizado em 2026-11-02): a branch por tarefa
+> não é usada; todo o trabalho vai para a branch única `feature/mvp-aquagraph` (§11).
 
 Usar uma branch por tarefa implementadora e um worktree separado quando o
 estado do repositório permitir. O estado inicial deve ser verificado no momento
@@ -131,19 +144,32 @@ experimento autorizado.
 
 ## 6. Backlog priorizado e estado
 
-| Ordem | ID | Entrega | Dependências | Estado |
-|---:|---|---|---|---|
-| 1 | T01-01 | Dataclasses do modelo de domínio | `contracts/README.md` | **Concluída** |
-| 2 | T01-09 | `DataStore` in-memory | T01-01 | **Concluída** |
-| 3 | T01-02 a T01-05 | Adaptadores GIS, SCADA, manutenção e hidráulico | T01-01 e mocks concretos | Bloqueadas por mocks concretos |
-| 4 | T01-06 a T01-08 | Integração, conflitos e normalização | T01-02 a T01-05 | Bloqueadas |
-| 5 | T01-10 | Integração completa | T01-06 a T01-09 | Bloqueada |
-| 6 | F02/F03 | Consulta e inspeção | F01 | Bloqueadas |
-| 7 | F07 | Priorização preditiva de 12 meses | base temporal elegível e F01 | Bloqueada por PND-011 |
-| 8 | F10 | Detecção/localização experimental | dados e contratos de medição | Bloqueada por dados |
-| 9 | implantação | PostgreSQL, worker, agendador e backups | decisão de provedor/RPO-RTO | Bloqueada por PND-012–014 |
+> **Atualizado em 2026-11-02 — ver DEC-022 (item 6) e DEC-020.** Esta seção não mantém
+> mais estado próprio. O registro central do estado das tarefas é o
+> [`PROJECT_STATE.md`](../PROJECT_STATE.md): próximo passo exato (§1), progresso por
+> marco e tarefas do marco atual (§4) e bloqueios abertos (§6). A sequência completa das
+> tarefas, por marco, está em [`docs/plano/05-marcos.md`](plano/05-marcos.md) §5.6, e o
+> inventário do estado real, na §5.3. A tabela abaixo é o registro histórico de
+> 2026-10-31; a última coluna diz como cada bloqueio foi revisto (§5.3.4 do plano).
+
+| Ordem | ID | Entrega | Dependências | Estado em 2026-10-31 (histórico) | Revisão de 2026-11-02 (`docs/plano/05-marcos.md` §5.3.4) |
+|---:|---|---|---|---|---|
+| 1 | T01-01 | Dataclasses do modelo de domínio | `contracts/README.md` | **Concluída** | Feita (commit `6058838`); complementos no M0 (T00-13, T01-11) |
+| 2 | T01-09 | `DataStore` in-memory | T01-01 | **Concluída** | Feita (commit `6058838`) |
+| 3 | T01-02 a T01-05 | Adaptadores GIS, SCADA, manutenção e hidráulico | T01-01 e mocks concretos | Bloqueadas por mocks concretos | O bloqueio cai com TMOCK-01 a TMOCK-04 no M3; adaptadores no M4 |
+| 4 | T01-06 a T01-08 | Integração, conflitos e normalização | T01-02 a T01-05 | Bloqueadas | Planejadas para o M4 (T01-08 antes dos adaptadores) |
+| 5 | T01-10 | Integração completa | T01-06 a T01-09 | Bloqueada | Planejada para o M4 |
+| 6 | F02/F03 | Consulta e inspeção | F01 | Bloqueadas | Planejadas para o M5 (F02) e o M6 (F03), depois da F01 |
+| 7 | F07 | Priorização preditiva de 12 meses | base temporal elegível e F01 | Bloqueada por PND-011 | O modelo pode ser construído com a DEC-047 (saída sintética e não validada), no M7; continua bloqueado afirmar calibração (PND-011) |
+| 8 | F10 | Detecção/localização experimental | dados e contratos de medição | Bloqueada por dados | O dataset de eventos é gerado pela T10-08 (M13) com o motor WNTR do M8; o candidato RF continua condicional |
+| 9a | infraestrutura local | PostgreSQL dev, persistência, worker, agendador e replay persistente | — | (incluída na linha "implantação") | Não bloqueada: PostgreSQL 17.11 dev instalado (DEC-026); trabalho no M1 e no M2 |
+| 9b | implantação externa | VPS, domínio, backups externos e Tailscale | decisão de provedor/RPO-RTO | Bloqueada por PND-012–014 | Só a VPS fica bloqueada (C-42): a implantação externa fica como artefatos preparados, sem execução (M15; DEC-053) |
 
 ### Estado da primeira rodada
+
+> **Atualizado em 2026-11-02 — ver DEC-022.** Registro histórico. A próxima tarefa e a
+> ordem vigente estão no `PROJECT_STATE.md` (§1 e §4). Os mocks concretos passaram às
+> tarefas TMOCK-01 a TMOCK-04 (M3), e os adaptadores T01-02 a T01-05, ao M4.
 
 T01-01 e T01-09 foram implementadas em `implement/` e devem ser tratadas como
 entregas concluídas, sujeitas à revisão e à integração. A próxima rodada deve
@@ -201,6 +227,13 @@ Estados permitidos: `Planejada`, `Pronta`, `Em execução`, `Bloqueada`, `Em
 revisão`, `Integrada`. A coordenação mantém o registro central; sessões não
 compartilham memória automaticamente.
 
+> **Atualizado em 2026-11-02 — ver DEC-020 (item 5) e DEC-022 (item 6).** Nesta
+> execução, o vocabulário inclui também `Concluída` (commit feito com os testes da
+> tarefa verdes) e `Verificada` (CAs com evidência registrada); `Integrada` = publicada
+> no remoto ao fim do marco. O registro central é o
+> [`PROJECT_STATE.md`](../PROJECT_STATE.md), mantido pelo executor único no mesmo commit
+> de cada passo.
+
 Checklist de integração:
 
 - [ ] Diff revisado contra o pacote e sem arquivos fora do escopo.
@@ -219,7 +252,7 @@ Checklist de integração:
 | **Risco plausível — alto** | PostgreSQL, worker, APScheduler e Compose estão planejados em [`docs/implantacao.md`](implantacao.md), sem código executável | Dois agentes alteram schema, worker e dependências no mesmo período | Conflitos e consumo alto | Um responsável por migrações/dependências; verificar diff integrado e migração em banco isolado |
 | **Risco plausível — alto** | F07 exige base temporal, mas PND-011 está aberta | Um agente treina com mocks e apresenta probabilidade como calibrada | Leakage e conclusão metodologicamente inválida | Separar demonstração de evidência; verificar split temporal, rótulos e relatório de proveniência |
 | **Risco plausível — médio** | Papel 3 apresenta F07 e Papel 4 calcula, com fronteira registrada em `agents/README.md` | Regra de risco é duplicada na UI | Divergência entre ranking e serviço | UI consumir somente contrato; teste comparando saída do serviço e apresentação |
-| **Informação insuficiente — alta** | Não há `.inp` Net3 nem ambiente de servidor | Não é possível validar EPANET ou disponibilidade | Critérios operacionais permanecem não verificados | Obter arquivo/ambiente e registrar hash, capacidade e evidência antes de executar |
+| **Informação insuficiente — alta** | Não há `.inp` Net3 nem ambiente de servidor (atualizado em 2026-11-02 — ver DEC-022: o `.inp` está versionado, com hash e evidência, em `49cd26f`; o ambiente de servidor continua ausente) | Não é possível validar EPANET ou disponibilidade | Critérios operacionais permanecem não verificados | Obter arquivo/ambiente e registrar hash, capacidade e evidência antes de executar |
 | **Risco plausível — médio** | Cinco papéis têm propriedade de arquivos, mas não havia registro operacional de instâncias | Duas sessões editam configuração ou documentação global | Conflito lógico mesmo em worktrees diferentes | Usar este guia e um único coordenador; verificar branch, escopo e relatório |
 | **Risco plausível — médio** | F09, F10 e F07 tratam problemas analíticos diferentes | Assistente interpreta detecção como previsão preventiva | Comunicação operacional incorreta | Manter contratos separados e testar rótulo/origem/horizonte de cada resultado |
 
@@ -239,7 +272,21 @@ de tokens, pois não há evidência operacional que as justifique no MVP.
 Nenhuma dessas pendências deve ser resolvida por uma instância implementadora
 por inferência silenciosa.
 
+> **Atualizado em 2026-11-02 — ver DEC-019, DEC-047 e DEC-053.** Na PND-011, a
+> dependência foi decidida provisoriamente (DEC-027/DEC-047); a elegibilidade da base
+> real continua aberta. Também aguardam o PO a PND-020 (ratificação das DEC-019..DEC-053),
+> a PND-021 e a PND-022. A lista vigente está em [`docs/pendencias.md`](pendencias.md) e
+> no `PROJECT_STATE.md` §6.
+
 ## 11. Git Workflow: responsabilidade do Codex na criação de branches por feature
+
+> **Suspenso nesta execução — DEC-020** (atualizado em 2026-11-02). Um executor único
+> trabalha na branch única `feature/mvp-aquagraph`, criada a partir da `main` em
+> `0e6d380`; não há branch por tarefa nem por feature (DEC-020, item 2). Cada tarefa vira
+> um commit atômico com o ID da tarefa (item 3); o push dessa branch acontece só ao fim
+> de cada marco verificado, nunca com `--force` e nunca na `main` (item 4); a integração
+> na `main` só acontece por PR revisado pelo PO. O texto abaixo fica como registro e volta
+> a valer se a DEC-020 for revertida.
 
 Ao iniciar uma nova feature ou tarefa de implementação, o Codex deve verificar
 o estado do Git e criar uma branch exclusiva antes de editar qualquer arquivo.
@@ -285,6 +332,11 @@ features e tarefas de implementação; tarefas exclusivamente documentais podem
 usar a branch de documentação definida pela coordenação.
 
 ## 12. Git Workflow: Copilot CLI — commit após revisão
+
+> **Atualizado em 2026-11-02 — ver DEC-020 (itens 1 e 3).** Nesta execução, o executor
+> único faz os commits atômicos de cada tarefa, com a suíte verde como pré-condição; a
+> revisão independente acontece no fechamento dos marcos críticos
+> (`docs/plano/05-marcos.md` §5.5.3).
 
 O Copilot CLI atua como instância operacional de versionamento. Ele só pode
 criar commits depois que a revisão estiver registrada e a tarefa tiver sido

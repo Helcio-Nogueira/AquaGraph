@@ -3,6 +3,7 @@
 | Campo | Valor |
 |---|---|
 | Data da auditoria | 2026-11-01 — evidência técnica Net3 aprovada |
+| Atualização | 2026-11-02 — estado sincronizado com o git na §7 (T00-07; DEC-022) |
 | Escopo | Documentação SDD, contratos, mocks, código, testes e rede experimental |
 | Método | Inspeção de arquivos rastreados, busca de referências e `git status` |
 
@@ -14,11 +15,19 @@ aprovadas como evidência técnica pelo Product Owner. O INP, a licença, a prov
 o utilitário de validação e as evidências estão em implement/data/reference/net3/
 e implement/tools/validate_net3.py, ainda pendentes de versionamento nesta branch.
 
+> **Atualizado em 2026-11-02 — ver DEC-022 e §7.** Esses artefatos estão versionados
+> desde o commit `49cd26f`, e a preparação `reference-v1`, desde o `0e6d380`, que é a
+> base da `main` e da branch `feature/mvp-aquagraph`.
+
 Essa validação não constitui adaptador hidráulico integrado, exportação completa
 de séries para o aplicativo, integração operacional ou replay implementado.
 Também não comprova modelo preditivo treinado nem aceite operacional das telas.
 
 Também não há evidência de VPS, Docker Compose, PostgreSQL operacional, Tailscale, Caddy, APScheduler, worker ou backup executado. A implantação híbrida está documentada como planejamento em [docs/implantacao.md](implantacao.md), não como ambiente disponível.
+
+> **Atualizado em 2026-11-02 — ver DEC-026 e §7.** Existe PostgreSQL 17.11 **de
+> desenvolvimento** instalado nesta máquina, fora do repositório; não é PostgreSQL
+> operacional. Os demais itens do parágrafo acima continuam sem evidência.
 
 As decisões aprovadas permanecem preservadas:
 
@@ -41,6 +50,11 @@ As decisões aprovadas permanecem preservadas:
 | Net3/EPANET | Obtenção e validação local aprovadas; versionamento pendente | INP e manifesto em implement/data/reference/net3; WNTR 1.5.0 e EPS EPANET 2.2 verificados | Sem adaptador de produto, integração operacional ou replay; CRS desconhecido e pressões negativas registradas |
 | Validação | Testes locais e Net3 verificados parcialmente | 10 testes existentes passaram; manifesto de validação Net3 disponível | Não verifica integração operacional, replay ou os critérios completos das telas |
 
+> **Atualizado em 2026-11-02 — ver DEC-022 e §7.** Linha "Net3/EPANET": o versionamento
+> está concluído (`49cd26f`, `0e6d380`). Linha "Validação": a suíte tem hoje 22 testes,
+> não 10 (`Ran 22 tests … OK`). Linha "Governança SDD": o plano está versionado em
+> `PLANO_MESTRE.md` e `docs/plano/`, e o estado vivo, no `PROJECT_STATE.md`.
+
 ## 3. Evidências da auditoria anterior (histórico)
 
 - `git ls-files` lista apenas `implement/src/` e `implement/tests/` para código/testes; não há `.inp`, séries ou scripts Net3.
@@ -53,6 +67,10 @@ As decisões aprovadas permanecem preservadas:
 - Foi criada a configuração curta [`/.github/copilot-instructions.md`](../.github/copilot-instructions.md),
   que referencia `AGENTS.md`; ela não despacha sessões nem configura o Codex.
 
+> **Atualizado em 2026-11-02 — ver §5 e §7.** O `.inp` está versionado
+> (`implement/data/reference/net3/Net3.inp`, commit `49cd26f`) e o WNTR 1.5.0 importa no
+> venv externo (DEC-025).
+
 ## 4. Próximas tarefas executáveis
 
 1. Versionar e integrar a referência Net3 e as evidências técnicas aprovadas de obtenção/inspeção.
@@ -63,6 +81,10 @@ As decisões aprovadas permanecem preservadas:
 6. Implementar a Tela 2 e o isolamento de snapshots/cenários.
 7. Implementar F07 apenas com dataset elegível; mocks não comprovam calibração.
 8. Implementar a allowlist de ferramentas F09 após os serviços centrais existirem.
+
+> **Atualizado em 2026-11-02 — ver DEC-022 e §7.** O item 1 foi concluído (`49cd26f`,
+> `0e6d380`). Esta lista é histórica: a ordem vigente das tarefas está no
+> `PROJECT_STATE.md` (§1 e §4) e em `docs/plano/05-marcos.md` §5.6.
 
 ## 5. Evidência técnica Net3 aprovada em 2026-11-01
 
@@ -83,6 +105,10 @@ tarefa. Nenhuma instalação ou mudança de dependência foi realizada.
 - **Aprovação:** registrada pelo Product Owner nesta sessão como evidência técnica; sem alegação de integração operacional ou replay concluído.
 - **Estado Git:** branch feature/net3-obter-inp-validar-origem-estrutura-hidraulica, base main no commit 4e2883daead1c20c504705b743690a258b7e69c8. Artefatos e documentação ainda aguardam commit/integração.
 
+> **Atualizado em 2026-11-02 — ver DEC-022 e §7.** Os artefatos foram versionados no
+> commit `49cd26f`, hoje na `main`. Os "10 testes" da linha "Regressão anterior" eram a
+> suíte daquela data; hoje são 22.
+
 ### Comandos de referência (diretório implement)
 
 ```powershell
@@ -95,6 +121,9 @@ tarefa. Nenhuma instalação ou mudança de dependência foi realizada.
 Os diretórios de validação já existem; para repetir o utilitário, indicar um novo
 diretório com --output, preservando as evidências anteriores. O resumo temporal
 não contém todas as séries por elemento e não implementa o replay da Tela 1.
+
+> **Atualizado em 2026-11-02 — ver DEC-025.** Nesta execução, o interpretador é o venv
+> externo `C:\Users\lucas\.venvs\aquagraph\Scripts\python.exe`, e não `..\.venv`.
 
 ## 6. Preparação hidráulica, relógio isolado e PostgreSQL de desenvolvimento
 Atualização em 2026-11-01; não é evidência de integração operacional.
@@ -109,3 +138,43 @@ Atualização em 2026-11-01; não é evidência de integração operacional.
 - **Contratos/decisões:** [replay-temporal.md](../contracts/replay-temporal.md), DEC-017 e DEC-018. Modelos de domínio existentes não foram alterados; nenhuma dependência Python adicionada.
 - **Pendências:** Aplicação do esquema, importação no PostgreSQL, cursor/liberação transacional, papel de consulta restrito, worker/agendador e integração da Tela 1. PND-017 continua aberta e CA-019 integral não foi demonstrado.
 - **Estado:** Nova branch feature/net3-preparar-series-replay-temporal-60x, base 49cd26fce31c8dc9244bdf68f85e0d4c4eb12e3d, sem commit/merge/push nesta entrega.
+
+> **Atualizado em 2026-11-02 — ver DEC-022 e §7.** A preparação foi versionada no commit
+> `0e6d380`, que é a base da `main` e da branch `feature/mvp-aquagraph`. O
+> `postgres-dev-validation.json` citado acima é evidência da máquina do PO; a instância
+> desta máquina está na §7.
+
+## 7. Sincronização do estado em 2026-11-02 (T00-07)
+
+Seção acrescentada pela tarefa T00-07 (DEC-022, item 5). As seções 1–6 ficam como
+registro histórico das datas indicadas nelas; quando divergem desta seção, vale esta.
+Fonte de verdade: o git. O estado das tarefas não é mantido aqui: o registro central é o
+[`PROJECT_STATE.md`](../PROJECT_STATE.md) (DEC-022, item 6). Esta seção não é evidência
+de integração operacional, de replay persistente nem de validação operacional.
+
+| Item | Estado verificado em 2026-11-02 | Evidência |
+|---|---|---|
+| Git e branch | Branch única `feature/mvp-aquagraph`, criada a partir da `main` em `0e6d380` (igual a `origin/main`). Nesta execução não há branch por tarefa: o padrão de `docs/coordenacao-agentes.md` §11 está suspenso (DEC-020, item 2). Nenhum push foi feito; o primeiro é no fechamento do M0 | `git branch --show-current`; `git rev-parse --short main origin/main`; `git log --oneline` |
+| Net3 | Versionada: `.inp`, licença, proveniência, `tools/validate_net3.py` e evidências de validação no commit `49cd26f` (PND-010/PND-016); preparação completa `reference-v1` (TNET3-03) no commit `0e6d380`. Não há adaptador hidráulico do produto nem replay persistente (TNET3-04 parcial: só o relógio em memória) | `git ls-files implement/data/reference/net3 implement/data/prepared/net3` (19 arquivos); `git log --oneline -- implement/data/prepared/net3` → `0e6d380` |
+| Testes | Suíte com **22 testes**, não 10: 7 DataStore, 3 incerteza cadastral, 6 preparação hidráulica e 6 relógio | A partir de `implement/`, com o venv externo (DEC-025): `-B -m unittest discover -s tests -v` → `Ran 22 tests … OK` |
+| PostgreSQL | 17.11 dev instalado nesta máquina (registro no commit `02377f8`; DEC-026): `127.0.0.1:55432`, só loopback, sem serviço Windows; binários, dados e credenciais em `%LOCALAPPDATA%\AquaGraph\PostgreSQL-17.11-5`, fora do repositório. Ainda não há migrações no repositório. A evidência versionada desta máquina vem na TOP-03 (M1); `implement/data/environment/postgres-dev-validation.json` continua sendo evidência da máquina do PO | `tools/postgres_dev.ps1 -Action Status` → `pg_ctl: server is running`; `netstat -an` → `127.0.0.1:55432 … LISTENING` |
+| Plano e estado | Plano versionado em `PLANO_MESTRE.md` e `docs/plano/01..05-*.md` (T00-02, `760bd39`); estado vivo no `PROJECT_STATE.md` (T00-01, `078a34e`) | `git log --oneline` |
+| Decisões | DEC-019..DEC-053 (35 decisões) registradas em `docs/decisoes.md` como provisórias (T00-03 `cf6a56d`, T00-04 `1f7101a`, T00-05 `54d89ad`), aguardando ratificação do PO (PND-020) | `grep -c` dos títulos DEC-019..DEC-053 em `docs/decisoes.md` → 35 |
+| Numeração de CA e RF | Renumeração da DEC-023 aplicada (T00-06, `db83ecb`): CA-019..CA-022 com o sentido de `docs/validacao.md` §2; lista operacional como CA-037..CA-054; RF-016 e RF-017 criados. As citações de CA-019 desta auditoria e de `docs/pendencias.md` já usam o sentido da §2 | `git grep -n "CA-0" -- docs/auditoria.md docs/pendencias.md` |
+| Continua ausente | Adaptadores, serviços, UI, worker, agendador, migrações e mocks concretos (`git ls-files implement/src` só lista `domain/`, `persistence/`, `replay/` e `simulation/`; `git ls-files mocks` só lista o README). VPS, Docker, Tailscale, Caddy, backups externos e Ollama sem evidência (PND-012/013/014; DEC-050, DEC-053) | `git ls-files` |
+
+Correções do estado declarado nas seções anteriores (o texto original foi mantido, com
+notas "Atualizado em 2026-11-02"):
+
+- "pendentes de versionamento" (§1), "versionamento pendente" (§2), "aguardam
+  commit/integração" (§5) e "sem commit/merge/push" (§6): superados pelos commits
+  `49cd26f` e `0e6d380`.
+- "10 testes" (§2 e §5): era a suíte de 2026-11-01, antes da preparação e do relógio;
+  hoje são 22.
+- "não há `.inp`" (§3) e "PostgreSQL operacional" ausente (§1): o `.inp` está
+  versionado; existe só o PostgreSQL de desenvolvimento.
+- Item 1 das próximas tarefas (§4): concluído.
+
+A mesma sincronização foi feita em `docs/pendencias.md` e em
+`docs/coordenacao-agentes.md`, cujo backlog (§6) passou a apontar para o
+`PROJECT_STATE.md`.

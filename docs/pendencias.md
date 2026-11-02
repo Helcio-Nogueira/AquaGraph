@@ -81,23 +81,30 @@ Este registro mapeia formalmente todas as incertezas, decisões dependentes de a
 - **Validação local:** EPS original de 168 h com EPANET 2.2, 169 amostras horárias, sem avisos/erros reportados; [manifesto detalhado](../implement/data/reference/net3/validation-detailed/manifest.json). Referência e resumos numéricos preservados entre execuções.
 - **Ambiente confirmado novamente:** Python 3.12.10 e WNTR 1.5.0 importáveis no venv; Net3 carregada com 97 nós e 119 ligações; pip check informou No broken requirements found. Nenhuma instalação necessária.
 - **Limitações:** 8 amostras de pressão negativa no nó 10, mínimo -0,6586295366 m em 47 h, preservadas para interpretação. Convergência numérica não é aceitabilidade operacional. Não existe conversão geográfica comprovada para WGS84.
-- **Encaminhamento:** Artefatos e esta atualização aguardam versionamento/integração. Adaptador hidráulico do produto, exportação completa das séries, PostgreSQL e replay permanecem pendentes; PND-017, PND-018 e PND-019 continuam abertas.
+- **Encaminhamento:** Artefatos e esta atualização aguardam versionamento/integração. Adaptador hidráulico do produto, exportação completa das séries, PostgreSQL e replay permanecem pendentes; PND-017, PND-018 e PND-019 continuam abertas. *Atualizado em 2026-11-02 — ver DEC-022: os artefatos estão versionados (`49cd26f`, `0e6d380`); continuam pendentes o adaptador hidráulico do produto e o replay persistente.*
 
 ### PND-017 e PND-018: Preparação do replay e ambiente de desenvolvimento
 - **PND-018:** Configuração aprovada pelo PO e registrada na DEC-017: 3600 s simulados para 60 s reais, consulta a cada segundo, pausa/retomada explícitas, conclusão sem loop.
-- **PND-017:** Esquema e invariantes registrados em contracts/replay-temporal.md antes da liberação operacional. PostgreSQL local preparado e verificado (DEC-018); ainda não há tabelas de replay aplicadas, cursor transacional, views restritas, worker ou agendador.
+- **PND-017:** Esquema e invariantes registrados em contracts/replay-temporal.md antes da liberação operacional. PostgreSQL local preparado e verificado (DEC-018); ainda não há tabelas de replay aplicadas, cursor transacional, views restritas, worker ou agendador. *Atualizado em 2026-11-02 — ver DEC-026: o PostgreSQL 17.11 dev também está instalado na máquina desta execução (`127.0.0.1:55432`, fora do repositório); as tabelas de replay continuam não aplicadas.*
 - **Preparação TNET3-03:** implement/data/prepared/net3/reference-v1 contém 169 amostras, 16.393 linhas nodais e 20.111 linhas de ligações, fonte simulado, unidades canônicas e hashes. Datas de demonstração explícitas; nenhuma alteração da referência.
 - **Núcleo TNET3-04 (parcial):** Relógio imutável isolado, com fator 60 e controle de consultas futuras testados em memória. Não substitui integração PostgreSQL nem comprova CA-019 integral.
 - **Verificação:** 22 testes Python aprovados; ambiente PostgreSQL local aprovado separadamente. Dados preparados ainda não foram importados para o banco.
 
 ### Atualização de 2026-11-02: decisões provisórias DEC-019..DEC-053
-- **Origem:** decisões provisórias registradas em `docs/decisoes.md` (DEC-019, política de provisórias), com o texto de `docs/plano/01-decisoes.md` §1.3; ações desta seção conforme `docs/plano/01-decisoes.md` §1.6 (tarefa T00-04). Nenhuma pendência foi resolvida por inferência silenciosa (`docs/coordenacao-agentes.md` §10): cada mudança de status cita a DEC que a provoca, e as DECs aguardam ratificação do PO (PND-020).
+- **Origem:** decisões provisórias registradas em `docs/decisoes.md` (DEC-019, política de provisórias), com o texto integral em `docs/decisoes.md` §2 (copiado da antiga §1.3 de `docs/plano/01-decisoes.md`, removida na T00-05); ações desta seção conforme `docs/plano/01-decisoes.md` §1.6 (tarefa T00-04). Nenhuma pendência foi resolvida por inferência silenciosa (`docs/coordenacao-agentes.md` §10): cada mudança de status cita a DEC que a provoca, e as DECs aguardam ratificação do PO (PND-020).
 - **PND-005:** Resolvida provisoriamente (2 h / 24 h em tempo simulado) pela DEC-036: leitura desatualizada quando `agora_simulado − leitura.timestamp > 2 h`; `sem_comunicacao` quando `agora_simulado − ultima_comunicacao > 24 h`; tudo medido em tempo simulado.
 - **PND-010 e PND-016:** os artefatos já estão versionados (`49cd26f`, `0e6d380`) — tarefa documental (DEC-022). O encaminhamento "aguardam versionamento/integração" do detalhamento de 2026-11-01 refere-se ao estado daquela data.
 - **PND-011:** dependência scikit-learn **decidida provisoriamente** (DEC-027/DEC-047); a **elegibilidade da base real continua aberta**; a F07 roda sobre base sintética rotulada e suas métricas não são evidência de desempenho. Este registro é pré-condição para instalar o scikit-learn na T07-09; sem ele, vale a CT-03.
 - **PND-012, PND-013 e PND-014:** continuam abertas; os artefatos de implantação são preparados sem execução (DEC-053).
 - **PND-017:** implementação local pelas tarefas TNET3-05 em diante (DEC-041).
 - **PND-019:** Resolvida provisoriamente quanto aos parâmetros (DEC-037: catálogo único de fixtures; DEC-038: gerador determinístico); a geração continua pendente.
+
+### Atualização de 2026-11-02: sincronização do estado (T00-07)
+- **Origem:** sincronização documental autorizada provisoriamente pela DEC-022 (item 5); fonte de verdade: o git. O histórico acima foi mantido, com notas "Atualizado em 2026-11-02".
+- **Net3:** não há mais pendência de versionamento nem bloqueio da Net3. O `.inp`, a licença, a proveniência e as evidências de validação estão versionados no commit `49cd26f`, e a preparação `reference-v1`, no `0e6d380` (PND-010 e PND-016 resolvidas tecnicamente). Continuam pendentes o adaptador hidráulico do produto (M8) e o replay persistente (PND-017).
+- **PostgreSQL:** 17.11 dev instalado nesta máquina (DEC-026); detalhes em `docs/auditoria.md` §7.
+- **Registro central:** este arquivo continua sendo o registro das PNDs; o estado das tarefas e os bloqueios em curso ficam no `PROJECT_STATE.md` (§4 e §6), conforme a DEC-022 (item 6).
+- **Numeração de CA (DEC-023):** as citações deste arquivo (CA-009 na PND-006/PND-008 e CA-019 na PND-017) já usam o sentido de `docs/validacao.md` §2; nenhuma renumeração foi necessária.
 
 ### PND-020: Ratificação das decisões provisórias DEC-019..DEC-053
 - **Responsável:** Helcio Nogueira.
