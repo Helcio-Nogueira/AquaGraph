@@ -19,7 +19,7 @@
 
 | Cap. | Arquivo | Conteúdo |
 |---|---|---|
-| 1 | [docs/plano/01-decisoes.md](docs/plano/01-decisoes.md) | DEC-019..DEC-053 provisórias (contexto, decisão, alternativas, consequências e como reverter), parâmetros de `regras-v1.toml`, PNDs novas, matriz "decisão do PO → DEC" e C-01..C-45 → DEC |
+| 1 | [docs/plano/01-decisoes.md](docs/plano/01-decisoes.md) | Tabelas das DEC-019..DEC-053 provisórias (§1.4–§1.12; o texto integral de cada DEC está em [docs/decisoes.md](docs/decisoes.md) §2 desde a T00-05): notas nas DECs antigas, parâmetros de `regras-v1.toml`, PNDs novas, itens a verificar, chave → DEC, resumo, matriz "decisão do PO → DEC", C-01..C-45 → DEC e reconciliações |
 | 2 | [docs/plano/02-arquitetura.md](docs/plano/02-arquitetura.md) | Árvore alvo de `implement/`, camadas e teste de arquitetura, interfaces Python, esquema PostgreSQL, papéis e privilégios, execução local no Windows e estratégia de testes |
 | 3 | [docs/plano/03-contrato-dados.md](docs/plano/03-contrato-dados.md) | Delta do contrato v1→v2, IDs canônicos da Net3, catálogo de fixtures FX-01..FX-22, taxonomia de proveniência, alinhamento temporal, gerador de mocks e regras de validação |
 | 4 | [docs/plano/04-visual-telas.md](docs/plano/04-visual-telas.md) | Princípios de design, tokens, tema do Streamlit e CSS, componentes, mapa esquemático em pydeck, wireframes das duas telas, textos canônicos, estados de tela, acessibilidade, testes de UI e capturas |

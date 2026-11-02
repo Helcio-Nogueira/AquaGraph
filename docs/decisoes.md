@@ -206,15 +206,16 @@ Quando uma DEC mistura os dois status, cada item indica o seu (DEC-019, item 2).
 - **Limite:** PostgreSQL de desenvolvimento disponível não equivale a replay integrado nem resolve PND-017 operacionalmente.
 - **Atualização (2026-11-02):** Segunda instância de desenvolvimento na máquina do colaborador, com evidência separada (DEC-026).
 
-> **DEC-019 em diante — série de decisões provisórias (registrada em 2026-11-02).** Texto copiado de
-> `docs/plano/01-decisoes.md` (§1.3) nas tarefas T00-03 (governança e fundação: DEC-019..DEC-027 e DEC-040),
-> T00-04 (dados, domínio e replay: DEC-028..DEC-039 e DEC-041..DEC-043) e T00-05 (features, UI e escopo).
+> **DEC-019 em diante — série de decisões provisórias (registrada em 2026-11-02).** Texto copiado da
+> antiga §1.3 de `docs/plano/01-decisoes.md` nas tarefas T00-03 (governança e fundação: DEC-019..DEC-027 e DEC-040),
+> T00-04 (dados, domínio e replay: DEC-028..DEC-039 e DEC-041..DEC-043) e T00-05 (features, UI e escopo:
+> DEC-044..DEC-053). A série DEC-019..DEC-053 está completa, sem números vagos nem descartados, e o texto
+> das DECs vive **só** aqui: desde a T00-05, `docs/plano/01-decisoes.md` guarda apenas as tabelas §1.4–§1.12 (DEC-022).
 > O status de cada item segue a §1 deste documento; quando uma DEC mistura status, cada item indica o seu.
 > Nestas entradas, "cap. N" designa o capítulo `docs/plano/0N-*.md` do plano mestre
 > ([PLANO_MESTRE.md](../PLANO_MESTRE.md)), e os caminhos `src/…` e `tests/…` são relativos a `implement/` (DEC-024). Os parâmetros numéricos provisórios ficam em
 > `implement/config/regras-v1.toml` (DEC-019). O mapa de reversão (commits e arquivos por DEC) está na §9 do
-> `PROJECT_STATE.md`. Os números faltantes não estão vagos nem foram descartados: as DEC-044..DEC-053 entram
-> na T00-05, depois da DEC-043.
+> `PROJECT_STATE.md`.
 
 ### DEC-019: Política de decisões provisórias
 
@@ -1406,3 +1407,510 @@ C:\Users\lucas\.venvs\aquagraph\Scripts\python.exe -B implement\tools\verificar_
 - **Consequências:** a Tela 2 não revela o futuro (RNF-014), e as comparações crescem a cada nova execução, à medida que o replay avança.
 - **Artefatos afetados:** `src/services/simulation_service.py`, `src/services/scenario_diff.py`, spec da F05 §4.4, `regras-v1.toml`.
 - **Como reverter:** `horizonte = "completo"`.
+
+### DEC-044: F04: estruturas de investigação e indistinguibilidade calculada
+
+- **Chave:** `f04-investigacao`
+- **Status:** Provisória — aguarda ratificação do PO (decisão do PO nº 14), adotada pela decisão 1 do usuário (DEC-019).
+- **Responsável:** proposta do executor (agente de implementação no Papel 1), por autorização do colaborador.
+- **Data:** 2026-11-02.
+- **Ratificação:** Helcio Nogueira (PO).
+- **Contexto:** C-21.
+  - O plano da F04 (`:28-53`) define `Evidencia`/`Hipotese`/`Recomendacao` diferentes do contrato §2.7.
+  - `confianca` e `score` são "probabilidade" no contrato, mas a F04 diz que as hipóteses **não** são probabilidades.
+  - CA-007 exige `hipoteses_indistinguiveis`.
+  - O plano diz que as hipóteses "não são geradas algoritmicamente", enquanto o RF-004 pede "teste de serviço".
+  - Limiar: 0,1 mca no mock × "ruído dos sensores" no CA-007.
+- **Decisão:**
+  1. **Estruturas** (contrato v2, DEC-032 h):
+     - `Hipotese.evidencias_favor/evidencias_contra/informacoes_ausentes: list[str]`;
+     - `Evidencia` com campos opcionais `sensor_id`, `valor`, `unidade`, `desvio` e `referencia_desvio`;
+     - o enum `Evidencia.tipo` ganha `inspecao` (laudos da F08) e mapeia os valores da spec (`leitura_anomala` → `leitura`; `evento_operacional` → `evento`; `informacao_ausente` não é evidência e vai para `informacoes_ausentes`);
+     - `Ocorrencia.recomendacoes: list[Recomendacao{tipo ∈ {investigar_simulador, inspecao_campo, adicionar_medicao}, descricao, evidencias_suporte, limitacoes, informacoes_ausentes, parametros}]` (cap. 3 §3.3.11).
+
+     O `OccurrenceDetail` do plano é a própria `Ocorrencia` v2 com as referências resolvidas.
+  2. **Semântica:**
+     - `Hipotese.confianca` = "suporte relativo não calibrado (0–1)". A UI **não** a exibe nem ordena por ela; as hipóteses aparecem em ordem estável, por ID.
+     - `TrechoCandidato.score` = "pontuação relativa não calibrada". **Quando há score**, ordena os candidatos, exibidos como posição (1º, 2º…) com o selo "Não calibrado". **Quando todos os scores são nulos** (caso da `OCO-2026-001`, cujos candidatos vêm do catálogo), os candidatos aparecem em ordem de ID com o rótulo "Lista não ordenada", nunca como 1º/2º.
+     - Só as descrições do contrato mudam; os nomes ficam.
+  3. **Indistinguibilidade calculada** por `OccurrenceInvestigationService.assess_hypotheses(ocorrencia_id)` (motor A, `DiagnosticEngine`), com o algoritmo em `src/analysis/indistinguishability.py` e o resultado gravado como `ComparacaoCenarios` (`comparacao_id` na ocorrência):
+     - **Quem dispara e quando.** Uma tarefa `avaliacao_hipoteses` (handler novo, DEC-032 grupo m), com `chave_idempotencia = "hipoteses:{ocorrencia_id}:{min(limite_amostra)}"`. Ela é enfileirada automaticamente ao fim de cada tarefa `simulacao` de cenário ligado a uma hipótese (`Cenario.hipotese_id`) e pela ação explícita "Reavaliar Hipóteses". Calcula a comparação em [0, min(limite_amostra_i, cursor)] e grava a `ComparacaoCenarios` e uma nova versão da ocorrência. Nada é gravado durante a renderização: a UI só lê `hipoteses_indistinguiveis` e, quando é `null`, mostra "Não avaliado — execute os cenários das hipóteses".
+     - Para cada par de hipóteses com `cenarios_associados`, calcula Δ_s = max_t |X_h1(t,s) − X_h2(t,s)| em cada sensor existente, ativo e não virtual *s*, com t ∈ [0, cursor] (DEC-043). Com o cursor em −1 não há horizonte: a tarefa termina sem gravar e a ocorrência continua "não avaliada".
+     - O par é **indistinguível** se Δ_s < limiar em **todos** os sensores. Limiares em `[discriminacao]`, compartilhados com a F06: pressão **0,2 mca**, vazão **1,0 L/s**.
+     - `hipoteses_indistinguiveis = true` se houver pelo menos um par nessa condição; o serviço lista os pares, e `null` significa "não avaliado".
+     - Quando verdadeiro, a ocorrência recebe as recomendações `adicionar_medicao` (→ F06) e `investigar_simulador`, com o texto "Hipóteses indistinguíveis com a instrumentação atual" (DEC-051).
+  4. **Origem das hipóteses no MVP:** catálogo de fixtures (`OCO-2026-001`) ou candidatos da F10. Nenhum texto é gerado livremente.
+  5. **Origem da detecção.** Novo `Ocorrencia.origem_deteccao ∈ {automatica, manual, campo}` (telemetria conta como `automatica`). `fonte` continua livre. A linguagem é de investigação, nunca "provável vazamento".
+- **Alternativas consideradas:**
+  - Flag vinda do mock (plano F04): não satisfaz o teste de serviço do RF-004.
+  - Pontuação bayesiana: probabilidade não calibrada, fora do escopo.
+- **Consequências:** o CA-007 é verificado pelo motor na Net3 (FX-20: H1 no `T-151`, H2 no `N-15`).
+- **Artefatos afetados:** `contracts/README.md` §2.7, §5.2-A, §5.4 (`avaliacao_hipoteses`); `src/analysis/indistinguishability.py`; `src/services/occurrence_investigation.py`; `src/tasks/handlers.py` (`avaliacao_hipoteses`); `src/services/network_query.py`; `src/ui/components/occurrence_investigator.py`; plano e tasks da F04; `tests/test_indistinguishable.py`.
+- **Como reverter:** limiares no TOML; o cálculo fica isolado no `DiagnosticEngine`.
+
+### DEC-045: F05: estado pendente, ações, execução, interfaces e parecer
+
+- **Chave:** `f05-cenarios`
+- **Status:** Provisória — aguarda ratificação do PO (decisão do PO nº 15), adotada pela decisão 1 do usuário (DEC-019).
+- **Responsável:** proposta do executor (agente de implementação no Papel 1), por autorização do colaborador.
+- **Data:** 2026-11-02.
+- **Ratificação:** Helcio Nogueira (PO).
+- **Contexto:** C-22, C-16.
+  - Não existe estado "pendente" em `Cenario.status`.
+  - As ações divergem entre o CA-006 e a F05.
+  - Parecer técnico sem entidade.
+  - Três interfaces diferentes (`execute_or_load`, `execute_scenario`, `run_simulation`).
+  - Adaptadores sobrepostos (T01-05 × T05-02 × `prepare_reference`).
+  - Síncrono × worker; payload de "Investigar no simulador" indefinido; ciclo F04 ↔ F05.
+- **Decisão:**
+  1. **"Pendente" é derivado, não gravado.** `SimulationService.scenario_view(cenario_id).estado_resultado ∈ {pendente_execucao, em_execucao, falhou, simulado, ilustrativo}`:
+     - `pendente_execucao`: `status ∈ {rascunho, pronto}`, sem resultado e sem tarefa ativa;
+     - `em_execucao`: tarefa pendente ou executando;
+     - `falhou`: a última tarefa falhou (mensagem visível);
+     - `simulado`: há resultado `simulado` (rótulo de UI "Calculado — Net3/WNTR");
+     - `ilustrativo`: só há resultado `ilustrativo`.
+
+     `Cenario.status` ganha `em_execucao` e `falhou` (máquina de estados no cap. 3 §3.3.13-M); "pendente" continua derivado. A UI mostra "Resultado Pendente de Execução" sem zeros (CA-006).
+
+     O estado **entra no contrato v2**: `VisaoCenario` (`cenario_id`, `estado_resultado`, `tarefa_id`, `mensagem`) passa a ser tipo de serviço do §5, com o enum acima (cap. 3 §3.3.17).
+
+     **Desvio da resolução recomendada (C-22), só de forma.** A recomendação pedia "estado 'pendente de execução' no contrato v2" sem dizer se gravado ou derivado. Aqui ele é valor **derivado** de `VisaoCenario.estado_resultado` e **não** um valor de `Cenario.status`. Justificativa: um status gravado precisaria de reconciliação a cada resultado ou tarefa, e um resultado ilustrativo não muda o status (o cenário segue pendente de execução real). Custo de reversão **baixo**: acrescentar `pendente_execucao` ao enum de `Cenario.status` é mudança MINOR, num único passo TCV. Listado na PND-020.
+  2. **Ações:**
+     - "Executar Simulação": sempre disponível para alterações suportadas;
+     - "Carregar Resultado Ilustrativo": só quando existe resultado ilustrativo para o cenário em `mocks/hidraulica/resultados_ilustrativos.json`, e sempre com o selo.
+  3. **Execução.**
+     - Tarefa persistente `simulacao` (origem `interface`), executada pelo worker, no processo filho, via `SimulationService.run_simulation(cenario_id, limite_amostra)` sobre o `WNTRSimulationAdapter`.
+     - Limites: `timeout_s=120` e `limite_tentativas=2`, só para erros transitórios. Não convergência ou parâmetros inválidos → `falhou` com mensagem descritiva, sem nova tentativa.
+     - Enquanto a tarefa estiver em execução, a UI acompanha com `st.fragment(run_every=2)`.
+     - Testes unitários usam `[simulacao] modo="sincrono"`.
+  4. **Interfaces unificadas:**
+     - `SimulationEngine.run_simulation(cenario_id, limite_amostra) -> ResultadoSimulacao` (cabeçalho da execução + `SerieResultado`; cap. 3 §3.3.17), implementado por `SimulationService` (`src/services/simulation_service.py`) sobre o `WNTRSimulationAdapter`;
+     - o carregamento do modelo e a conversão de unidades são compartilhados com `prepare_reference` (refatorados para `src/simulation/extracao.py`; cap. 2 §2.2.3);
+     - `SimulationService`: `create_alternative_scenario(...)`, `request_execution(cenario_id) -> AnalyticalTask`, `scenario_view(cenario_id)`, `compare_scenarios(cenario_ids, horizonte) -> ComparacaoCenarios`, `load_illustrative(...)` e `save_technical_opinion(...)` (assinaturas no cap. 2 §2.5.5);
+     - `AlteracaoCenario` = `Alteracao` do contrato;
+     - o T01-05 (JSON) fica restrito a cenários mock e resultados ilustrativos.
+  5. **Comparação** (`src/services/scenario_diff.py`):
+     - ΔP(t) = P_alt − P_ref (mca) nos nós e ΔQ(t) = Q_alt − Q_ref (L/s) nas ligações;
+     - variação percentual = 100·Δ/|ref| só quando |ref| ≥ 0,1; senão, "—";
+     - resumo por elemento: max|Δ| no horizonte (DEC-043) e valor no cursor;
+     - mapa com escala divergente centrada em 0; curvas da referência em linha contínua e da alternativa tracejada;
+     - tolerância nos testes: 1e-6.
+  6. **Parecer técnico.** Nova entidade append-only `ParecerTecnico` (cap. 3 §3.3.16-D: `cenario_ids` ≥ 1, `comparacao_id`, `ocorrencia_id`, `conclusoes`, `limitacoes`, `autor`, `criado_em`, `versao`, `substitui_id`), escrita pelo operador; nada é gerado automaticamente.
+  7. **"Investigar no Simulador" (da F04).**
+     - Payload (cap. 3 §3.3.13): `{ocorrencia_id, hipotese_ids, trechos_candidatos, limite_amostra}`, só IDs e o cursor, sem valores hidráulicos; guardado em `st.session_state["contexto_investigacao"]`, com o query param `?ocorrencia=<id>` para link direto.
+     - A Tela 2 **reabre** os `cenarios_associados` que a hipótese já tem (na `OCO-2026-001`, `C-ALT-01` para H1 e `C-ALT-02` para H2), para não duplicar cenários nem desligar a Tela 2 da comparação da F04. Só para hipótese **sem** cenário associado ela cria um **rascunho**, preenchido a partir de `Hipotese.localizacao_ids` (vazamento → `trecho/vazamento_ls`; consumo → `no/demanda_adicional_ls`), com a magnitude em branco e nunca executado automaticamente.
+     - Cenário executado com `hipotese_id` dispara, ao fim da tarefa `simulacao`, a `avaliacao_hipoteses` da ocorrência (DEC-044, item 3).
+     - T04-04 depende de T05-05; a F05 não depende da F04 (a semente é opcional), então não há ciclo.
+  8. **Isolamento (CA-020).** Resultados da Tela 2 ficam em tabelas próprias (`scenario_runs`, `scenario_node_results`, `scenario_link_results`), sem acesso de escrita às tabelas do replay, às leituras ou aos alertas.
+- **Alternativas consideradas:**
+  - Execução síncrona na UI (≈0,15 s): mais simples, mas perde rastreio e não atende o CA-043.
+  - Valor novo `pendente_execucao` no enum de `Cenario.status` (leitura literal da resolução recomendada do C-22): desnecessário, porque o estado é derivado; desvio de forma declarado no item 1.
+- **Consequências:** Etapa B (WNTR real nos cenários) com distinção clara entre calculado e ilustrativo.
+- **Artefatos afetados:** `src/simulation/wntr_adapter.py`, `src/simulation/extracao.py`, `src/simulation/preparation.py` (refatoração sem mudar a saída: testes de hash), `src/services/simulation_service.py`, `src/services/scenario_diff.py`, `src/ui/pages/` (Tela 2), plano e tasks da F05, `tests/test_scenario_pending.py`.
+- **Como reverter:** `[simulacao] modo`. As interfaces ficam estáveis atrás de `SimulationEngine`.
+
+### DEC-046: F06: limiares, estatística, múltiplos cenários e ActiveSensing
+
+- **Chave:** `f06-sensores`
+- **Status:** Provisória — aguarda ratificação do PO (decisão do PO nº 16), adotada pela decisão 1 do usuário (DEC-019).
+- **Responsável:** proposta do executor (agente de implementação no Papel 1), por autorização do colaborador.
+- **Data:** 2026-11-02.
+- **Ratificação:** Helcio Nogueira (PO).
+- **Contexto:** C-23.
+  - Limiar: 0,5 mca no plano × 0,2 no CA-008 × 0,1 no mock.
+  - A assinatura só aceita `node_id`, embora a spec permita trecho e ΔQ.
+  - Estatística temporal e agregação para mais de 2 cenários indefinidas; a base também (mocks × Net3).
+  - RF-011/CA-016 → T06-08 inexistente.
+- **Decisão:**
+  1. **Base:** resultados Net3/WNTR dos cenários comparados (F05), no horizonte da DEC-043.
+  2. **Limiares** em `[discriminacao]`, compartilhados com a F04: pressão **0,2 mca** (CA-008 canônico; substitui o 0,5 do plano), vazão **1,0 L/s**.
+  3. **Estatística:** Δ_par = max_t |X_a(t) − X_b(t)| no ponto candidato (pressão no nó; vazão na ligação).
+  4. **Dois ou mais cenários.** Avaliam-se todos os pares *P*.
+     - *D_exist* = pares já discriminados por algum sensor existente;
+     - *D_novo* = pares discriminados pelo ponto candidato;
+     - `ganho_observabilidade = |D_novo \ D_exist| / |P \ D_exist|`, ou 0 se não sobrar par a discriminar (justificativa: "pares já discriminados pela instrumentação atual");
+     - `sem_ganho = (ganho == 0)`.
+  5. **Assinatura** (§5.2-B v2; cap. 3 §3.3.17): `evaluate_virtual_sensor(localizacao_id, tipo_sensor: Literal["pressao","vazao"], cenario_ids, horizonte: IntervaloTempo) -> RecomendacaoSensor`, com ≥ 2 cenários. Pressão → nó; vazão → trecho.
+  6. **Saída:**
+     - `tipo_recomendacao="instalacao"`;
+     - `prioridade`: `alta` se ganho ≥ 0,5 (`[f06] prioridade_alta_min`); `media` se 0 < ganho < 0,5; `baixa` se `sem_ganho`;
+     - `justificativa` com a frase canônica do CA-008 quando `sem_ganho`;
+     - `limitacoes` (ex.: "Acústica fora do cálculo no MVP"; "Sem ruído instrumental modelado; o limiar representa a resolução do instrumento");
+     - `dados_ausentes`.
+  7. **Física intocada.** O sensor virtual nunca altera a hidráulica (T06-06).
+  8. **RF-011/CA-016 entram no escopo** como as últimas tarefas da F06:
+     - T06-07: `modalidade ∈ {investigacao, planejamento}` e `objetivo ∈ {discriminacao, cobertura}` na recomendação; o modo planejamento ranqueia candidatos sobre um conjunto de cenários;
+     - T06-08: teste de independência — a seleção é feita no conjunto A e o ganho relatado é avaliado num conjunto B disjunto.
+
+     Se o marco estourar, T06-07/08 são as primeiras a serem adiadas, com registro.
+- **Alternativas consideradas:**
+  - Limiar de 0,5 mca: contradiz o CA-008.
+  - Média de |Δ|: dilui diferenças transitórias.
+- **Consequências:** o CA-008 é verificado com a FX-07 (`N-60`) e o caso positivo com a FX-08 (`N-15`).
+- **Artefatos afetados:** `src/services/sensor_evaluation.py`; contrato v2 (§2.12, §5.2-B); plano e tasks da F06 (+T06-07/08); `docs/validacao.md` (CA-008, CA-016); `tests/test_sensor_no_gain.py`, `tests/test_virtual_sensor_invariance.py`.
+- **Como reverter:** parâmetros no TOML.
+
+### DEC-047: F07: modelo preditivo sobre base sintética, não validado
+
+- **Chave:** `f07-modelo`
+- **Status:** Provisória — aguarda ratificação do PO (decisão do PO nº 12), adotada pela decisão 1 do usuário (DEC-019). A **PND-011 continua aberta quanto à elegibilidade da base real**; a parte "registrar decisão sobre dependência scikit-learn" fica decidida provisoriamente aqui e na DEC-027 (`docs/plano/01-decisoes.md` §1.6).
+- **Responsável:** proposta do executor (agente de implementação no Papel 1), por autorização do colaborador.
+- **Data:** 2026-11-02.
+- **Ratificação:** Helcio Nogueira (PO).
+- **Contexto:** C-19 (bloqueante).
+  - A DEC-008 (Aceita) prevê Random Forest e análise de sobrevivência, com horizonte de 12 meses, divisão temporal e explicabilidade, e cita o scikit-learn.
+  - `produto.md` §4.C e Regra 4 ("regra aberta") e `arquitetura.md` §7 ("fórmula ponderada") são anteriores.
+  - Indefinidos: fórmula do ajuste de incerteza (DEC-014 não define), mapeamento score → categoria → faixas, texto do selo, consequência, base e data T, SHAP.
+  - Idade: "ano corrente" × "data de referência"; x5 "vizinhança" × DEC-008; evento de falha sem marcador.
+- **Decisão:**
+  1. **Abordagem.** A DEC-008 prevalece, e os textos antigos são conciliados como "propensão não calibrada, explicável e auditável".
+     - Modelo: `RandomForestClassifier` (scikit-learn 1.9.1) com `random_state=20261101`, `n_estimators=300`, `min_samples_leaf=5`, `class_weight="balanced"` (`[f07]`).
+     - **Análise de sobrevivência não entra no MVP**: a DEC-008 fica atendida em parte, e a pendência é registrada (PND-022).
+  2. **Base sintética** do gerador (DEC-038): 117 tubulações (bombas excluídas), falhas de 2006-01-01 até a data de referência (exclusive), pelo processo do cap. 3 §3.8.5.
+     - `dataset_id="net3-falhas-sinteticas-v1@<sha256 do manifesto de mocks>"`;
+     - `modelo_id="f07-rf-sintetico-v1"`;
+     - `fonte="modelo_demonstrativo_nao_validado"`.
+  3. **Divisão temporal**, com data de referência **R = 2026-11-01T00:00Z** e corte **T = 2025-11-01T00:00Z**:
+     - **treino:** cortes anuais c ∈ {2015-11-01, …, 2024-11-01}; atributos com dados < c; rótulo = falha em [c, c+12 m), sempre com c+12 m ≤ T;
+     - **teste:** atributos em T (dados < T); rótulo em [T, T+12 m);
+     - **exibição:** atributos em R, com o modelo treinado só com rótulos ≤ T.
+
+     Novo treino só pela tarefa versionada `treinamento`.
+  4. **Atributos** (DEC-008):
+     - material (one-hot, incluindo `desconhecido`);
+     - idade = ano(c) − `ano_instalacao`;
+     - `diametro_mm`, `extensao_m`;
+     - número de intervenções anteriores **no próprio trecho** (sem vizinhança, como na DEC-008);
+     - pressão média = média de (P_montante + P_jusante)/2 na simulação de referência. É uma **propriedade do modelo hidráulico**, de proveniência `simulado`, e não uma observação posterior a R.
+  5. **Imputação conservadora**: nunca reduz o risco (quantis em `[f07]`: `imputacao_idade_quantil`, `imputacao_diametro_quantil`, `imputacao_extensao_quantil`, `imputacao_historico_quantil`).
+     - idade ausente → P75 das idades observadas;
+     - diâmetro ausente → P25;
+     - extensão ausente → mediana;
+     - material ausente → categoria `desconhecido`;
+     - histórico indisponível → P75 das contagens.
+  6. **Saída:**
+     - `propensao_falha_12m` = `predict_proba` (não calibrada; `calibrado=false`);
+     - `ajuste_incerteza = min(0,30; 0,10 × n_ausentes)`, contando material, ano de instalação, diâmetro, extensão e histórico; material com origem `estimativa` não conta como ausente;
+     - `score_prioridade = min(1; propensão + ajuste_incerteza)`.
+     - **Categoria por posição** entre as 117 tubulações:
+
+| Faixa do ranking | Categoria |
+|---|---|
+| 10% do topo | `critica` |
+| próximos 15% | `alta` |
+| próximos 25% | `media` |
+| próximos 25% | `baixa` |
+| 25% finais | `insignificante` |
+
+     - **Piso:** com `incerteza_cadastral ∈ {alta, indeterminada}`, a categoria é no mínimo `media`. É isso que garante o CA-009.
+     - **`incerteza_cadastral`**, justificada por `fatores_ausentes`:
+       - 0 ausentes → `baixa`;
+       - 1 ausente, ou material estimado → `media`;
+       - 2 ou mais → `alta`;
+       - trecho sem nenhum registro cadastral no mock GIS → `indeterminada`.
+     - `validade_ate = data_avaliacao + 30 dias`.
+  7. **Explicabilidade** sem SHAP:
+     - global: `feature_importances_`;
+     - local: ablação — contribuição_j = p(x) − p(x com o atributo j trocado pela mediana ou moda da população), gravada em `fatores`;
+     - mais `fatores_ausentes` e o `ajuste_incerteza` exposto.
+  8. **Consequência estimada** (campo v2), por quantis de |Q| médio da simulação de referência: ≥ P75 → `alta`; ≥ P50 → `media`; abaixo → `baixa`; sem dado → `indeterminada` (quantis em `[f07]`: `consequencia_quantil_alta`, `consequencia_quantil_media`). **Não** entra no score: nenhum produto de risco é inventado.
+  9. **Evento de falha** (definição do cap. 3 §3.3.12): propriedade derivada `Intervencao.evento_falha`, verdadeira quando `motivo ∈ {rompimento, vazamento}` **e** `tipo ∈ {reparo_pontual, substituicao_trecho}`, com o campo novo `Intervencao.motivo` do contrato v2 (DEC-032, grupo i). É assim que o gerador produz o histórico (cap. 3 §3.8.5: cada falha vira OS `reparo_pontual` com motivo `vazamento` ou `rompimento`, sem `Inspecao` nem `Ocorrencia`). O vínculo `Inspecao` → `Ocorrencia` é opcional e não entra na definição; exigi-lo deixaria a base de treino sem nenhum rótulo. A T07-09 testa que as contagens de eventos de treino e de teste batem com as do manifesto de mocks (no experimento de planejamento: 157 antes de T e 9 no ano de teste; a verificar no gerador).
+  10. **Exibição na Tela 1.** A fila é exibida, não ocultada:
+      - selo permanente "Modelo demonstrativo — histórico sintético, não validado em rede real";
+      - selo de incerteza por linha (DEC-051);
+      - faixas no mapa "Alta" (`critica`/`alta`), "Média" e "Baixa" (`baixa`/`insignificante`), com hachura "Incerteza alta";
+      - propensão com 2 casas decimais, rotulada "não calibrada"; sem "%", sem R$, sem "99%".
+  11. **Avaliação no teste** [T, T+12 m): ROC AUC, precisão@10%, recall@10% e Brier (descritivo), comparados com um ranking só por idade. Relatório `implement/reports/f07-avaliacao-sintetica.md` com o aviso "sintético — não valida desempenho real".
+  12. **Execução:** tarefas `treinamento` (manual) e `priorizacao` (diária e sob demanda) no worker. **Nenhum modelo é serializado** (sem `pickle` nem `joblib`, que é baseado em pickle). O treino é determinístico (`random_state` fixo) e barato (117 tubulações × 10 cortes), então:
+      - a `treinamento` grava em JSON, no diretório de artefatos e com hash em `AnalysisArtifact`, só os parâmetros, o `dataset_id` (hash do manifesto de mocks), as importâncias, as métricas e o hash das importâncias;
+      - a `priorizacao` reconstrói o modelo a partir do **mesmo** dataset versionado e dos mesmos parâmetros e confere o hash das importâncias com o do artefato antes de pontuar; se divergir, falha com mensagem, sem pontuar.
+
+      Isso não é retreino automático (agents/README.md): nenhum dado novo entra no modelo; a reconstrução reproduz o artefato registrado.
+- **Alternativas consideradas:**
+  - Fórmula ponderada (`produto.md`): contraria a DEC-008, que é Aceita.
+  - Ocultar a fila até a PND-011: o usuário incluiu a F07 no escopo.
+  - SHAP: dependência extra.
+  - Sobrevivência com `scipy.stats`: adiada.
+- **Consequências:** a F07 é demonstrável, honesta (não validada) e auditável. CA-009 é verificado com a FX-10 (`T-169`).
+- **Artefatos afetados:** `src/analysis/predictive_models.py`, `src/services/priority_service.py`, `regras-v1.toml` (`[f07]`), contrato v2 §2.13 e §5.2-C, spec/plan/tasks da F07, `docs/produto.md` §4.C/Regra 4, `docs/arquitetura.md` §7, PND-011/022, `tests/test_priority_incomplete.py`, `tests/test_priority_explain.py`, e `agents/README.md` (Fronteira F07, `:152`, que hoje condiciona o Random Forest a "dados históricos elegíveis" e proíbe tratar mocks como evidência de desempenho), com a nota: "Provisoriamente (DEC-047): RF treinado em base sintética rotulada, sem dados elegíveis; as métricas não são evidência de desempenho".
+- **Como reverter:** parâmetros no TOML; o modelo pode ser trocado atrás da interface `PredictiveFailureModel`.
+
+### DEC-048: F08: enums canônicos, transições, justificativa e versões de laudo
+
+- **Chave:** `f08-estados`
+- **Status:** Provisória — aguarda ratificação do PO (decisão do PO nº 13), adotada pela decisão 1 do usuário (DEC-019).
+- **Responsável:** proposta do executor (agente de implementação no Papel 1), por autorização do colaborador.
+- **Data:** 2026-11-02.
+- **Ratificação:** Helcio Nogueira (PO).
+- **Contexto:** C-20.
+  - As specs F02/F04/F08 usam `detectada`; o contrato e o código, `aberta`.
+  - O resultado da inspeção e o tipo de reparo divergem entre spec e contrato.
+  - Transições incompletas; justificativa sem campo; laudo sem versão.
+  - `OccurrenceInvestigationService` não está definido.
+  - "Atualiza cadastro" (arquitetura `:288`) × "só histórico" (spec).
+- **Decisão:**
+  1. **Os enums do contrato** (implementados e testados) **são canônicos.** Tabela de equivalência a partir das specs:
+     - `detectada` → `aberta`;
+     - `confirmado` → `vazamento_confirmado` | `ruptura_confirmada` (o operador escolhe);
+     - `nao_encontrado` → `normal`;
+     - `inconclusivo` → `inconclusivo`;
+     - `outro_problema` → `anomalia_detectada`;
+     - `reabilitacao` → `revestimento`.
+  2. **Transições** (módulo `src/domain/ocorrencia_transicoes.py`):
+
+| De | Gatilho | Para | Exigência |
+|---|---|---|---|
+| `aberta` | operador inicia a investigação, ou primeira inspeção registrada | `em_investigacao` | — |
+| `aberta` / `em_investigacao` | inspeção `vazamento_confirmado` ou `ruptura_confirmada` | `confirmada` | — |
+| `confirmada` | intervenção `reparo_pontual`, `substituicao_trecho` ou `revestimento` com status `concluida` | `resolvida` | `timestamp_resolucao = data_fim` |
+| `aberta` / `em_investigacao` | inspeção `normal` | `descartada` | justificativa obrigatória (≥ 10 caracteres, `[f08] justificativa_min_caracteres`) |
+| `aberta` / `em_investigacao` | inspeção `inconclusivo` | `em_investigacao` | recomendação de método alternativo (CA-010) |
+| `aberta` / `em_investigacao` | inspeção `anomalia_detectada` | `em_investigacao` | recomendação "registrar nova ocorrência para o problema encontrado" |
+| `resolvida`, `descartada` | — | (terminais; sem reabertura) | nova ocorrência, se necessário |
+
+  3. **Histórico append-only.** Toda transição acrescenta uma `TransicaoStatus` (`de`, `para`, `em`, `por`, `justificativa`, `inspecao_id`, `intervencao_id`) à lista `Ocorrencia.historico_status`, gravada como nova versão da ocorrência (cap. 3 §3.3.11). O status corrente é a última transição.
+  4. **Laudos imutáveis.** Uma correção cria **nova** `Inspecao` com `versao = n+1` e `substitui_id`. O `PipeDetail` mostra a versão vigente, com acesso às anteriores.
+  5. **Cadastro: só histórico.** A `Intervencao` é acrescentada (com `material_utilizado` e `diametro_instalado_mm`); o `Trecho` não é sobrescrito no MVP. Corrige `arquitetura.md:288`.
+  6. **Serviços.** `FieldResultService` (`src/services/field_result_service.py`) cuida de registros e transições. O `OccurrenceInvestigationService` da F08 é o motor A (`src/services/occurrence_investigation.py`; cap. 2 §2.4).
+  7. **Recomendação após inconclusivo** (`src/services/inspection_suggestion.py`) sai de uma tabela por `tipo_inspecao`. Acústica → "Recomenda-se reagendamento em período noturno ou realização de correlação acústica." (DEC-051).
+  8. Inspeção sem ocorrência é permitida (`ocorrencia_id` nulo) e não gera transição.
+- **Alternativas consideradas:**
+  - Enums das specs: quebrariam um contrato implementado e testado.
+  - Atualizar o status no lugar, sem histórico: viola "laudos preservados".
+- **Consequências:** CA-010 e o ciclo Detecta → Aprende (T08-07) ficam testáveis.
+- **Artefatos afetados:** contrato v2 (§2.7–2.9 + `TransicaoStatus`), specs e planos F02/F04/F08, `src/domain/ocorrencia_transicoes.py`, `src/services/field_result_service.py`, `src/services/inspection_suggestion.py`, `tests/test_inspection_inconclusive.py`, `tests/test_full_cycle.py`.
+- **Como reverter:** a tabela de transições fica num único módulo.
+
+### DEC-049: F10: experimental, baseline de regras e eventos de vazamento independentes
+
+- **Chave:** `f10-escopo`
+- **Status:** Provisória — aguarda ratificação do PO (decisão do PO nº 18), adotada pela decisão 1 do usuário (DEC-019).
+- **Responsável:** proposta do executor (agente de implementação no Papel 1), por autorização do colaborador.
+- **Data:** 2026-11-02.
+- **Ratificação:** Helcio Nogueira (PO).
+- **Contexto:** C-25.
+  - O SDD põe a F10 em escopo; roadmap e coordenação, não ("bloqueada por dados").
+  - `ResultadoDeteccao`/`IntervaloTempo` não estão definidos.
+  - T10-01 está pendente.
+  - O RF só entra "após dependência e dataset elegível" (plano `:15`).
+  - A decisão 6 do usuário inclui a F10 experimental.
+- **Decisão:**
+  1. **Escopo.** A F10 entra **como experimental**, depois de F01–F08 e da infraestrutura local:
+     - T10-01, T10-02, T10-04, T10-06 e T10-07 seguem o plano;
+     - T10-03 (candidato RF) e T10-05 só depois de existir o conjunto de eventos independentes, no mesmo marco, por último, com o scikit-learn já aprovado (DEC-027).
+  2. **Definições da T10-01:**
+     - unidade de análise = setor `net3` × amostra horária;
+     - janela = **6 amostras** (6 h simuladas);
+     - entradas = leituras **liberadas** dos sensores do catálogo (RNF-014) + a série de referência no mesmo índice;
+     - rótulos = existência de evento de vazamento ativo na janela, usados só na avaliação, nunca na inferência.
+  3. **Eventos independentes** (especificação completa no cap. 3 §3.8.8).
+     - 60 simulações independentes de 168 h (45 com vazamento + 15 de controle), com `semente_eventos=20261102`: nó de vazamento sorteado entre 85 junções elegíveis, vazão constante U(2, 15) L/s a partir de um início sorteado, variabilidade diária de demanda e ruído de medição sintéticos e rotulados.
+     - **Classe `sintetico`** (DEC-033): o conjunto, os rótulos e todo `ResultadoDeteccao` herdam essa classe, porque os eventos, os multiplicadores e o ruído são sintéticos e o detector é calibrado sobre eles (`gerado_por = "gerar_eventos_f10@<versão>"`). Selo de UI: "Experimental — eventos sintéticos" (+ "Não calibrado" no score).
+     - Divisão **por evento** 36/12/12 (60/20/20, treino/validação/teste), sem janelas compartilhadas (CA-014).
+     - Versionados em `implement/data/prepared/net3/eventos-vazamento-v1/`: `manifest.json`, `eventos.csv`, `series_sensores.csv` (só os sensores do catálogo; 60.840 linhas) e `rotulos.csv` (acesso restrito ao código de avaliação).
+     - Gerados por `implement/tools/gerar_eventos_f10.py` (T10-08).
+  4. **Baseline (T10-02).**
+     - Resíduo r_s(t) = X_s(t) − X_ref,s(t) por sensor.
+     - **Alerta** quando |r_s| > k·σ_s por ≥ m amostras consecutivas, com **k = 3** e **m = 2**. σ_s é estimado em janelas sem evento da validação, com piso igual à resolução (0,2 mca / 1,0 L/s).
+     - `score = max_s |r_s|/(k·σ_s)`, limitado a [0, 1], com `score_calibrado=false`.
+  5. **Localização (T10-04).**
+     - Assinaturas de sensibilidade: uma simulação WNTR por elemento candidato com vazamento de referência (opção do cap. 3 §3.8.8: 85 junções elegíveis × 5 L/s), decidida na T10-04.
+     - Similaridade = cosseno entre o resíduo observado e a assinatura, na janela.
+     - Retorna os **5** melhores candidatos com similaridade ≥ **0,5**.
+     - "Evidência insuficiente" quando a melhor fica abaixo de 0,5 ou quando a diferença entre as duas primeiras é < **0,05**. Nesse caso, os candidatos são devolvidos como região, sem pretensão de ordem.
+     - `TrechoCandidato.score` = similaridade (não calibrada).
+  6. **Integração.**
+     - `ResultadoDeteccao` (contrato v2) com `alerta=true` cria uma `Ocorrencia` (`origem_deteccao="automatica"`, **`severidade="atencao"`**, o teto da detecção experimental, DEC-042) com os candidatos e o selo "Experimental — eventos sintéticos", e o fluxo segue na F04. Uma detecção experimental nunca acende o banner (que exige ≥ `alerta`).
+     - Roda como tarefa `deteccao` por amostra liberada (DEC-041).
+     - **A F10 fica fora da fonte da Tela 1** (DEC-035 sem exceção): o detector roda sobre as janelas liberadas do replay de `reference-v1`, cujo resíduo é nulo por construção (as leituras são a própria série de referência, sem ruído); por isso essa execução é só verificação de sanidade, não evidência de falso alarme. A demonstração da detecção e da localização usa o **painel experimental** sobre a divisão de teste dos eventos sintéticos (T10-07): o operador escolhe um evento de teste e vê o alarme por janela e os candidatos. Não há preparação de demonstração com evento injetado no replay.
+     - **Falso alarme:** taxa de falsos alarmes por 24 h medida nos eventos de **controle** da divisão de teste (com ruído sintético) e nas janelas anteriores ao início de cada vazamento de teste; o relatório registra a taxa, sem exigir zero.
+  7. **Avaliação** (CA-014/015): precisão, recall, F1, falsos alarmes por 24 h e acerto@5 na localização, no conjunto de teste, baseline × RF. Relatório `implement/reports/f10-avaliacao-experimental.md` com o aviso "experimental — Net3 simulada; não representa rede real".
+  8. Configuração `[f10] habilitado = false` até o marco da F10.
+- **Alternativas consideradas:**
+  - Excluir a F10: o usuário a incluiu como experimental.
+  - Só RF: precisa do conjunto de eventos, e o plano manda fazer o baseline antes.
+- **Consequências:** o ciclo Detecta → Localiza ganha uma demonstração honesta, sem probabilidade calibrada (CA-015, RNF-006).
+- **Artefatos afetados:** `src/analysis/leak_detection.py`, `src/analysis/leak_localization.py`, `implement/tools/gerar_eventos_f10.py`, `implement/data/prepared/net3/eventos-vazamento-v1/` (manifesto com classe `sintetico`), contrato v2 (`ResultadoDeteccao`; o `IntervaloTempo` já entra na TCV-02.a), spec/plan/tasks da F10 (colunas padronizadas), `src/ui/components/detection_panel.py` (painel experimental sobre a divisão de teste), `tests/test_detection_split.py` (falsos alarmes nos controles; herança da classe `sintetico`), `tests/test_localization_uncertainty.py`.
+- **Como reverter:** `habilitado=false`; os módulos da F10 são isolados.
+
+### DEC-050: F09: incremento opcional final, endpoint configurável e allowlist
+
+- **Chave:** `f09-escopo`
+- **Status:**
+  - Item 2 (instalar o Ollama nesta máquina só com nova confirmação): Decisão do usuário/colaborador (decisão 3).
+  - Item 1 (escopo: F09 por último e opcional) e itens 3–8: Provisória — aguarda ratificação do PO (decisão do PO nº 17); o item 1 foi adotado pela decisão 3 do usuário, e os itens 3–8, pela decisão 1 do usuário (DEC-019).
+- **Responsável:** proposta do executor (agente de implementação no Papel 1), por autorização do colaborador.
+- **Data:** 2026-11-02.
+- **Ratificação:** Helcio Nogueira (PO).
+- **Contexto:** C-24.
+  - O status da F09 diverge (Pós-MVP × MVP).
+  - Endpoint `localhost:11434` (DEC-010) × Tailscale (DEC-013).
+  - Quem chama o modelo diverge: o worker (diagrama) ou o Web App (`deployment.md`).
+  - As permissões divergem: só leitura + rascunho (contrato §5.3) × "registrar tarefa/simulação" (RF-013, `deployment.md`).
+  - Textos e links divergentes; CA-018 → T09-07 inexistente.
+- **Decisão:**
+  1. **Por último e opcional.** A F09 é o **último** incremento, depois da F10 e dos artefatos de implantação. O núcleo nunca depende dela (DEC-011).
+  2. **Instalação.** Ollama + `nemotron-3-nano:4b` (~2,8–2,9 GB) só serão instalados nesta máquina com **nova confirmação explícita do usuário** naquele momento. Até lá, a F09 é implementada e testada com `FakeLLMClient` e pelo caminho de indisponibilidade (CA-011).
+  3. **Endpoint configurável:**
+     - `AQUAGRAPH_OLLAMA_URL` (padrão `http://127.0.0.1:11434`);
+     - `AQUAGRAPH_OLLAMA_MODELO` (padrão `nemotron-3-nano:4b`);
+     - `AQUAGRAPH_OLLAMA_TIMEOUT_S` (padrão 30);
+     - concorrência 1 (lock no processo).
+
+     **Interruptor único:** `[f09] habilitado` em `regras-v1.toml` é o padrão (`false`); a variável `AQUAGRAPH_ASSISTENTE_HABILITADO` (0/1), quando definida, o sobrepõe. As variáveis `AQUAGRAPH_OLLAMA_*` sobrepõem os demais campos de `[f09]`. Nenhum outro nome liga o assistente.
+
+     Em produção (futuro): endereço Tailscale + token em cabeçalho, lido do ambiente. Agora só existe o ponto de configuração.
+  4. **Quem chama:** só o serviço do lado do servidor (`src/assistant/service.py`), dentro do processo do Streamlit. O navegador nunca chama o modelo. HTTP via `urllib.request` (`POST /api/chat` com ferramentas), sem dependência nova.
+  5. **Permissões** = allowlist do contrato §5.3:
+     - `buscar_trecho`, `buscar_leituras` e `buscar_ocorrencia`: só leitura, pelos serviços de consulta, respeitando o cursor;
+     - `preparar_cenario_rascunho`: cria um `Cenario` com status `rascunho`, que **não é executado**.
+
+     **Proibidos:** executar simulação, registrar tarefa, encerrar ocorrência, comandos e cálculo de pressão. A origem `assistente` de `AnalyticalTask` não é usada no MVP. Os argumentos são validados: IDs canônicos e intervalo ≤ cursor.
+  6. **Injeção de prompt.** Dados de campo vão como blocos citados e marcados como dados (CA-013).
+  7. **Textos:** "Assistente indisponível no momento"; ações "Investigar no Simulador" (`abrir_tela_2`) e "Solicitar Inspeção de Campo" (`abrir_modal_inspecao`) (DEC-051).
+  8. **Rastreio.** Os requisitos da spec F09 passam a incluir RF-013 e RNF-008. O CA-011 passa a RF-013/RNF-004. Cria-se a T09-07 (teste de allowlist, status e fallback; CA-018).
+- **Alternativas consideradas:**
+  - Cliente Python `ollama`: dependência extra.
+  - Chamada direta do navegador: expõe o endpoint.
+  - Assistente registrando tarefas: amplia permissões sem necessidade no MVP.
+- **Consequências:** a F09 é demonstrável sem instalar nada (fake) e segura quando instalada.
+- **Artefatos afetados:** `src/assistant/**`, `src/ui/components/chat_panel.py`, spec/plan/tasks e `deployment.md` da F09, `contracts/README.md` §5.3 (exemplo `setor_id=net3`), `regras-v1.toml` (`[f09]`).
+- **Como reverter:** `[f09] habilitado=false`, que é o padrão até a instalação.
+
+### DEC-051: Textos canônicos de UI e nomes das telas
+
+- **Chave:** `textos-ui`
+- **Status:** Provisória — aguarda ratificação do PO (decisão do PO nº 21; resolve também o C-29), adotada pela decisão 1 do usuário (DEC-019).
+- **Responsável:** proposta do executor (agente de implementação no Papel 1), por autorização do colaborador.
+- **Data:** 2026-11-02.
+- **Ratificação:** Helcio Nogueira (PO).
+- **Contexto:**
+  - C-38: há textos divergentes para CA-006, CA-009, CA-011, ilustrativo e nulos.
+  - C-29: as telas aparecem como "Monitoramento e Diagnóstico"/"Simulação e Planejamento" (10-29) e como "Monitoramento Operacional"/"Simulação e Testes" (DEC-015, 11-01).
+- **Decisão:**
+  - Módulo único **`src/ui/components/textos.py`**, com constantes. Os CAs citam essas strings exatas e os testes (`AppTest`) as conferem.
+  - pt-BR, vírgula decimal e unidade separada por espaço (ex.: "42,4 mca").
+  - Inicial maiúscula em cada palavra só em botões e selos.
+
+| Caso | Texto canônico | Origem escolhida |
+|---|---|---|
+| Nome da Tela 1 | Monitoramento Operacional | DEC-015 |
+| Nome da Tela 2 | Simulação e Testes | DEC-015 |
+| Faixa de modo | Modo demonstração — telemetria simulada | SDD §5.1 |
+| Rótulo do mapa | Esquema da rede Net3 — sem localização geográfica | DEC-029 |
+| CA-006 estado | Resultado Pendente de Execução | `validacao.md` (CA canônico) |
+| CA-006 ações | Executar Simulação · Carregar Resultado Ilustrativo | `validacao.md` |
+| Ilustrativo | Resultado Ilustrativo — Mock Demonstrativo | spec F05 |
+| Simulado / modelo / sintético | Simulado — Net3/WNTR · Modelo Net3 — exemplo EPANET (atributos do `.inp`; chip "Modelo") · Sintético — dado demonstrativo (mocks e registros da UI) | DEC-033 |
+| Selo F10 | Experimental — eventos sintéticos · Não calibrado | DEC-049 |
+| CA-009 selo (`alta`) | Incerteza Alta — Dados Insuficientes | `validacao.md` (alinha com o enum da DEC-014) |
+| Selo (`indeterminada` / `media`) | Incerteza Indeterminada — Dados Insuficientes · Incerteza Média | derivado |
+| Selo do modelo F07 | Modelo demonstrativo — histórico sintético, não validado em rede real | DEC-047 |
+| CA-007 | Hipóteses indistinguíveis com a instrumentação atual | `validacao.md` |
+| Candidatos sem score | Lista não ordenada | DEC-044 |
+| F04 não avaliada | Não avaliado — execute os cenários das hipóteses | DEC-044 |
+| CA-008 | A instalação de sensor neste nó não melhora a discriminação entre as hipóteses investigadas | `validacao.md` |
+| CA-010 | Recomenda-se reagendamento em período noturno ou realização de correlação acústica. | spec F08 |
+| CA-011 | Assistente indisponível no momento | `validacao.md` |
+| CA-005 | Sem vínculo conhecido | `validacao.md` |
+| Nulos com origem explícita "desconhecida" (`material_origem`, `elevacao_origem`) | Desconhecido | CA-002 |
+| Outros nulos cadastrais (ano, profundidade, diâmetro, extensão) | Não informado | CA-002 |
+| Velocidade de bomba (grandeza de tubulação sem sentido para a entidade `Bomba`) | Não se aplica | DEC-031 |
+| Ações F04 | Investigar no Simulador · Solicitar Inspeção de Campo · Adicionar Medição | F04 + contrato §5.3 |
+| Ações F05/F08 | Criar Cenário Alternativo · Registrar Resultado de Campo | specs F05/F08 |
+| Estados da reprodução | Reprodução não iniciada · Reprodução em andamento · Reprodução pausada · Reprodução concluída — sem reinício automático · Reprodução encerrada pelo operador · Reprodução interrompida por falha | DEC-041/042 |
+| Estados vazios | Nenhum sensor neste setor · Sem leituras disponíveis · Dados hidráulicos não disponíveis · Sem evidências disponíveis para análise | specs F02–F04 |
+
+- **Acréscimos incorporados na consolidação:** os textos marcados (+) no cap. 4 §4.7 (cabeçalho da Tela 2, chips de estado de cenário, tarefa, sensor e ocorrência, severidades, falha de dados, velocidade, formato do instante, ações extras, F04 sem candidatos, F10 insuficiente e mapa indisponível) passam a fazer parte desta DEC.
+- **Alternativas consideradas:** cada componente definir suas próprias strings, o que mantém a divergência.
+- **Consequências:** os CAs ficam testáveis por igualdade exata de string.
+- **Artefatos afetados:** `src/ui/components/textos.py`; `docs/validacao.md` (CA-006, CA-009, CA-011); specs F05, F07 e F09; `docs/implantacao.md` §2 (mensagem do assistente); `docs/roadmap.md` (`ILUSTRATIVO`); `docs/produto.md`, `docs/arquitetura.md` e SDD (nomes das telas).
+- **Como reverter:** trocar as constantes num único arquivo.
+
+### DEC-052: Imagem de referência como inspiração não normativa
+
+- **Chave:** `referencia-visual`
+- **Status:** Provisória — aguarda ratificação do PO (decisão do PO nº 22), adotada pela decisão 5 do usuário.
+- **Responsável:** proposta do executor (agente de implementação no Papel 1), por autorização do colaborador.
+- **Data:** 2026-11-02.
+- **Ratificação:** Helcio Nogueira (PO).
+- **Contexto:** C-34.
+  - `docs/design/frontend-reference.png` é na verdade um JPEG de 1705×933, e nenhum documento o cita.
+  - A imagem mostra Ribeirão Preto, mapa "ao vivo", 9 setores, "86% prob. de vazamento", seca/enchentes, clima, "+4,8 p.p." etc.
+  - Esse conteúdo contraria a DEC-016, `produto.md` §6, o CA-015/RNF-006 e a Net3 sem CRS.
+- **Decisão:**
+  1. A imagem é **inspiração não normativa**, só de layout e tema.
+  2. **Mantém-se:**
+     - tema escuro (azul-marinho com acento ciano);
+     - barra lateral com **2 itens** (Tela 1 e Tela 2, nomes da DEC-051);
+     - cards com borda esquerda de severidade;
+     - mapa como protagonista, com painel de detalhes à direita;
+     - tooltip com linha de proveniência;
+     - fontes de dados num único popover "Fontes de dados" no rodapé, com o texto "Rede: Net3 (WNTR 1.5.0) · Resultados: simulados (EPANET 2.2) · Cadastro complementar: sintético · Telemetria: simulada (reprodução)"; não se repetem na barra lateral nem na legenda do mapa;
+     - cabeçalho com o instante simulado;
+     - faixa do ciclo "Detecta → Localiza → Investiga → Prioriza → Aprende" (opcional).
+  3. **Descarta-se:**
+     - cidade real ("Ribeirão Preto — SP") e mapa-base OSM;
+     - "ao vivo";
+     - métricas sem lastro: km, ligações, habitantes, 9 setores, "cobertura 68%", "+4,8 p.p.";
+     - módulos de seca/enchentes e clima (Open-Meteo, temperatura);
+     - qualquer probabilidade (camada "Probabilidade de vazamento", "86%");
+     - avatar e notificações;
+     - rosa-dos-ventos e escala em km;
+     - botão "Iniciar Demo" para avaliadores;
+     - tagline não documentada.
+  4. **Regras de qualidade:**
+     - contraste de texto ≥ 4,5:1 (WCAG AA);
+     - severidade nunca só por cor (ícone + texto);
+     - nenhum número decorativo — "sem informação desnecessária".
+  5. Um `docs/design/README.md` registra esta DEC e o formato real do arquivo, que não é renomeado.
+- **Alternativas consideradas:** tratar a imagem como normativa, o que importaria conteúdo proibido.
+- **Consequências:** a UI fica limpa e coerente com as regras epistêmicas.
+- **Artefatos afetados:** `docs/design/README.md` (novo), `implement/.streamlit/config.toml` (tema), `src/ui/**`.
+- **Como reverter:** revisar a lista de elementos mantidos e descartados.
+
+### DEC-053: Escopo de "finalizar", artefatos de implantação e autenticação
+
+- **Chave:** `escopo-final-implantacao`
+- **Status:** Provisória — aguarda ratificação do PO (decisão do PO nº 25) em todos os itens: escopo de "finalizar" (item 1), artefatos de implantação (item 2), autenticação do Web App (item 3) e limites (item 4), adotados pelas decisões 4 e 6 do usuário. O item 4 restringe e vale de qualquer forma: nada é implantado sem autorização (AGENTS.md §2.12).
+- **Responsável:** proposta do executor (agente de implementação no Papel 1), por autorização do colaborador.
+- **Data:** 2026-11-02.
+- **Ratificação:** Helcio Nogueira (PO).
+- **Contexto:** C-41, C-42.
+  - AGENTS.md §2.12 proíbe deploy sem autorização.
+  - PND-012/013/014 estão abertas.
+  - O roadmap §4 manda implementar a infraestrutura "antes ou em paralelo", mas a coordenação marca "Bloqueada por PND-012–014", misturando infraestrutura local com VPS.
+  - Os critérios CA-047..CA-054 dependem da VPS.
+  - Não há especificação de autenticação do Web App público.
+- **Decisão:**
+  1. **"Finalizar" é:**
+     - (a) Etapa A completa: F01–F08 com Tela 1 e Tela 2;
+     - (b) Etapa B: WNTR real nos cenários da Tela 2, com distinção visual entre calculado e ilustrativo;
+     - (c) infraestrutura local: PostgreSQL dev, worker, agendador e replay persistente (F11/TNET3);
+     - (d) F10 experimental;
+     - (e) F09 opcional no fim (DEC-050);
+     - (f) **preparação, sem execução**, da implantação.
+
+     **Fora:** a Etapa C (dados reais, PND-004) e a execução da implantação. Os critérios CA-047..CA-054 que dependem de VPS terminam como `Planejado — depende de autorização`.
+  2. **Artefatos de implantação** em `deploy/` (raiz do repositório; o contexto de build é a raiz, porque usa `implement/` e `mocks/`):
+     - `Dockerfile` (`python:3.12-slim`, instalação por `implement/requirements-lock.txt`);
+     - `docker-compose.yml`: serviços `postgres:17`, `migrate` (Alembic, execução única), `web` (Streamlit), `worker`, `agendador` e `caddy` (só o `caddy` publica portas). Escrito **em sintaxe JSON**, que é YAML válido e que o Compose aceita (a verificar quando houver Docker), para que o `test_deploy_artifacts.py` o leia com `json.loads`, sem PyYAML (nenhuma dependência nova);
+     - `Caddyfile` (HTTPS + `basic_auth`);
+     - `.env.example` (sem segredos);
+     - `backup/pg_dump.ps1` e `backup/pg_dump.sh`, mais `backup/restaurar.*`;
+     - `README-implantacao.md`: runbook com provisionamento, Tailscale para o Ollama, backups, teste de restauração e checklist CA-047..CA-054;
+     - `tailscale/README.md`: ACL restrita VPS → notebook:11434 (CA-047).
+
+     Validação possível aqui: só revisão estática, porque não há Docker. Tudo marcado como "não executado; não verificado em VPS".
+  3. **Autenticação do Web App público** (C-41):
+     - **Caddy `basic_auth`** (hash bcrypt via variável de ambiente) na frente do Streamlit, que fica só na rede interna;
+     - avaliadores em modo somente leitura (DEC-042);
+     - localmente, bind em `127.0.0.1` sem autenticação;
+     - login nativo do Streamlit (`st.login`, OIDC) não é adotado, porque exige provedor de identidade.
+  4. **Só com autorização do PO:** VPS, domínio, provedor, Tailscale, backups externos e qualquer execução de deploy (PND-012/013/014 continuam abertas; DEC-013 continua "Aceita como planejada; não executada").
+- **Alternativas consideradas:**
+  - Executar a implantação agora: não autorizado.
+  - Acesso público aberto, só leitura e sem autenticação: risco de exposição; o PO decide na ratificação.
+- **Consequências:** o escopo fica fechado e verificável localmente, com o caminho de implantação documentado e pronto para autorização.
+- **Artefatos afetados:** `deploy/**`; `docs/implantacao.md` (§3 tecnologias conforme DEC-027, §9 CA-037..054); `docs/roadmap.md` §4–5; `docs/coordenacao-agentes.md` §6 (separar "infraestrutura local" de "implantação externa").
+- **Como reverter:** os artefatos ficam isolados em `deploy/`; a autenticação é configuração do Caddy.

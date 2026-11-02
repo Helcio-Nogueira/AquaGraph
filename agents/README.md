@@ -151,6 +151,8 @@ O Papel 4 é o único responsável pela implementação do pipeline preditivo de
 
 O Papel 4 não delega cálculo de risco à interface, ao Assistente de IA ou aos adaptadores de entrada. O uso de Random Forest ou análise de sobrevivência depende de dados históricos elegíveis e da dependência registrada na DEC-008; mocks não podem ser tratados como evidência de desempenho.
 
+> **Atualização (2026-11-02):** Provisoriamente (DEC-047): RF treinado em base sintética rotulada, sem dados elegíveis; as métricas não são evidência de desempenho.
+
 O Papel 3 apenas apresenta o contrato de avaliação na Tela 1. O Papel 5 valida a divisão temporal, o tratamento de lacunas, a explicabilidade e os critérios CA-009, sem substituir testes por uma demonstração visual.
 
 ### Arquivos sob responsabilidade
