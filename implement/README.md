@@ -1,0 +1,111 @@
+# AquaGraph — `implement/`
+
+`implement/` é a raiz do código Python (DEC-024): os imports usam `from src.<pacote> import …`, não
+há `__init__.py` (pacote de namespace) e **todo comando roda a partir desta pasta**. Plano completo
+em `../PLANO_MESTRE.md`; processo em `../docs/development.md`; testes em `../docs/testing.md`.
+
+> Comandos marcados com uma tarefa (ex.: "[TOP-05]") ainda **não existem** no repositório: passam a
+> existir quando a tarefa indicada for concluída (`../PROJECT_STATE.md` mostra o estado atual).
+
+## 1. Instalação
+
+Requisitos: Windows 11, **Python 3.12.x** num venv **fora do OneDrive** (DEC-025) e, a partir do M1,
+o PostgreSQL 17.11 local (DEC-026; `tools/POSTGRES-DEV.md`). Nunca use o `python` do PATH (3.13).
+
+PowerShell 5.1:
+
+```powershell
+$repo = 'C:\Users\lucas\OneDrive\Área de Trabalho\aquagraphvideo\AquaGraph'
+$py   = 'C:\Users\lucas\.venvs\aquagraph\Scripts\python.exe'
+Set-Location "$repo\implement"
+& $py -m pip install -r requirements-lock.txt     # pins exatos (DEC-027); requirements.txt só tem as diretas
+& $py -m pip check
+& $py -B tools\verificar_ambiente.py --lock       # "ok": true e saída 0 (DEC-025, item 3)
+Copy-Item .env.example .env                       # opcional; o .env é ignorado pelo Git
+```
+
+Git Bash:
+
+```bash
+cd "/c/Users/lucas/OneDrive/Área de Trabalho/aquagraphvideo/AquaGraph/implement"
+PY=/c/Users/lucas/.venvs/aquagraph/Scripts/python.exe
+$PY -m pip install -r requirements-lock.txt
+PYTHONIOENCODING=utf-8 $PY -B tools/verificar_ambiente.py --lock
+```
+
+O lock é regenerado só por `tools/gerar_lock.py` (UTF-8 sem BOM, LF), nunca pelo `>` do PowerShell.
+
+## 2. Execução (cap. 2 §2.7.1)
+
+```powershell
+$env:PYTHONUTF8 = '1'
+$env:PGPASSFILE = "$env:LOCALAPPDATA\AquaGraph\PostgreSQL-17.11-5\pgpass-processos.conf"   # sem a senha do superusuário
+
+.\tools\postgres_dev.ps1 -Action Status                     # não inicia com o Windows
+.\tools\postgres_dev.ps1 -Action Start                      # se estiver parado
+& $py -B tools\verificar_ambiente.py                        # versões e import wntr (PG e migrações a partir do M1)
+& $py -B tools\db_bootstrap.py                              # [TOP-05] 1x por cluster; só aqui usa o pgpass.conf do setup
+.\tools\postgres_dev.ps1 -Action PrepararAcessos            # [TOP-05] 1x: aquagraph_app_login + pgpass-processos.conf
+& $py -B -m alembic -c alembic.ini upgrade head             # [TOP-05] schema aquagraph em aquagraph_dev
+& $py -B tools\importar_preparacao.py --preparacao data\prepared\net3\reference-v1   # [TNET3-08]
+& $py -B tools\importar_mocks.py --mocks ..\mocks           # [T01-12]
+& $py -B tools\replay_ctl.py iniciar --cenario net3-reference-v1   # [TOP-07]
+
+# Um terminal para cada processo (ou: .\tools\aquagraph_dev.ps1 -Componente app|worker|agendador|todos  [TOP-06])
+& $py -B -m src.tasks.worker                                # [TOP-06]
+& $py -B -m src.tasks.scheduler                             # [TOP-06]
+& $py -B -m streamlit run src\ui\app.py --server.address 127.0.0.1 --server.port 8501   # [TUI-02]
+```
+
+Regras: sempre `python -m …` a partir de `implement/`; `-B` em todo comando (sem `__pycache__` no
+OneDrive); a interface escuta só em `127.0.0.1`; no PowerShell 5.1, nada de `python -c` com aspas nem
+de arquivos gerados com `>`.
+
+## 3. Configuração (cap. 2 §2.7.2; `src/config.py`)
+
+- **Variáveis de processo:** `.env.example` lista todas, sem segredos. Copie para `.env` (ignorado
+  pelo Git) e ajuste. `carregar_configuracao(ambiente=None, arquivo_env=None)` lê, nesta ordem de
+  precedência: **variáveis de ambiente > `.env` > padrões** (os padrões são os valores do
+  `.env.example`). Uma variável definida com valor vazio conta como não definida.
+- **`%VAR%`** é expandido (ex.: `%LOCALAPPDATA%`); variável inexistente é erro com mensagem clara.
+  Caminhos relativos são relativos a `implement/`.
+- **Banco:** com `AQUAGRAPH_PERSISTENCIA=postgres`, faltar `AQUAGRAPH_DB_HOST`, `_NOME` ou `_USUARIO`
+  é erro com mensagem clara (use `memoria` em testes). No perfil `dev`, sem `PGPASSFILE`, usa-se o
+  `pgpass-processos.conf` ao lado do `runtime.json` (`%LOCALAPPDATA%\AquaGraph\PostgreSQL-17.11-5`),
+  nunca o `pgpass.conf` do superusuário. O código não guarda senha.
+- **Regras versionadas:** `config/regras-vN.toml`, escolhida por `AQUAGRAPH_REGRAS` (padrão
+  `regras-v1`) e lida por `carregar_regras(versao, diretorio)`. Semântica e versionamento em
+  `config/README.md`.
+- **Assistente (DEC-050):** `[f09] habilitado = false` nas regras é o padrão;
+  `AQUAGRAPH_ASSISTENTE_HABILITADO` (0/1), quando definida no ambiente ou no `.env`, o sobrepõe
+  (interruptor único), e `AQUAGRAPH_OLLAMA_*` sobrepõem os demais campos de `[f09]`.
+  `AQUAGRAPH_OLLAMA_TOKEN` só é lido do ambiente do processo (nunca do `.env`) e não aparece no `repr`.
+
+## 4. Testes (cap. 2 §2.8.4)
+
+```bash
+cd "/c/Users/lucas/OneDrive/Área de Trabalho/aquagraphvideo/AquaGraph/implement"
+# suíte completa
+/c/Users/lucas/.venvs/aquagraph/Scripts/python.exe -B -m unittest discover -s tests -v
+# um arquivo
+/c/Users/lucas/.venvs/aquagraph/Scripts/python.exe -B -m unittest discover -s tests -p "test_config.py" -v
+# fechamento de marco: integração PostgreSQL obrigatória (pulado ≠ aprovado) — a partir do M1
+AQUAGRAPH_EXIGIR_PG=1 /c/Users/lucas/.venvs/aquagraph/Scripts/python.exe -B -m unittest discover -s tests -v
+/c/Users/lucas/.venvs/aquagraph/Scripts/python.exe -B tools/matriz_ca.py --marco M0   # [T00-14]
+```
+
+O executor é o `unittest` da biblioteca padrão; o pytest é opcional e fica fora de
+`requirements.txt` (DEC-027, item 4). Teste pulado nunca é relatado como aprovado.
+
+## 5. Estrutura
+
+| Pasta | Conteúdo |
+|---|---|
+| `config/` | Regras versionadas (`regras-v1.toml`) e, depois, `marcos.toml` [T00-14] e `gerador_mocks.toml` [TMOCK-02] |
+| `src/` | Código do produto (`config.py`, `domain/`, `persistence/`, `replay/`, `simulation/`; demais pacotes nas tarefas do plano) |
+| `tests/` | Suíte `unittest` |
+| `tools/` | Ferramentas de linha de comando (ambiente, lock, Net3, PostgreSQL local) |
+| `data/` | Referência Net3 imutável, preparações e evidências de ambiente |
+| `reports/` | Relatórios de evidência |
+
+Árvore alvo completa: `../docs/plano/02-arquitetura.md` §2.2.

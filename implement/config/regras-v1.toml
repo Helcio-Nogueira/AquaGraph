@@ -1,0 +1,111 @@
+# AquaGraph — regras e limiares versionados (regras-v1)
+#
+# Conteúdo inicial: docs/plano/01-decisoes.md §1.5 (DEC-019, item 3a). Parâmetros PROVISÓRIOS:
+# cada um cita a DEC que o define; todas aguardam ratificação do PO (PND-020).
+# Lido por src/config.py (carregar_regras) com tomllib. Não edite uma versão já usada:
+# mudança de regra = arquivo novo regras-vN.toml com [meta] versao_regras = "regras-vN"
+# (semântica e versionamento em config/README.md).
+
+[meta]
+versao_regras = "regras-v1"               # DEC-019
+
+[atualidade]                              # DEC-036 (tempo simulado)
+regra_atualidade = "leitura_max_2h"
+regra_comunicacao = "comunicacao_max_24h"
+limiar_desatualizada_h = 2                # desatualizada se idade > 2 h
+limiar_sem_comunicacao_h = 24             # sem_comunicacao se idade > 24 h
+
+[validacao_fisica]                        # DEC-034; faixas do cap. 3 §3.9.1
+regra_id = "validacao-fisica-v1"
+pressao_simulada_minima_valida_mca = 0.0  # < 0 → "suspeita" (valor preservado; sem teto para dado simulado)
+pressao_real_valida_mca = [0.0, 150.0]    # só proveniência "real" (Etapa C)
+pressao_real_suspeita_mca = [-5.0, 200.0] # fora da válida e dentro desta → "suspeita"; fora → "invalida"
+nivel_tanque_tolerancia_m = 0.5           # fora de [nivel_min_m, nivel_max_m] por até 0,5 m → "suspeita"
+velocidade_valida_ms = [0.0, 3.0]
+velocidade_suspeita_max_ms = 6.0
+trace_pct = [0.0, 100.0]
+cota_m = [-50.0, 3000.0]
+diametro_max_mm = 3000.0
+extensao_max_m = 50000.0
+ano_instalacao_min = 1850
+profundidade_max_m = 10.0
+
+[discriminacao]                           # DEC-044 e DEC-046; parâmetros de observabilidade do cap. 3 §3.9.6
+regra_id = "observabilidade-v1"
+limiar_pressao_mca = 0.2
+limiar_vazao_ls = 1.0
+estatistica = "max_abs"
+
+[tela2]                                   # DEC-043
+horizonte = "cursor"                      # "completo" para reverter
+
+[simulacao]                               # DEC-045
+modo = "tarefa"                           # "sincrono" só em testes unitários
+timeout_s = 120
+limite_tentativas = 2
+referencia_minima_percentual = 0.1        # |ref| mínimo para variação %
+
+[tarefas]                                 # cap. 2 §2.5.6 (propostos, não validados)
+limite_s = { simulacao = 120, avaliacao_hipoteses = 60, deteccao = 60, priorizacao = 300, treinamento = 900, ingestao = 300 }
+limite_tentativas = 3                     # a simulação usa [simulacao].limite_tentativas
+
+[operacao]                                # cap. 2 §2.7.3 (CA-042)
+worker_sem_sinal_s = 10                   # heartbeat mais antigo → processamento "indisponivel" (calculado no serviço)
+
+[severidade]                              # DEC-042
+sensor_sem_comunicacao = "atencao"
+sensor_intermitente = "informativo"
+leitura_desatualizada = "informativo"
+pressao_negativa_simulada = "informativo"
+leitura_invalida = "alerta"
+ocorrencia_deteccao_experimental = "atencao"  # ocorrência criada pela F10: teto, nunca banner
+deteccao_experimental = "atencao"         # teto: nunca "critico"
+evento_operacional_minimo = "atencao"     # eventos "informativo" não viram alerta (linha do tempo)
+janela_evento_operacional_h = 1           # tempo simulado
+reproducao_falhou = "critico"             # "encerrada" pelo operador não gera alerta
+banner_minimo = "alerta"
+
+[f06]                                     # DEC-046
+prioridade_alta_min = 0.5                 # ganho ≥ 0,5 → "alta"; 0 < ganho < 0,5 → "media"
+
+[f07]                                     # DEC-047
+data_referencia = "2026-11-01T00:00:00+00:00"
+data_corte_T = "2025-11-01T00:00:00+00:00"
+primeiro_corte_treino = "2015-11-01T00:00:00+00:00"
+random_state = 20261101
+n_estimators = 300
+min_samples_leaf = 5
+class_weight = "balanced"
+ajuste_por_fator_ausente = 0.10
+ajuste_maximo = 0.30
+fracoes_categoria = { critica = 0.10, alta = 0.15, media = 0.25, baixa = 0.25, insignificante = 0.25 }
+piso_categoria_incerteza = "media"
+validade_dias = 30
+imputacao_idade_quantil = 0.75            # imputação conservadora (nunca reduz o risco)
+imputacao_diametro_quantil = 0.25
+imputacao_extensao_quantil = 0.50
+imputacao_historico_quantil = 0.75
+consequencia_quantil_alta = 0.75          # |Q| médio ≥ P75 → "alta"
+consequencia_quantil_media = 0.50         # ≥ P50 → "media"
+
+[f08]                                     # DEC-048
+justificativa_min_caracteres = 10         # descarte (inspeção "normal")
+
+[f10]                                     # DEC-049
+habilitado = false
+semente_eventos = 20261102
+n_eventos = 60
+divisao = [0.6, 0.2, 0.2]
+janela_amostras = 6
+k_sigma = 3.0
+m_consecutivas = 2
+similaridade_minima = 0.5
+margem_minima_top2 = 0.05
+top_candidatos = 5
+
+[f09]                                     # DEC-050 (AQUAGRAPH_ASSISTENTE_HABILITADO sobrepõe "habilitado"; AQUAGRAPH_OLLAMA_* sobrepõem o resto)
+habilitado = false
+url = "http://127.0.0.1:11434"
+modelo = "nemotron-3-nano:4b"
+timeout_s = 30
+concorrencia = 1
