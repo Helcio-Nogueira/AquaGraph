@@ -3,7 +3,8 @@
 Antes de qualquer ação:
 
 1. Leia [PROJECT_STATE.md](PROJECT_STATE.md): onde o trabalho parou e o próximo passo exato.
-2. Leia a seção do marco atual em [PLANO_MESTRE.md](PLANO_MESTRE.md).
+2. Leia o [PLANO_MESTRE.md](PLANO_MESTRE.md) e, em [docs/plano/05-marcos.md](docs/plano/05-marcos.md) §5.6,
+   o marco atual (cada passo = 1 commit; procedimento em §5.5.3; formato do estado em §5.11).
 3. Siga as regras obrigatórias do [AGENTS.md](AGENTS.md).
 
 Regras desta execução:
