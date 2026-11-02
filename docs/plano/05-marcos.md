@@ -500,7 +500,7 @@ Em cada marco, a lista de passos já está na ordem de execução, e **cada item
   A sincronização de produto e arquitetura (T00-08) fica para o M5 (R09).
 - **Critérios de saída:**
   - Suíte verde: os 22 testes existentes mais `test_verificar_ambiente`, `test_config`, `test_arquitetura`, `test_contrato_modelos`, `test_domain_invariants` e `test_matriz_ca`.
-  - `git grep -n "CA-001 a CA-018"` vazio.
+  - `git grep -n "CA-001 a CA-01[8]"` vazio (o colchete evita que a busca encontre esta própria linha).
   - Cada CA com um único significado.
   - O `PROJECT_STATE.md` lista todas as decisões provisórias, com o status de cada item, os arquivos e os commits que as implementam (mapa de reversão).
 - **Demonstração:**

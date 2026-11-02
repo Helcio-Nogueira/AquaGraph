@@ -219,10 +219,10 @@ O horizonte de 12 meses da F07 não determina sua frequência. Após reinício, 
 
 | Papel | Entregas | Dependências | Conclusão |
 |---|---|---|---|
-| 1. Especificação e Produto | Aprovar DEC-013, requisitos RNF-009–012, CA-019–036 e pendências | Decisões anteriores | Documentos sincronizados e critérios aprovados |
+| 1. Especificação e Produto | Aprovar DEC-013, requisitos RNF-009–012, CA-037–054 e pendências | Decisões anteriores | Documentos sincronizados e critérios aprovados |
 | 2. Dados e Integração | Modelos de tarefa/artefato, migrações Alembic e persistência de proveniência | Contratos desta documentação | Testes de unicidade, unidades, timestamps e referências |
 | 3. Interface | Status de tarefas, última atualização, indisponibilidade do assistente e formulários sem LLM | Contratos de tarefa e resultados | Testes de componente com notebook indisponível |
 | 4. Simulação e Análise | Worker de simulação, detecção, localização, F07 e limites de execução | Persistência e fila | Execuções versionadas e resultados reproduzíveis |
-| 5. Validação | Testes de reinício, idempotência, backups, segurança de rede e critérios CA-019–036 | Ambiente implantado | Evidências executáveis, sem declarar testes planejados como realizados |
+| 5. Validação | Testes de reinício, idempotência, backups, segurança de rede e critérios CA-037–054 | Ambiente implantado | Evidências executáveis, sem declarar testes planejados como realizados |
 
 Nenhum papel deve alterar contratos compartilhados sem coordenação com o Papel 1 e o Papel 2. A implantação não está concluída até os critérios operacionais terem evidência real.

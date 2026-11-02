@@ -14,14 +14,29 @@
 A validação no AquaGraph orienta-se pela verificação rigorosa de **comportamentos observáveis** e **invariantes de domínio**, priorizando evidências concretas antes de qualquer declaração de conformidade.
 
 1. **Testes Unitários:** Focados em regras puras de cálculo (features e explicabilidade preditiva, detecção de conflitos, normalização de unidades e datas, filtros de frescor).
-2. **Testes de Integração:** Focados nas fronteiras de adaptadores e persistência (carga de GeoJSON/JSON, mapeamento de identificadores, isolamento entre setores).
+2. **Testes de Integração:** Focados nas fronteiras de adaptadores e persistência (carga de GeoJSON/JSON, mapeamento de identificadores, isolamento entre referência e cenários).
 3. **Cenários Ponta a Ponta (E2E):** Focados no ciclo de valor operacional completo: **Detecta $\to$ Localiza $\to$ Investiga $\to$ Prioriza $\to$ Aprende**.
+
+### Numeração e vocabulário de status (DEC-023)
+
+- **Numeração canônica:** CA-001 a CA-022 (seção 2) e CA-037 a CA-054 (seção 5, critérios operacionais). Cada ID tem um único significado. A lista operacional foi renumerada com deslocamento +18, mantendo a ordem; a tabela de/para está na DEC-023, em `docs/decisoes.md`.
+- **Vocabulário único de status** (requisitos e CAs):
+  - `Especificado`;
+  - `Em implementação`;
+  - `Implementado — não verificado`;
+  - `Verificado` (evidência registrada);
+  - `Verificado sob DEC provisória`;
+  - `Verificado em demonstração (Net3 simulada + dados sintéticos) — não é validação operacional`: **obrigatório** para todo CA cuja evidência venha da Net3 simulada ou dos mocks, o que, no MVP, é quase todo CA de produto (AGENTS.md §2.10; seção 4 deste documento). Combina com o anterior quando houver DEC provisória;
+  - `Planejado — depende de autorização` (ex.: VPS);
+  - `Bloqueado — <motivo>`.
+
+  Nenhum documento usa "validado" ou "validação" para resultado de demonstração sem essa ressalva.
 
 ---
 
-## 2. Critérios de Aceite Canônicos (CA-001 a CA-018)
+## 2. Critérios de Aceite Canônicos (CA-001 a CA-022)
 
-Os critérios CA-001 a CA-013 cobrem os cenários já especificados para o MVP. Os critérios CA-014 a CA-018 foram adicionados na consolidação arquitetural e permanecem não verificados até existirem implementação, dados e testes executáveis.
+Os critérios CA-001 a CA-013 cobrem os cenários já especificados para o MVP. Os critérios CA-014 a CA-018 foram adicionados na consolidação arquitetural, e os critérios CA-019 a CA-022 (reprodução temporal, isolamento da Tela 2, preparação da Net3 e coerência do mock data), em 2026-11-01. Todos têm status `Especificado` até existirem implementação, dados, testes executáveis e evidência registrada.
 
 ### CA-001: Contexto único da Net3
 - **Rastreabilidade:** Requisito RF-002, Spec `F02-consulta-setor`, Tarefa `T02-07`
@@ -30,7 +45,7 @@ Os critérios CA-001 a CA-013 cobrem os cenários já especificados para o MVP. 
 - **Então:**
   1. Existe um único contexto de setor;
   2. O mapa, indicadores, sensores, ocorrências e alertas permanecem sincronizados com a Net3 completa;
-  3. Não são criados ou exibidos subsetores Alpha/Beta derivados da Net3.
+  3. Não são criados nem exibidos subsetores derivados da Net3.
 
 ### CA-002: Cadastro Incompleto (Preservação de Desconhecidos)
 - **Rastreabilidade:** Requisito RF-003, Spec `F03-inspecao-trecho`, Tarefa `T03-05`
@@ -175,7 +190,7 @@ Os critérios CA-001 a CA-013 cobrem os cenários já especificados para o MVP. 
 - **Então:** Apenas ferramentas autorizadas com argumentos validados são chamadas, a execução recebe ID/status e é registrada; sem o assistente, a interface convencional continua funcional.
 
 ### CA-019: Reprodução temporal determinística
-- **Rastreabilidade:** RF-012, RNF-013, RNF-014, DEC-015
+- **Rastreabilidade:** RF-016, RNF-013, RNF-014, DEC-015, DEC-017 (spec F11, DEC-041)
 - **Dado:** Existe uma sequência fixa de resultados com `reproducao_id`,
   cenário, versão, instante relativo e cursor.
 - **Quando:** O agendador e o worker processam as janelas devidas.
@@ -184,7 +199,7 @@ Os critérios CA-001 a CA-013 cobrem os cenários já especificados para o MVP. 
   nova simulação hidráulica.
 
 ### CA-020: Isolamento da Tela 2
-- **Rastreabilidade:** RF-013, RNF-008, DEC-015
+- **Rastreabilidade:** RF-017, RNF-008, DEC-015, Spec `F05-comparacao-cenarios`
 - **Dado:** A Tela 2 recebe um snapshot identificado da referência.
 - **Quando:** O usuário altera demanda, bomba, válvula, vazamento ou sensores
   dentro dos parâmetros suportados e executa o cenário.
@@ -211,9 +226,11 @@ Os critérios CA-001 a CA-013 cobrem os cenários já especificados para o MVP. 
 
 ## 3. Matriz de Rastreabilidade
 
+Matriz **prevista**, na numeração da DEC-023: cobre CA-001 a CA-022 e CA-037 a CA-054. Nas linhas de CA-019 a CA-022 e de CA-037 a CA-054, a coluna de tarefas segue `docs/plano/05-marcos.md` §5.7.2 (implementação → verificação) e o método cita os testes previstos em `implement/tests/`, que ainda não existem, salvo os marcados "(existente)". A matriz **verificada** é o relatório de aceite de cada marco (T00-14).
+
 | Critério | Requisito Rastreado | Especificação | Tarefa de Implementação | Método de Verificação |
 |---|---|---|---|---|
-| **CA-001** | RF-002 (Consulta Setor) | `docs/specs/F02-consulta-setor` | `T02-07` | Teste E2E com mock de setores Alpha e Beta |
+| **CA-001** | RF-002 (Consulta Setor) | `docs/specs/F02-consulta-setor` | `T02-07` | Teste E2E do contexto único `net3` |
 | **CA-002** | RF-003 (Inspeção Trecho) | `docs/specs/F03-inspecao-trecho` | `T03-05` | Teste unitário de renderização de cadastro incompleto |
 | **CA-003** | RF-003 (Inspeção Trecho) | `docs/specs/F03-inspecao-trecho` | `T03-06` | Teste unitário do motor de frescor de leituras |
 | **CA-004** | RF-002 (Consulta Setor) | `docs/specs/F02-consulta-setor` | `T02-03` | Teste de integração do `AlertService` |
@@ -231,31 +248,51 @@ Os critérios CA-001 a CA-013 cobrem os cenários já especificados para o MVP. 
 | **CA-016** | RF-011 | `F06-avaliacao-sensores` e arquitetura | `T06-08` | Teste separado de investigação e planejamento |
 | **CA-017** | RF-012 / RNF-007 | Roadmap Net3 | `TNET3-02` | Manifesto reprodutível da rede e execução controlada |
 | **CA-018** | RF-013 / RNF-008 | `F09-assistente-ia` | `T09-07` | Teste de allowlist, status e fallback convencional |
-| **CA-019** | RF-014 / RNF-009/010 | `docs/implantacao.md` | `TOP-01` | Teste de tarefa persistente, idempotência e recuperação |
-| **CA-020** | RF-015 / RNF-011 | `docs/implantacao.md` | `TOP-02` | Teste com notebook desligado |
+| **CA-019** | RF-016 / RNF-013 / RNF-014 / DEC-015 / DEC-017 | Spec F11 (a criar na TNET3-05), `contracts/replay-temporal.md`, DEC-041 | `TNET3-04`, `TNET3-07`…`TNET3-10`, `TOP-06`, `TOP-07`, `TUI-04` → `TVAL-01`, `TVAL-02` | `test_replay_clock.py` (existente), `test_replay_service.py`, `test_pg_replay_views.py`, `test_e2e_replay_pg.py`, `test_ui_replay_bar.py`, `test_ui_tela1.py` |
+| **CA-020** | RF-017 / RNF-008 / DEC-015 | `docs/specs/F05-comparacao-cenarios` | `T05-03`, `T05-09`, `T05-10` → `TVAL-03` | `test_simulation_isolation.py`, `test_scenario_store.py` |
+| **CA-021** | RF-012 / RNF-007 / RNF-013 | Spec F11 (a criar na TNET3-05), `implement/data/reference/net3/README.md` | `TNET3-01`, `TNET3-03`, `TNET3-08` → `TNET3-08` | `test_hydraulic_preparation.py` (existente), `test_replay_preparacao.py` |
+| **CA-022** | RF-001 / RF-007 / RNF-003 / RNF-013 | `docs/specs/F01-integracao-dados`, `docs/implantacao.md` §5.3 | `TMOCK-01`, `TMOCK-02`, `TMOCK-04`, `T01-06` → `TMOCK-03` | `test_gerador_mocks.py`, `test_integration.py` |
+| **CA-037** | RF-014 / RNF-009 / RNF-010 | `docs/implantacao.md` | `TOP-01` → `TOP-01` | `test_task_queue.py`: tarefa persistente, idempotência e recuperação |
+| **CA-038** | RF-015 / RNF-011 | `docs/implantacao.md` | `TOP-02` (reexecução no M16) | `test_nucleo_sem_assistente.py`: notebook desligado |
+| **CA-039** | RF-014 | `docs/implantacao.md` | `TOP-06` → `TOP-06` | `test_scheduler.py`, `test_worker.py` |
+| **CA-040** | RF-001, RF-014 / RNF-010 | `docs/specs/F01-integracao-dados`, `docs/implantacao.md` | `T01-12`, `TNET3-08` → `T01-10` | `test_ingestion_task.py`, `test_replay_preparacao.py` |
+| **CA-041** | RF-014 / RNF-009 / RNF-010 | `docs/implantacao.md` | `TOP-01`, `TOP-06`, `TNET3-09` → `TVAL-01`, `TVAL-06` | `test_e2e_replay_pg.py`, `test_task_queue.py`, `test_operacao_local.py` |
+| **CA-042** | RF-002, RF-009 | `docs/specs/F02-consulta-setor`, `docs/specs/F10-deteccao-localizacao` | `T02-03`, `TUI-03`, `TOP-15`, `T10-09` → `T10-09` | `test_alert_service.py`, `test_observabilidade.py`, `test_detection_task.py`, `test_ui_tela1.py` |
+| **CA-043** | RF-017 / RNF-008 | `docs/specs/F05-comparacao-cenarios` | `T05-10` | `test_simulation_task.py` |
+| **CA-044** | RF-015 | `docs/implantacao.md`, `docs/specs/F05-comparacao-cenarios` | `T05-05`, `TOP-02` | `test_nucleo_sem_assistente.py` |
+| **CA-045** | RF-015 | `docs/specs/F09-assistente-ia` | `T09-08` → `TOP-02` | `test_nucleo_sem_assistente.py` |
+| **CA-046** | RF-015 | `docs/specs/F09-assistente-ia` | `T09-04`, `T09-05` → `T09-06` | `test_assistant_integration.py` |
+| **CA-047** | RNF-011 | `docs/implantacao.md` | `TOP-03` (local), `TOP-10`, `TOP-11`, `T09-08` | `test_deploy_artifacts.py`, `test_assistant_tools.py` (configuração do cliente) + evidência local de escuta |
+| **CA-048** | RNF-011 | `docs/implantacao.md` | `TOP-03` (local), `TOP-10`, `TOP-11` | `test_deploy_artifacts.py` + evidência local de escuta |
+| **CA-049** | RF-012, RF-007, RF-009 | `docs/specs/F05-comparacao-cenarios`, `docs/specs/F07-priorizacao-manutencao`, `docs/specs/F10-deteccao-localizacao` | `T05-02`, `T07-02`, `T10-02` | `test_net3_experiment_manifest.py`, `test_priority_explain.py`, `test_detection_split.py` |
+| **CA-050** | (sem RF) | `docs/implantacao.md` | `TOP-12` | Ensaio local de restauração + `test_deploy_artifacts.py` |
+| **CA-051** | RF-016 | Spec F11 (a criar na TNET3-05) | `TNET3-10`, `TUI-04` | `test_ui_replay_bar.py`, `test_e2e_replay_pg.py` |
+| **CA-052** | RF-016, RF-017 | Spec F11 (a criar na TNET3-05), `docs/specs/F05-comparacao-cenarios` | `TNET3-09`, `T05-09` → `TVAL-03` | `test_replay_service.py`, `test_simulation_isolation.py` |
+| **CA-053** | (sem RF) | `docs/implantacao.md` | `TOP-14` | `reports/recursos-local.md` |
+| **CA-054** | RNF-012 | `docs/implantacao.md` | `TOP-13` | Checklist documental (não executável localmente) |
 
-### 5. Critérios operacionais planejados da implantação (CA-019 a CA-036)
+### 5. Critérios operacionais planejados da implantação (CA-037 a CA-054)
 
-Os critérios abaixo são requisitos de verificação da implantação híbrida e permanecem **planejados, não executados**, enquanto não houver ambiente, código e evidência.
+Os critérios abaixo são requisitos de verificação da implantação híbrida e têm status `Especificado` enquanto não houver ambiente, código e evidência. A parte que depende da VPS ou de destino externo (CA-047 no caminho privado Tailscale, CA-048 na VPS, CA-050 no destino externo, CA-053 na capacidade da VPS e CA-054) tem status `Planejado — depende de autorização`, porque o deploy não está autorizado e as PND-012/013/014 continuam abertas (DEC-053).
 
-- **CA-019:** Registrar tarefa, reivindicar atomicamente, persistir resultado/status e não duplicar efeitos em repetição.
-- **CA-020:** Com o notebook desligado, Web App, banco, ingestão, detecção, localização, F07, simulação e formulários continuam disponíveis; apenas Nemotron fica indisponível.
-- **CA-021:** Rotinas agendadas executam sem navegador aberto e sem multiplicação por sessões do Web App.
-- **CA-022:** Reimportar o mesmo lote não duplica medições ou efeitos analíticos.
-- **CA-023:** Reiniciar serviços preserva dados, identifica tarefas interrompidas e reconcilia abandonadas por heartbeat/prazo.
-- **CA-024:** Falha de dados é distinguida de ausência de anomalia e aparece como estado explícito.
-- **CA-025:** Simulação demorada não bloqueia indefinidamente o monitoramento; possui status, limite e política de tentativa.
-- **CA-026:** Formulário de simulação funciona sem o SLM.
-- **CA-027:** Desconectar o notebook não cancela tarefa já aceita pelo worker.
-- **CA-028:** Assistente indisponível é informado sem bloquear as demais áreas.
-- **CA-029:** Endpoint Ollama aceita somente o caminho privado autorizado, com autenticação, timeout e limite de concorrência.
-- **CA-030:** PostgreSQL não é exposto aos avaliadores ou à internet pública.
-- **CA-031:** Resultados registram dados, janela, rede, modelo, configuração e versões utilizadas.
-- **CA-032:** Backup restaurado inclui banco e correspondência dos artefatos externos essenciais.
-- **CA-033:** Fonte simulada opera no servidor sem depender do notebook e sinaliza esgotamento de dados.
-- **CA-034:** Repetição de cenário preserva identificação de reprodução e não é contada como nova observação independente.
-- **CA-035:** Consumo de CPU, memória, disco, fila, simulação e inferência é medido na capacidade testada.
-- **CA-036:** VPS, domínio, início da avaliação, retenção de backup e RPO/RTO são registrados antes da disponibilização.
+- **CA-037:** Registrar tarefa, reivindicar atomicamente, persistir resultado/status e não duplicar efeitos em repetição.
+- **CA-038:** Com o notebook desligado, Web App, banco, ingestão, detecção, localização, F07, simulação e formulários continuam disponíveis; apenas Nemotron fica indisponível.
+- **CA-039:** Rotinas agendadas executam sem navegador aberto e sem multiplicação por sessões do Web App.
+- **CA-040:** Reimportar o mesmo lote não duplica medições ou efeitos analíticos.
+- **CA-041:** Reiniciar serviços preserva dados, identifica tarefas interrompidas e reconcilia abandonadas por heartbeat/prazo.
+- **CA-042:** Falha de dados é distinguida de ausência de anomalia e aparece como estado explícito.
+- **CA-043:** Simulação demorada não bloqueia indefinidamente o monitoramento; possui status, limite e política de tentativa.
+- **CA-044:** Formulário de simulação funciona sem o SLM.
+- **CA-045:** Desconectar o notebook não cancela tarefa já aceita pelo worker.
+- **CA-046:** Assistente indisponível é informado sem bloquear as demais áreas.
+- **CA-047:** Endpoint Ollama aceita somente o caminho privado autorizado, com autenticação, timeout e limite de concorrência.
+- **CA-048:** PostgreSQL não é exposto aos avaliadores ou à internet pública.
+- **CA-049:** Resultados registram dados, janela, rede, modelo, configuração e versões utilizadas.
+- **CA-050:** Backup restaurado inclui banco e correspondência dos artefatos externos essenciais.
+- **CA-051:** Fonte simulada opera no servidor sem depender do notebook e sinaliza esgotamento de dados.
+- **CA-052:** Repetição de cenário preserva identificação de reprodução e não é contada como nova observação independente.
+- **CA-053:** Consumo de CPU, memória, disco, fila, simulação e inferência é medido na capacidade testada.
+- **CA-054:** VPS, domínio, início da avaliação, retenção de backup e RPO/RTO são registrados antes da disponibilização.
 
 ---
 

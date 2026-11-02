@@ -40,7 +40,7 @@
 
 - Registro formal com critérios verificáveis Dado/Quando/Então: [`docs/requirements.md`](../requirements.md).
 - Especificações das funcionalidades F01–F10: [`docs/specs/`](../specs/README.md).
-- Critérios Canônicos Verificáveis (CA-001 a CA-018 e critérios operacionais de implantação): [`docs/validacao.md`](../validacao.md).
+- Critérios Canônicos Verificáveis (CA-001 a CA-022 e critérios operacionais de implantação CA-037 a CA-054, numeração da DEC-023): [`docs/validacao.md`](../validacao.md).
 
 ---
 
