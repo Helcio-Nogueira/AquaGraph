@@ -1,5 +1,7 @@
 # Tarefas: F10 — Detecção e Localização
 
+> **Caminhos relativos a `implement/` (DEC-024).** `src/…` = `implement/src/…` e `tests/…` = `implement/tests/…`; os componentes de UI citados como `src/ui/<componente>.*` ficam em `implement/src/ui/components/<componente>.py`; `contracts/` e `mocks/` continuam na raiz do repositório (`docs/plano/02-arquitetura.md` §2.2.6).
+
 | ID | Objetivo | Responsável | Pré-requisito | Verificação |
 |---|---|---|---|---|
 | T10-01 | Definir unidade, janela, rótulos e informações disponíveis | Especificação e Produto | F01/F04 | Spec aprovada |

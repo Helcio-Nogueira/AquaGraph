@@ -1,5 +1,7 @@
 # Tarefas: F09 — Assistente de IA Contextual (LLM Local)
 
+> **Caminhos relativos a `implement/` (DEC-024).** `src/…` = `implement/src/…` e `tests/…` = `implement/tests/…`; os componentes de UI citados como `src/ui/<componente>.*` ficam em `implement/src/ui/components/<componente>.py`; `contracts/` e `mocks/` continuam na raiz do repositório (`docs/plano/02-arquitetura.md` §2.2.6).
+
 | ID | Tarefa | Responsável | Dependência | Arquivos Esperados | Evidência de Conclusão |
 |---|---|---|---|---|---|
 | **T09-01** | Definir interface `LocalLLMClient` e `ToolRegistry` de consulta à rede | Simulação e Análise | `contracts/` | `src/assistant/llm_client.py` | Classes com tipagem estrita e catálogo de ferramentas |

@@ -1,5 +1,7 @@
 # F03 — Tarefas: Inspecionar Trecho e Leituras
 
+> **Caminhos relativos a `implement/` (DEC-024).** `src/…` = `implement/src/…` e `tests/…` = `implement/tests/…`; os componentes de UI citados como `src/ui/<componente>.*` ficam em `implement/src/ui/components/<componente>.py`; `contracts/` e `mocks/` continuam na raiz do repositório (`docs/plano/02-arquitetura.md` §2.2.6).
+
 ## Quadro de Tarefas
 
 | ID | Tarefa | Responsável | Dependência | Arquivos Esperados | Evidência de Conclusão |

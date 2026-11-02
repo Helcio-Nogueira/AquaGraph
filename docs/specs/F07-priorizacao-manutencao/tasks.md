@@ -1,5 +1,7 @@
 # Tarefas: F07 — Priorizar Inspeções e Manutenção
 
+> **Caminhos relativos a `implement/` (DEC-024).** `src/…` = `implement/src/…` e `tests/…` = `implement/tests/…`; os componentes de UI citados como `src/ui/<componente>.*` ficam em `implement/src/ui/components/<componente>.py`; `contracts/` e `mocks/` continuam na raiz do repositório (`docs/plano/02-arquitetura.md` §2.2.6).
+
 | ID | Tarefa | Responsável | Dependência | Arquivos Esperados | Evidência de Conclusão |
 |---|---|---|---|---|---|
 | **T07-01** | Implementar `PredictiveFailureModel` (Random Forest / Sobrevivência com horizonte de 12 meses) | Simulação e Análise | `F01`, `contracts/` | `src/analysis/predictive_models.py` | Pipeline de features e inferência preditiva estruturado |

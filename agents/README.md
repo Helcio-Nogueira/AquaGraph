@@ -8,6 +8,15 @@ worktrees, consumo e primeira rodada de tarefas está em
 cria um sexto papel: a coordenação permanece uma responsabilidade operacional
 da instância designada, sem alterar as cinco fronteiras abaixo.
 
+> **Caminhos (DEC-024, DEC-020 item 7) — atualizado em 2026-11-02:** `implement/` é a
+> raiz Python. Os caminhos de código deste documento estão escritos a partir da raiz do
+> repositório (`implement/src/**`, `implement/tests/**`); nas specs, planos e tasks,
+> `src/…` e `tests/…` são relativos a `implement/`. O antigo `src/domain/models/**` é o
+> módulo `implement/src/domain/models.py` mais os módulos irmãos de `implement/src/domain/`,
+> e os componentes de UI ficam em `implement/src/ui/components/`
+> (`docs/plano/02-arquitetura.md` §2.2.6). A tabela de propriedade foi completada pela
+> DEC-020, item 7 (ver "Resumo de Propriedade de Arquivos").
+
 ---
 
 ## Diagrama de Dependências
@@ -58,13 +67,14 @@ flowchart TD
 
 ### Arquivos que NÃO deve modificar
 
-- `src/**` — código de implementação pertence aos agentes 2, 3 e 4.
-- `tests/**` — testes pertencem ao agente 5.
+- `implement/src/**` — código de implementação pertence aos agentes 2, 3 e 4.
+- `implement/tests/**` — testes pertencem ao agente 5.
 - `contracts/**`, `mocks/**` — pertencem ao agente 2 (exceto para aprovar contratos propostos).
 
 ### Formato de entrega
 
 - Especificações atualizadas com IDs de requisitos (ex.: `REQ-001`, `US-003`).
+  Nota (DEC-020, item 6): esses exemplos são apenas ilustrativos; os IDs canônicos são os já em uso (RF-, RNF-, CA-, DEC-, PND-, Txx-yy, TNET3-xx, TOP-xx).
 - Critérios de aceite escritos no formato **Given / When / Then**.
 - Decisões documentadas em `docs/decisoes.md` com data, contexto, opções avaliadas e justificativa.
 
@@ -80,8 +90,8 @@ flowchart TD
 |--------------------------|-----------------------------------------------|
 | `contracts/**`           | Definições de contratos de dados (schemas)     |
 | `mocks/**`               | Datasets de mock para testes e desenvolvimento |
-| `src/adapters/**`        | Adaptadores de entrada/saída (EPANET, CSV etc.)|
-| `src/domain/models/**`   | Modelos de domínio (entidades, value objects)  |
+| `implement/src/adapters/**`        | Adaptadores de entrada/saída (EPANET, CSV etc.)|
+| `implement/src/domain/**` (`models.py` e módulos irmãos; DEC-024) | Modelos de domínio (entidades, value objects)  |
 
 ### Dependências
 
@@ -90,9 +100,9 @@ flowchart TD
 ### Arquivos que NÃO deve modificar
 
 - `docs/specs/**` — pertencem ao agente 1.
-- `src/ui/**`, `src/components/**` — pertencem ao agente 3.
-- `src/simulation/**`, `src/analysis/**` — pertencem ao agente 4.
-- `tests/**` — pertencem ao agente 5.
+- `implement/src/ui/**`, `implement/src/ui/components/**` — pertencem ao agente 3.
+- `implement/src/simulation/**`, `implement/src/analysis/**` — pertencem ao agente 4.
+- `implement/tests/**` — pertencem ao agente 5.
 
 ### Formato de entrega
 
@@ -111,8 +121,8 @@ flowchart TD
 
 | Caminho              | Conteúdo                                          |
 |----------------------|---------------------------------------------------|
-| `src/ui/**`          | Páginas, layouts e lógica de apresentação          |
-| `src/components/**`  | Componentes reutilizáveis (mapas, gráficos, filtros)|
+| `implement/src/ui/**`          | Páginas, layouts e lógica de apresentação          |
+| `implement/src/ui/components/**`  | Componentes reutilizáveis (mapas, gráficos, filtros)|
 
 ### Dependências
 
@@ -122,10 +132,10 @@ flowchart TD
 ### Arquivos que NÃO deve modificar
 
 - `contracts/**`, `mocks/**` — pertencem ao agente 2.
-- `src/adapters/**`, `src/domain/models/**` — pertencem ao agente 2.
-- `src/simulation/**`, `src/analysis/**` — pertencem ao agente 4.
+- `implement/src/adapters/**`, `implement/src/domain/**` — pertencem ao agente 2.
+- `implement/src/simulation/**`, `implement/src/analysis/**` — pertencem ao agente 4.
 - `docs/specs/**` — pertencem ao agente 1.
-- `tests/**` — pertencem ao agente 5.
+- `implement/tests/**` — pertencem ao agente 5.
 
 ### Formato de entrega
 
@@ -159,8 +169,8 @@ O Papel 3 apenas apresenta o contrato de avaliação na Tela 1. O Papel 5 valida
 
 | Caminho                | Conteúdo                                            |
 |------------------------|-----------------------------------------------------|
-| `src/simulation/**`    | Adaptador WNTR, execução de simulações, cenários    |
-| `src/analysis/**`      | Serviços de análise, scoring, comparação de cenários |
+| `implement/src/simulation/**`    | Adaptador WNTR, execução de simulações, cenários    |
+| `implement/src/analysis/**`      | Serviços de análise, scoring, comparação de cenários |
 
 ### Dependências
 
@@ -170,10 +180,10 @@ O Papel 3 apenas apresenta o contrato de avaliação na Tela 1. O Papel 5 valida
 ### Arquivos que NÃO deve modificar
 
 - `contracts/**`, `mocks/**` — pertencem ao agente 2.
-- `src/adapters/**`, `src/domain/models/**` — pertencem ao agente 2.
-- `src/ui/**`, `src/components/**` — pertencem ao agente 3.
+- `implement/src/adapters/**`, `implement/src/domain/**` — pertencem ao agente 2.
+- `implement/src/ui/**`, `implement/src/ui/components/**` — pertencem ao agente 3.
 - `docs/specs/**` — pertencem ao agente 1.
-- `tests/**` — pertencem ao agente 5.
+- `implement/tests/**` — pertencem ao agente 5.
 
 ### Formato de entrega
 
@@ -192,7 +202,7 @@ O Papel 3 apenas apresenta o contrato de avaliação na Tela 1. O Papel 5 valida
 
 | Caminho              | Conteúdo                                            |
 |----------------------|-----------------------------------------------------|
-| `tests/**`           | Testes unitários, de integração e de aceite          |
+| `implement/tests/**`           | Testes unitários, de integração e de aceite          |
 | `docs/validacao.md`  | Relatório de validação e cobertura                   |
 | `docs/testing.md`    | Estratégia de testes, convenções e guia de execução  |
 
@@ -203,7 +213,7 @@ O Papel 3 apenas apresenta o contrato de avaliação na Tela 1. O Papel 5 valida
 
 ### Arquivos que NÃO deve modificar
 
-- `src/**` — código de implementação pertence aos agentes 2, 3 e 4.
+- `implement/src/**` — código de implementação pertence aos agentes 2, 3 e 4.
 - `contracts/**`, `mocks/**` — pertencem ao agente 2.
 - `docs/specs/**`, `docs/produto.md`, `docs/roadmap.md` — pertencem ao agente 1.
 
@@ -227,16 +237,31 @@ O Papel 3 apenas apresenta o contrato de avaliação na Tela 1. O Papel 5 valida
 | `docs/specs/**`             | 1. Especificação e Produto |
 | `contracts/**`              | 2. Dados e Integração      |
 | `mocks/**`                  | 2. Dados e Integração      |
-| `src/adapters/**`           | 2. Dados e Integração      |
-| `src/domain/models/**`      | 2. Dados e Integração      |
-| `src/ui/**`                 | 3. Interface               |
-| `src/components/**`         | 3. Interface               |
-| `src/simulation/**`         | 4. Simulação e Análise     |
-| `src/analysis/**`           | 4. Simulação e Análise     |
-| `src/assistant/**`          | 4. Simulação e Análise (backend) / 3. Interface (UI) |
-| `tests/**`                  | 5. Validação               |
+| `implement/src/adapters/**`           | 2. Dados e Integração      |
+| `implement/src/domain/**`      | 2. Dados e Integração      |
+| `implement/src/ui/**`                 | 3. Interface               |
+| `implement/src/ui/components/**`         | 3. Interface               |
+| `implement/src/simulation/**`         | 4. Simulação e Análise     |
+| `implement/src/analysis/**`           | 4. Simulação e Análise     |
+| `implement/src/assistant/**`          | 4. Simulação e Análise (backend) / 3. Interface (UI) |
+| `implement/tests/**`                  | 5. Validação               |
 | `docs/validacao.md`         | 5. Validação               |
 | `docs/testing.md`           | 5. Validação               |
+
+### Complemento da propriedade (DEC-020, item 7 — provisória, aguarda ratificação do PO)
+
+Esta tabela completa o resumo acima com os caminhos novos ou sem dono (C-30). Os caminhos `src/**` das specs e planos são lidos como `implement/src/**` (DEC-024).
+
+| Caminho (novo ou sem dono) | Papel responsável |
+|---|---|
+| `AGENTS.md`, `README.md`, `CLAUDE.md`, `PLANO_MESTRE.md`, `docs/plano/**`, `PROJECT_STATE.md`, `.github/**`, `docs/arquitetura.md`, `docs/architecture/**`, `docs/requirements.md`, `docs/coordenacao-agentes.md`, `docs/development.md`, `docs/design/**` | 1 — Especificação e Produto |
+| `implement/src/persistence/**`, `implement/src/replay/**`, `implement/src/config.py`, `implement/src/bootstrap.py`, `implement/src/observabilidade.py`, `implement/migrations/**`, `implement/alembic.ini`, `implement/config/**`, `implement/data/**`, `implement/tools/**` (inclui `tools/mockgen/`), `docs/dados.md`, `docs/implantacao.md`, `deploy/**`, `implement/requirements*.txt` (aprovação do Papel 1) | 2 — Dados e Integração |
+| `implement/.streamlit/**` | 3 — Interface |
+| `implement/src/tasks/**`; módulos analíticos de `implement/src/services/**` (`simulation_service.py`, `sensor_evaluation.py`, `priority_service.py`) | 4 — Simulação e Análise |
+| Módulos de consulta, integração e campo de `implement/src/services/**` (`network_query.py`, `alert_service.py`, `integration_service.py`, `field_result_service.py`) | 2 — Dados e Integração |
+| `implement/reports/**`, `docs/auditoria.md` | 5 — Validação |
+
+Nesta execução, um executor único acumula os Papéis 1–5 e declara, em cada relatório de entrega, o papel exercido (DEC-020, item 1).
 
 ---
 

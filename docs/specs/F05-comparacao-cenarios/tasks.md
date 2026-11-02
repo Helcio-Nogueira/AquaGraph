@@ -1,5 +1,7 @@
 # Tarefas: F05 — Comparação de Cenários
 
+> **Caminhos relativos a `implement/` (DEC-024).** `src/…` = `implement/src/…` e `tests/…` = `implement/tests/…`; os componentes de UI citados como `src/ui/<componente>.*` ficam em `implement/src/ui/components/<componente>.py`; `contracts/` e `mocks/` continuam na raiz do repositório (`docs/plano/02-arquitetura.md` §2.2.6).
+
 | ID | Tarefa | Responsável | Dependência | Arquivos Esperados | Evidência de Conclusão |
 |---|---|---|---|---|---|
 | **T05-01** | Definir interface abstrata `SimulationAdapter` e estruturas de alteração | Simulação e Análise | `contracts/README.md` | `src/simulation/adapter_interface.py` | Classes com tipagem estrita e documentação |

@@ -1,5 +1,7 @@
 # Tarefas: F06 — Avaliar Pontos de Medição
 
+> **Caminhos relativos a `implement/` (DEC-024).** `src/…` = `implement/src/…` e `tests/…` = `implement/tests/…`; os componentes de UI citados como `src/ui/<componente>.*` ficam em `implement/src/ui/components/<componente>.py`; `contracts/` e `mocks/` continuam na raiz do repositório (`docs/plano/02-arquitetura.md` §2.2.6).
+
 | ID | Tarefa | Responsável | Dependência | Arquivos Esperados | Evidência de Conclusão |
 |---|---|---|---|---|---|
 | **T06-01** | Implementar `SensorEvaluationService` e regras de ganho de discriminação | Simulação e Análise | `F05`, `contracts/` | `src/services/sensor_evaluation.py` | Métodos de avaliação com limiares configuráveis |

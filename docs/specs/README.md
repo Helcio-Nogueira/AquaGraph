@@ -14,7 +14,7 @@
 Cada funcionalidade possui uma pasta dedicada contendo:
 - `spec.md`: Objetivo, usuário, pré-condições, regras de negócio, critérios Dado/Quando/Então e fora de escopo.
 - `plan.md`: Componentes afetados, contratos de interface, dependências e validação.
-- `tasks.md`: Lista detalhada de tarefas executáveis com identificadores (`TXX-YY`), responsáveis, arquivos esperados e evidências.
+- `tasks.md`: Lista detalhada de tarefas executáveis com identificadores (`TXX-YY`), responsáveis, arquivos esperados e evidências. Os arquivos esperados (`src/…`, `tests/…`) são relativos a `implement/` (DEC-024; ver §3).
 
 ---
 
@@ -47,4 +47,6 @@ Critérios das trilhas transversais, que ainda não têm spec própria (um CA co
 
 ## 3. Próxima Funcionalidade Pronta para Execução
 
-A primeira funcionalidade que deve ser iniciada é a **`F01: Integrar e normalizar dados demonstrativos`**, iniciando especificamente pela tarefa **`T01-01`** (`src/domain/models.py`). A F10 depende de dados e contratos de medição, e F07 depende adicionalmente de histórico temporal elegível.
+A primeira funcionalidade que deve ser iniciada é a **`F01: Integrar e normalizar dados demonstrativos`**, iniciando especificamente pela tarefa **`T01-01`** (`implement/src/domain/models.py`). A F10 depende de dados e contratos de medição, e F07 depende adicionalmente de histórico temporal elegível.
+
+> **Caminhos (DEC-024) — atualizado em 2026-11-02:** `implement/` é a raiz Python. Nas specs, planos e `tasks.md`, os caminhos `src/…` e `tests/…` são relativos a `implement/` (`src/<x>` = `implement/src/<x>`, `tests/<x>` = `implement/tests/<x>`), e os comandos rodam a partir de `implement/`; `contracts/` e `mocks/` continuam na raiz do repositório. Cada `tasks.md` traz essa nota no topo. Equivalências completas em `docs/plano/02-arquitetura.md` §2.2.6.

@@ -1,5 +1,7 @@
 # Tarefas: F08 — Registrar Resultados de Campo
 
+> **Caminhos relativos a `implement/` (DEC-024).** `src/…` = `implement/src/…` e `tests/…` = `implement/tests/…`; os componentes de UI citados como `src/ui/<componente>.*` ficam em `implement/src/ui/components/<componente>.py`; `contracts/` e `mocks/` continuam na raiz do repositório (`docs/plano/02-arquitetura.md` §2.2.6).
+
 | ID | Tarefa | Responsável | Dependência | Arquivos Esperados | Evidência de Conclusão |
 |---|---|---|---|---|---|
 | **T08-01** | Implementar `FieldResultService` para persistência de laudos e intervenções | Dados e Integração | `F01`, `contracts/` | `src/services/field_result_service.py` | Métodos de gravação com validação de campos |

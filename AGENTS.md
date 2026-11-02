@@ -69,6 +69,8 @@ Toda entrega de agente **deve** conter as seguintes seções:
 ### Tarefas Concluídas
 - Lista de tarefas com seus IDs (ex.: `TASK-012`, `US-003`).
 
+> **Nota (DEC-020, item 6):** os exemplos `TASK-012`/`US-003`/`REQ-001` são apenas ilustrativos. Os IDs canônicos são os já em uso: RF-, RNF-, CA-, DEC-, PND-, Txx-yy, TNET3-xx, TOP-xx. Tarefas novas recebem ID no backlog do `PLANO_MESTRE.md`.
+
 ### Arquivos Alterados
 - Caminhos completos de todos os arquivos criados, modificados ou removidos.
 
@@ -86,7 +88,11 @@ Toda entrega de agente **deve** conter as seguintes seções:
 
 ---
 
-## 4. Stack Verificada
+## 4-A. Stack Verificada
+
+> **Numeração (DEC-022, item 5):** esta seção era o segundo "## 4." e passou a "4-A" **sem renumerar** as §5 e §6, que o plano e a orquestração citam.
+>
+> **Raiz do código (DEC-024):** `implement/` é a raiz Python. Os caminhos `src/…` e `tests/…` das specs, planos, tasks e de `agents/README.md` são relativos a ela (`src/…` = `implement/src/…`); os imports usam `from src.<pacote> import …` e os comandos rodam a partir de `implement/`. Nenhum `src/` ou `tests/` é criado na raiz.
 
 | Componente    | Versão    | Observação                        |
 |---------------|-----------|-----------------------------------|
@@ -97,8 +103,28 @@ Toda entrega de agente **deve** conter as seguintes seções:
 | pandas        | 3.1.0     | Manipulação de dados tabulares     |
 | scipy         | 1.18.1    | Algoritmos científicos             |
 | matplotlib    | 3.11.2    | Visualização e gráficos            |
-| **Frontend**  | Streamlit | Web App Python em `src/ui/` (DEC-005)|
-| **LLM Local** | Ollama    | Nemotron 3 Nano 4B (DEC-010, F09)  |
+| **Frontend**  | Streamlit | Web App Python em `implement/src/ui/` (DEC-005, DEC-024)|
+| **LLM Local** | Ollama    | Nemotron 3 Nano 4B (DEC-010, F09). Não instalado nesta execução: F09 opcional e por último; instalação só com nova confirmação do usuário (DEC-050) |
+
+### Planejadas (DEC-027, provisória)
+
+Pacotes previstos pela DEC-027 (critério do mínimo necessário, dentro da stack aprovada). Cada pacote só passa para a tabela "Verificada" acima no commit que o instala e testa, com pin exato em `implement/requirements.txt` e o lock `implement/requirements-lock.txt` regenerado. Justificativa completa de cada pacote em `docs/decisoes.md` (DEC-027).
+
+| Pacote (pin) | Tipo | Entra |
+|---|---|---|
+| `six==1.17.0` | direta (correção: o WNTR 1.5.0 importa `six` sem declará-lo) | 1º commit de ambiente |
+| `python-dateutil==4.0.0` | transitiva fixada | 1º commit de ambiente |
+| `streamlit==1.66.1` | direta (DEC-005) | 1º commit de ambiente |
+| `pydeck==0.9.3` | direta (já transitiva) | 1º commit de UI |
+| `altair==6.3.0` | direta (já transitiva) | 1º commit de UI |
+| `psycopg[binary]==3.3.6` (psycopg 3.3.6 + psycopg-binary 3.3.6) | direta | M1 (TOP-04) |
+| `SQLAlchemy==2.1.6` (só **Core**, sem ORM) | direta | M1 (TOP-04) |
+| `alembic==1.20.1` (+ `Mako==1.4.3`, `MarkupSafe==3.0.4`) | direta | M1 (TOP-05) |
+| `APScheduler==3.11.3` (+ `tzlocal==5.4.5`; `tzdata` já presente) | direta | M2 (TOP-06) |
+| `scikit-learn==1.9.1` (+ `joblib==1.6.0`, `threadpoolctl==3.7.0`, `cloudpickle==3.1.2`, transitivos) | direta, **condicionada à PND-011** | M7 (T07-09) |
+| `websockets==17.4` | direta (já transitiva do Streamlit) | M2 (TUI-08) |
+
+Os pacotes da tabela "Verificada" (stack aprovada pela DEC-002/DEC-003) também ganham pin em `implement/requirements.txt` no 1º commit de ambiente (T00-11). O `unittest` (biblioteca padrão) continua sendo o executor de testes; o pytest instalado no venv é opcional e não entra em `requirements.txt` (DEC-027, item 4).
 
 > [!IMPORTANT]
 > Nenhuma dependência adicional pode ser adicionada sem seguir a Política de Dependências abaixo.
@@ -112,7 +138,7 @@ Toda entrega de agente **deve** conter as seguintes seções:
    - Justificar por escrito a necessidade do novo pacote.
    - Documentar a decisão em `docs/decisoes.md`.
 2. **Preferir** a biblioteca padrão e os pacotes já incluídos na stack.
-3. **Registrar version pins** exatos no `requirements.txt` (ex.: `pacote==1.2.3`).
+3. **Registrar version pins** exatos no `implement/requirements.txt` (ex.: `pacote==1.2.3`; DEC-024, DEC-027).
 
 ---
 
