@@ -108,7 +108,9 @@ def vm_atributo(atributo: Atributo) -> AtributoVM:
         natureza = "desconhecido" if atributo.nome in ATRIBUTOS_COM_ORIGEM_EXPLICITA else "nao_informado"
         return AtributoVM(rotulo, formatting.ausente(natureza), natureza)
     valor = atributo.valor
-    if isinstance(valor, bool) or isinstance(valor, str):
+    if isinstance(valor, str):                                    # DF-03: códigos (material, estado) → texto
+        texto = textos.VALORES_ATRIBUTO.get(atributo.nome, {}).get(valor, valor)
+    elif isinstance(valor, bool):
         texto = str(valor)
     elif atributo.nome in ATRIBUTOS_SEM_MILHAR:
         texto = str(int(valor))

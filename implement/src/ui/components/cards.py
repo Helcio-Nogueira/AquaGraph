@@ -18,6 +18,7 @@ as contagens vêm do serviço.
 """
 
 from collections.abc import Callable
+from datetime import datetime
 import html
 
 import streamlit as st
@@ -32,15 +33,17 @@ REF_DO_ELEMENTO = {"sensor": "sensor", "no": "no", "trecho": "trecho", "bomba": 
 """`Alerta.elemento_tipo` → tipo de seleção (`RefElemento`); reprodução e detecção não são selecionáveis no mapa."""
 
 
-def vm_kpis(kpis: KpisSetor | None) -> tuple[KpiVM, KpiVM, KpiVM] | None:
-    """Os 3 KPIs da Tela 1 (F02). None sem KPIs (antes da primeira amostra: nunca "0" inventado; CA-042)."""
+def vm_kpis(kpis: KpisSetor | None, *, instante: datetime | None = None) -> tuple[KpiVM, KpiVM, KpiVM] | None:
+    """Os 3 KPIs da Tela 1 (F02). None sem KPIs (antes da primeira amostra: nunca "0" inventado; CA-042). DF-03: com
+    o `instante` simulado da contagem, a ajuda (`help=`) de cada cartão diz o instante e a origem (sintética)."""
     if kpis is None:
         return None
+    ajuda = textos.KPI_AJUDA.format(instante=formatting.instante_simulado(instante)) if instante is not None else None
     return (
         KpiVM(textos.KPI_SENSORES, formatting.inteiro(kpis.sensores),
-              textos.KPI_SEM_COMUNICACAO.format(n=formatting.inteiro(kpis.sensores_sem_comunicacao))),
-        KpiVM(textos.KPI_ALERTAS, formatting.inteiro(kpis.alertas_ativos)),
-        KpiVM(textos.KPI_OCORRENCIAS, formatting.inteiro(kpis.ocorrencias_abertas)),
+              textos.KPI_SEM_COMUNICACAO.format(n=formatting.inteiro(kpis.sensores_sem_comunicacao)), ajuda),
+        KpiVM(textos.KPI_ALERTAS, formatting.inteiro(kpis.alertas_ativos), ajuda=ajuda),
+        KpiVM(textos.KPI_OCORRENCIAS, formatting.inteiro(kpis.ocorrencias_abertas), ajuda=ajuda),
     )
 
 
@@ -109,23 +112,42 @@ def vm_banner_falha() -> BannerVM:
 
 
 def html_banner(vm: BannerVM) -> str:
-    """O banner (`.ag-banner` com a borda esquerda do nível; falha = borda neutra) com o rótulo do nível em texto."""
+    """O banner (`.ag-banner` com a borda esquerda do nível; falha = borda neutra) com o rótulo do nível em texto:
+    o nível e o título na primeira linha, o texto do item e o selo de proveniência na segunda (DF-03)."""
     esc = html.escape
     classe = badges.CLASSE_SEVERIDADE[vm.nivel]
     papel = "alert" if vm.nivel == "falha" else "status"
+    return (f'<div class="ag-banner ag-sev--{classe}" role="{papel}"><div class="ag-banner__corpo">'
+            f'{_html_titulo(vm)}{html_banner_texto(vm)}</div></div>')
+
+
+def _html_titulo(vm: BannerVM) -> str:
+    esc = html.escape
     nivel = "" if vm.nivel == "falha" else (
-        f'<p class="ag-banner__nivel ag-nivel--{esc(vm.nivel)}">{esc(textos.SEVERIDADES[vm.nivel])}</p>')
+        f'<span class="ag-banner__nivel ag-nivel--{esc(vm.nivel)}">{esc(textos.SEVERIDADES[vm.nivel])}</span>')
+    return f'<p class="ag-banner__titulo">{nivel}<span>{esc(vm.titulo)}</span></p>'
+
+
+def html_banner_titulo(vm: BannerVM) -> str:
+    """DF-03, banner compacto (na linha dos KPIs): só a primeira linha (nível e título), com o papel acessível; o
+    cartão (borda esquerda do nível) é o contêiner `ag-cartao-banner-<nível>-<key>`."""
+    papel = "alert" if vm.nivel == "falha" else "status"
+    return (f'<div class="ag-banner ag-banner--compacto ag-sev--{badges.CLASSE_SEVERIDADE[vm.nivel]}" '
+            f'role="{papel}">{_html_titulo(vm)}</div>')
+
+
+def html_banner_texto(vm: BannerVM) -> str:
+    """Segunda linha do banner: o texto do item e o selo de proveniência do item (DEC-042)."""
     selo = badges.html_selo(vm.selo) if vm.selo is not None else ""
-    return (f'<div class="ag-banner ag-sev--{classe}" role="{papel}"><div class="ag-banner__corpo">{nivel}'
-            f'<p class="ag-banner__titulo">{esc(vm.titulo)}</p><p class="ag-banner__texto">{esc(vm.texto)}</p>'
-            f'{selo}</div></div>')
+    return f'<p class="ag-banner__texto"><span>{html.escape(vm.texto)}</span>{selo}</p>'
 
 
-def cartao_kpi(vm: KpiVM) -> None:
+def cartao_kpi(vm: KpiVM, *, largura: int | str = "stretch", altura: int | str = "content") -> None:
     """Um KPI (`st.metric(border=True)`). O detalhe ("1 sem comunicação") vai na linha do delta, em cinza e sem
-    seta: não é variação nem tendência (não há lastro para isso; cap. 4 §4.4.4)."""
+    seta: não é variação nem tendência (não há lastro para isso; cap. 4 §4.4.4). `largura`/`altura` (DF-03): na
+    linha do banner, cartões do tamanho do conteúdo e da mesma altura ("stretch")."""
     st.metric(vm.rotulo, vm.valor, delta=vm.detalhe or None, delta_color="off", delta_arrow="off", help=vm.ajuda,
-              border=True)
+              border=True, width=largura, height=altura)
 
 
 def linha_kpis(kpis: tuple[KpiVM, ...], *, key: str) -> None:
@@ -135,18 +157,37 @@ def linha_kpis(kpis: tuple[KpiVM, ...], *, key: str) -> None:
             cartao_kpi(kpi)
 
 
-def banner_prioritario(vm: BannerVM | None, *, key: str, on_acao: Callable[[str], None] | None = None) -> str | None:
-    """Banner com a ação ao lado; nada sem view-model. Devolve a chave da ação clicada (a página chama o serviço)."""
+def _botao_do_banner(vm: BannerVM, key: str) -> str | None:
+    if vm.acao is None:
+        return None
+    primaria = vm.acao.primaria
+    if st.button(vm.acao.rotulo, icon=vm.acao.icone, type="primary" if primaria else "secondary",
+                 key=f"ag-cta-{key}-{vm.acao.chave}" if primaria else f"ag-acao-{key}-{vm.acao.chave}"):
+        return vm.acao.chave
+    return None
+
+
+def banner_prioritario(vm: BannerVM | None, *, key: str, on_acao: Callable[[str], None] | None = None,
+                       compacto: bool = False) -> str | None:
+    """Banner com a ação; nada sem view-model. Devolve a chave da ação clicada (a página chama o serviço).
+
+    `compacto` (DF-03, a linha do banner e dos KPIs da Tela 1, cap. 4 §4.6.2): um cartão só (contêiner
+    `ag-cartao-banner-<nível>-<key>`, com a borda esquerda do nível pelo CSS) com o nível, o título e a ação na primeira
+    linha e o texto e o selo na segunda — cabe ao lado dos três KPIs em 1366 px sem empurrar o mapa para baixo."""
     if vm is None:
         return None
-    clicada = None
-    with st.container(horizontal=True, vertical_alignment="center", gap="small", key=f"ag-banner-{key}"):
-        st.html(html_banner(vm))
-        if vm.acao is not None:
-            primaria = vm.acao.primaria
-            if st.button(vm.acao.rotulo, icon=vm.acao.icone, type="primary" if primaria else "secondary",
-                         key=f"ag-cta-{key}-{vm.acao.chave}" if primaria else f"ag-acao-{key}-{vm.acao.chave}"):
-                clicada = vm.acao.chave
+    if compacto:
+        with st.container(gap="xsmall", height="stretch",
+                          key=f"ag-cartao-banner-{badges.CLASSE_SEVERIDADE[vm.nivel]}-{key}"):
+            with st.container(horizontal=True, horizontal_alignment="distribute", vertical_alignment="center",
+                              gap="small", wrap=False):
+                st.html(html_banner_titulo(vm))
+                clicada = _botao_do_banner(vm, key)
+            st.html(html_banner_texto(vm))
+    else:
+        with st.container(horizontal=True, vertical_alignment="center", gap="small", key=f"ag-banner-{key}"):
+            st.html(html_banner(vm))
+            clicada = _botao_do_banner(vm, key)
     if clicada is not None and on_acao is not None:
         on_acao(clicada)
     return clicada

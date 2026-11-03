@@ -236,6 +236,7 @@ class ServicosDemoTests(unittest.TestCase):
         self.assertEqual([a.localizacao_id for a in alertas], [None, "T-149", "N-10"])
         self.assertEqual(setor.banner, alertas[0])
         self.assertEqual(setor.banner.proveniencia.classe, "sintetico")
+        self.assertEqual(setor.situacoes_banner, 1)                    # DF-03: "1 situação exige atenção"
         # DF-02 (revisão do DF-01, nota b): o serviço devolve dados, não frases; a UI compõe o texto (DEC-051)
         self.assertFalse(hasattr(alertas[1], "mensagem"))
         self.assertEqual(alertas[1].duracao, timedelta(hours=71))     # Oct 31 00:00 → Nov 2 23:00 (tempo simulado)
@@ -243,6 +244,30 @@ class ServicosDemoTests(unittest.TestCase):
         self.assertEqual((alertas[1].valor, alertas[1].unidade, alertas[1].estado_item), (None, None, None))
         self.assertLess(alertas[2].valor, 0)                           # pressão negativa do modelo, preservada
         self.assertEqual(alertas[2].unidade, "mca")
+
+    def test_demo_situacoes_do_banner_e_quadrupla_hidraulica_decididas_no_servico(self):
+        """DF-03: o número de situações do banner (alertas ≥ `banner_minimo`, DEC-042) e a atualidade e a validade do
+        bloco hidráulico vêm do serviço — a UI só formata (AGENTS §3, regra 1)."""
+        from src.services.alert_service import contar_situacoes
+        from src.services.network_query import SectorDetail
+
+        contexto = self.contexto(47)
+        alertas = contexto.alertas.derive("net3", instante(47))
+        self.assertEqual(contar_situacoes(alertas, contexto.regras), 1)
+        self.assertEqual(contar_situacoes([a for a in alertas if a.tipo != "ocorrencia_aberta"], contexto.regras), 0)
+        setor = contexto.consulta.get_sector_detail("net3")
+        with self.assertRaises(ValueError):
+            dataclasses.replace(setor, situacoes_banner=0)              # banner ⇔ ao menos uma situação
+        self.assertIsInstance(setor, SectorDetail)
+        replay_id = contexto.replay.estado_ativo().replay_id
+        no = contexto.hidraulica.for_node("N-10", replay_id, 47)
+        self.assertEqual((no.atualidade, no.validade), ("atual", "suspeita"))       # pressão negativa (DEC-034)
+        trecho = contexto.hidraulica.for_pipe("T-169", replay_id, 47)
+        self.assertEqual((trecho.atualidade, trecho.validade), ("atual", "valida"))
+        antigo = contexto.hidraulica.for_pipe("T-169", replay_id, 44)                # 3 h antes do "agora"
+        self.assertEqual(antigo.atualidade, "desatualizada")                         # leitura_max_2h (DEC-036)
+        self.assertEqual(contexto.consulta.get_pipe_detail("T-169").hidraulica.atualidade, "atual")
+        self.assertEqual(self.contexto(0).consulta.get_sector_detail("net3").situacoes_banner, 1)
 
     def test_demo_sem_banner_quando_nenhum_alerta_atinge_o_minimo(self):
         """DEC-042: o banner só aparece com severidade ≥ `banner_minimo` (`alerta`)."""

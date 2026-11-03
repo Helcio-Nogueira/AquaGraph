@@ -21,6 +21,8 @@ sessão e conferência da execução local.
   `demo`, o relógio de demonstração do processo (`ctx.replay`, compartilhado entre sessões; DEC-054); nos perfis
   `memoria` e `postgres`, o `ReplayService` só de leitura acima.
 - `consultar_reproducao()`: o view-model da faixa a partir de `estado_operacional()` — só consulta.
+- `registrar_renderizado()` (DF-03): grava em `ag_cursor_renderizado` a chave `(cursor, estado, processamento)` do
+  snapshot que a página vai desenhar (a faixa refaz a página quando ela muda; `replay_bar.deve_reexecutar`).
 - `controle_demonstracao(ctx)` (DF-02; DEC-042): o `ControleDemonstracao` do contexto **só** com
   `AQUAGRAPH_MODO_OPERADOR=1` na partida (`ctx.config.modo_operador`) e no perfil `demo`; senão None, e a casca não
   desenha painel nenhum (avaliadores só leem). `aplicar_controle`/`ajustar_velocidade`: os callbacks do painel, que
@@ -65,8 +67,10 @@ ENDERECOS_LOOPBACK = frozenset({"127.0.0.1", "localhost", "::1"})
 
 log = logging.getLogger("aquagraph.ui")
 
-# Chaves de estado de sessão (cap. 4 §4.4.6). As demais (seleção, mapa, camadas, abas, diálogo, Tela 2) entram com as
-# fatias que as usam.
+# Chaves de estado de sessão (cap. 4 §4.4.6). DF-03: as da seleção, do mapa e das camadas ficam em
+# `components/sector_sync.py` (`ag_selecao`, `ag_mapa_versao`, `ag_mapa_alvo`, `ag_camada`, `ag_sobreposicoes`,
+# `ag_busca`) e as do snapshot e do diálogo em `components/replay_bar.py` (`ag_cursor_renderizado`, `ag_dialogo`):
+# os componentes não importam este módulo. Abas, diálogo e Tela 2 entram com as fatias que os usam.
 CHAVE_CONTEXTO = "_aquagraph_contexto"           # ContextoAplicacao injetado — só testes (cap. 2 §2.8.2)
 
 
@@ -115,6 +119,19 @@ def consultar_reproducao() -> ReproducaoVM:
     servico = servico_reproducao(contexto())
     segundos = servico.segundos_por_amostra if isinstance(servico, ControleDemonstracao) else None
     return replay_bar.vm_reproducao(servico.estado_operacional(), segundos_por_amostra=segundos)
+
+
+def registrar_renderizado() -> tuple[int, str, str] | None:
+    """DF-03 (cap. 4 §4.4.6 e §4.6.7): no início da execução da página, grava em `ag_cursor_renderizado` a chave
+    `(cursor, estado, processamento)` do snapshot que a página vai desenhar e a devolve (para
+    `replay_bar.observar_reproducao(…, renderizado=…)`); None se a consulta falhar (a faixa mostra a falha)."""
+    try:
+        chave = replay_bar.chave_renderizada(consultar_reproducao())
+    except Exception:                                       # noqa: BLE001 — a faixa mostra a falha (CA-042)
+        st.session_state.pop(replay_bar.CHAVE_RENDERIZADO, None)
+        return None
+    st.session_state[replay_bar.CHAVE_RENDERIZADO] = chave
+    return chave
 
 
 def controle_demonstracao(ctx: ContextoAplicacao | None = None) -> ControleDemonstracao | None:

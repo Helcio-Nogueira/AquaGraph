@@ -15,7 +15,9 @@ Regras (cap. 2 §2.5.5; cap. 3 §3.9.2; RNF-014):
 - pressão simulada negativa: valor preservado com `validade` `suspeita` e nota (DEC-034).
 
 Acréscimos ao cap. 2 §2.5.5, exigidos pela Tela 1 (cap. 4 §4.6.2: "nó: pressão, carga e demanda" e "série até o
-cursor"): `for_node` e `series`.
+cursor"): `for_node` e `series`. DF-03 (painel de detalhes: "hidráulica no instante com a quádrupla"): a `atualidade`
+da amostra no "agora" simulado e a `validade` do bloco (`validade_do_bloco`), para que a UI só formate a quádrupla
+`Simulada · Disponível · Válida · Atual` (AGENTS §3, regra 1).
 """
 
 from dataclasses import dataclass
@@ -33,6 +35,9 @@ de ligação."""
 GRANDEZAS_NO = ("pressao", "nivel", "carga", "demanda")
 GRANDEZAS_LIGACAO = ("vazao", "velocidade")
 VALIDADES_VALOR = ("valida", "suspeita", "invalida")
+"""Da menos para a mais restritiva: a validade de um bloco é a mais restritiva dos seus valores (DF-03)."""
+ATUALIDADES_AMOSTRA = ("atual", "desatualizada")
+"""DF-03: atualidade da amostra no "agora" simulado (`leitura_max_2h`, DEC-036), avaliada pelo serviço."""
 
 
 class AmostraNaoLiberada(ValueError):
@@ -60,9 +65,19 @@ class ValorComOrigem:
             raise ValueError("valor suspeito ou inválido exige nota")
 
 
+def validade_do_bloco(valores) -> str:
+    """DF-03: a validade mais restritiva entre os valores presentes de um bloco (`valida` < `suspeita` <
+    `invalida`) — a "Validade" da quádrupla do bloco hidráulico (cap. 4 §4.2.4); decidida aqui, não na UI."""
+    presentes = [valor.validade for valor in valores if valor is not None]
+    return max(presentes, key=VALIDADES_VALOR.index) if presentes else "valida"
+
+
 @dataclass(frozen=True, kw_only=True)
 class DadosHidraulicos:
-    """Hidráulica de uma ligação (tubulação ou bomba) numa amostra liberada (cap. 2 §2.5.5, F03)."""
+    """Hidráulica de uma ligação (tubulação ou bomba) numa amostra liberada (cap. 2 §2.5.5, F03).
+
+    DF-03: `atualidade` da amostra no "agora" simulado (`leitura_max_2h`, DEC-036), avaliada pelo serviço, e a
+    propriedade `validade` (a mais restritiva dos valores) completam a quádrupla do bloco (cap. 4 §4.6.2)."""
 
     trecho_id: str                           # canônico: T-… ou B-…
     replay_id: str
@@ -74,16 +89,23 @@ class DadosHidraulicos:
     pressao_jusante: ValorComOrigem | None
     vazao: ValorComOrigem                    # L/s; + = nó inicial → nó final
     velocidade: ValorComOrigem | None        # m/s; bomba: None, nunca 0
+    atualidade: str                          # DF-03: atual | desatualizada, no "agora" simulado
     fonte: str                               # replay_net3
     proveniencia: Proveniencia               # simulado (conjunto = preparação)
 
     def __post_init__(self) -> None:
         _conferir_comum(self.instante_simulado, self.indice_amostra, self.fonte, self.proveniencia)
+        _conferir_atualidade(self.atualidade)
+
+    @property
+    def validade(self) -> str:
+        return validade_do_bloco((self.pressao_montante, self.pressao_jusante, self.vazao, self.velocidade))
 
 
 @dataclass(frozen=True, kw_only=True)
 class DadosHidraulicosNo:
-    """Hidráulica de um nó numa amostra liberada (cap. 4 §4.6.2: pressão, carga e demanda)."""
+    """Hidráulica de um nó numa amostra liberada (cap. 4 §4.6.2: pressão, carga e demanda), com a `atualidade` e a
+    `validade` do bloco como em `DadosHidraulicos` (DF-03)."""
 
     no_id: str                               # canônico: N-…, TQ-… ou RSV-…
     replay_id: str
@@ -93,11 +115,17 @@ class DadosHidraulicosNo:
     nivel: ValorComOrigem | None             # tanque (m); None nos demais
     carga: ValorComOrigem
     demanda: ValorComOrigem
+    atualidade: str                          # DF-03: atual | desatualizada, no "agora" simulado
     fonte: str
     proveniencia: Proveniencia
 
     def __post_init__(self) -> None:
         _conferir_comum(self.instante_simulado, self.indice_amostra, self.fonte, self.proveniencia)
+        _conferir_atualidade(self.atualidade)
+
+    @property
+    def validade(self) -> str:
+        return validade_do_bloco((self.pressao, self.nivel, self.carga, self.demanda))
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -129,6 +157,11 @@ class SerieElemento:
             raise ValueError("série com ponto além de ate_indice (RNF-014)")
         if self.fonte not in FONTES:
             raise ValueError(f"fonte fora do vocabulário: {self.fonte!r}")
+
+
+def _conferir_atualidade(atualidade: str) -> None:
+    if atualidade not in ATUALIDADES_AMOSTRA:
+        raise ValueError(f"atualidade fora de {ATUALIDADES_AMOSTRA}: {atualidade!r}")
 
 
 def _conferir_comum(instante: datetime, indice: int, fonte: str, proveniencia: Proveniencia) -> None:

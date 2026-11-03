@@ -103,11 +103,17 @@ def traco(valor_percentual: float, fonte: str) -> str:
 
 
 def instante_simulado(instante: datetime) -> str:
-    """`Dia N · HH:MM UTC` (DEC-035): N conta a partir de 2026-11-01; o ISO completo fica no popover."""
+    """`Dia N · HH:MM UTC` (DEC-035): N conta a partir de 2026-11-01; o ISO completo fica no popover.
+
+    DF-03: instantes **anteriores** ao Dia 1 (histórico sintético: relato da ocorrência, leitura de borda) não têm
+    "Dia N" (seria "Dia 0" ou "Dia −1"); aparecem com a data, `30/10 · 09:00 UTC` (cap. 4 §4.6.3)."""
     if not isinstance(instante, datetime) or instante.utcoffset() is None:
         raise ValueError("instante deve ser datetime com timezone")
     utc = instante.astimezone(timezone.utc)
-    return textos.INSTANTE.format(dia=(utc.date() - DIA_1).days + 1, hora=utc.strftime("%H:%M"))
+    dia = (utc.date() - DIA_1).days + 1
+    if dia < 1:
+        return textos.INSTANTE_ANTERIOR.format(data=utc.strftime("%d/%m"), hora=utc.strftime("%H:%M"))
+    return textos.INSTANTE.format(dia=dia, hora=utc.strftime("%H:%M"))
 
 
 def instante_iso(instante: datetime) -> str:

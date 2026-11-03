@@ -1,0 +1,236 @@
+{
+ "passo": "MF · DF-03 (Tela 1: mapa e detalhes, F02/F03)",
+ "gerado_em": "2026-11-03T17:35:20+00:00",
+ "commit_base": "3a8d7f9 (alterações da DF-03 ainda não commitadas)",
+ "perfil": "AQUAGRAPH_PERSISTENCIA=demo (sem PostgreSQL, worker nem Ollama), AQUAGRAPH_PERFIL=dev, 127.0.0.1, avaliador (sem AQUAGRAPH_MODO_OPERADOR)",
+ "velocidade": "AQUAGRAPH_DEMO_S_POR_AMOSTRA=5 (a amostra avança durante as capturas)",
+ "regra_de_captura": "só em repouso: nenhum [data-stale=true] nem stStatusWidget por ≥ 1,2 s antes de cada captura (e conferido depois; se uma reexecução começou, a captura é refeita)",
+ "metodo": "Web App real (python -B -m streamlit run src/ui/app.py) e Chrome headless por CDP, com um script avulso fora do repositório que reutiliza Navegador/SessaoCdp de tools/capturar_telas.py (a ferramenta versionada sobe a pilha PostgreSQL; o perfil demo não tem replay_ctl). Topo do mapa por getBoundingClientRect de [data-testid=stDeckGlJsonChart]; cliques no mapa por Input.dispatchMouseEvent na posição calculada da topologia (OrthographicView, zoom 3,9).",
+ "versoes": {
+  "streamlit": "1.66.1",
+  "pydeck": "0.9.3",
+  "altair": "6.3.0"
+ },
+ "meta_topo_do_mapa_px": 380,
+ "capturas": [
+  {
+   "arquivo": "df03-tela1-1366x768.png",
+   "resolucao": [
+    1366,
+    768
+   ],
+   "bytes": 112323,
+   "sha256": "aae2025ac79f150a7f1a0d172de2b708d5e518a11cbbc7c413814e3cb38dfeea",
+   "mapa": {
+    "x": 356,
+    "y": 377,
+    "largura": 621,
+    "altura": 520
+   },
+   "linha_banner_kpis": {
+    "x": 356,
+    "y": 202,
+    "largura": 935,
+    "altura": 116
+   },
+   "kpis": [
+    "Sensores 6 1 sem comunicação",
+    "Alertas ativos 3",
+    "Ocorrências abertas 1"
+   ],
+   "banner": "ALTO 1 situação exige atenção travel_explore Abrir Investigação Ocorrência aberta · OCO-2026-001 · Em investigação SINTÉTICO — DADO DEMONSTRATIVO",
+   "faixa": "Reprodução em andamentoAmostra 48 de 169Dia 2 · 23:00 UTCProcessamento: ativo",
+   "legenda_fonte": "Net3 · WNTR 1.5.0 / EPANET 2.2 · Dia 2 · 23:00 UTC · data de demonstração",
+   "excecoes": 0,
+   "lang": "pt-BR",
+   "em_repouso_s_antes_da_captura": 1.2,
+   "topo_do_mapa_ok": true
+  },
+  {
+   "arquivo": "df03-tela1-1536x864.png",
+   "resolucao": [
+    1536,
+    864
+   ],
+   "bytes": 119116,
+   "sha256": "0e65ffd134c6e6f56b0e201632ca8d36e51cc5ed344d04518853854e7bf17fc9",
+   "mapa": {
+    "x": 356,
+    "y": 377,
+    "largura": 736,
+    "altura": 520
+   },
+   "linha_banner_kpis": {
+    "x": 356,
+    "y": 202,
+    "largura": 1105,
+    "altura": 116
+   },
+   "kpis": [
+    "Sensores 6 1 sem comunicação",
+    "Alertas ativos 2",
+    "Ocorrências abertas 1"
+   ],
+   "banner": "ALTO 1 situação exige atenção travel_explore Abrir Investigação Ocorrência aberta · OCO-2026-001 · Em investigação SINTÉTICO — DADO DEMONSTRATIVO",
+   "faixa": "Reprodução em andamentoAmostra 50 de 169Dia 3 · 01:00 UTCProcessamento: ativo",
+   "legenda_fonte": "Net3 · WNTR 1.5.0 / EPANET 2.2 · Dia 3 · 01:00 UTC · data de demonstração",
+   "excecoes": 0,
+   "lang": "pt-BR",
+   "em_repouso_s_antes_da_captura": 1.23,
+   "topo_do_mapa_ok": true
+  },
+  {
+   "arquivo": "df03-lista-sensores-1366x1400.png",
+   "resolucao": [
+    1366,
+    1400
+   ],
+   "bytes": 172958,
+   "sha256": "dc03bacbe70fca8ffbce0ad1f931a338c2f215563442493484ae6454e5128c03",
+   "mapa": {
+    "x": 356,
+    "y": 377,
+    "largura": 621,
+    "altura": 520
+   },
+   "linha_banner_kpis": {
+    "x": 356,
+    "y": 202,
+    "largura": 935,
+    "altura": 116
+   },
+   "kpis": [
+    "Sensores 6 1 sem comunicação",
+    "Alertas ativos 3",
+    "Ocorrências abertas 1"
+   ],
+   "banner": "ALTO 1 situação exige atenção travel_explore Abrir Investigação Ocorrência aberta · OCO-2026-001 · Em investigação SINTÉTICO — DADO DEMONSTRATIVO",
+   "faixa": "Reprodução em andamentoAmostra 52 de 169Dia 3 · 03:00 UTCProcessamento: ativo",
+   "legenda_fonte": "Net3 · WNTR 1.5.0 / EPANET 2.2 · Dia 3 · 03:00 UTC · data de demonstração",
+   "excecoes": 0,
+   "lang": "pt-BR",
+   "em_repouso_s_antes_da_captura": 1.23
+  },
+  {
+   "arquivo": "df03-tela1-1600x1250.png",
+   "resolucao": [
+    1600,
+    1250
+   ],
+   "bytes": 165327,
+   "sha256": "ebe0748f88c720ecbfc143fd1b9afa24c69fbb64edf09f22bfa7b25fb41613ae",
+   "mapa": {
+    "x": 356,
+    "y": 377,
+    "largura": 780,
+    "altura": 520
+   },
+   "linha_banner_kpis": {
+    "x": 356,
+    "y": 202,
+    "largura": 1169,
+    "altura": 116
+   },
+   "kpis": [
+    "Sensores 6 1 sem comunicação",
+    "Alertas ativos 3",
+    "Ocorrências abertas 1"
+   ],
+   "banner": "ALTO 1 situação exige atenção travel_explore Abrir Investigação Ocorrência aberta · OCO-2026-001 · Em investigação SINTÉTICO — DADO DEMONSTRATIVO",
+   "faixa": "Reprodução em andamentoAmostra 54 de 169Dia 3 · 05:00 UTCProcessamento: ativo",
+   "legenda_fonte": "Net3 · WNTR 1.5.0 / EPANET 2.2 · Dia 3 · 05:00 UTC · data de demonstração",
+   "excecoes": 0,
+   "lang": "pt-BR",
+   "em_repouso_s_antes_da_captura": 1.23
+  },
+  {
+   "arquivo": "df03-trecho-t-169-1600x1250.png",
+   "resolucao": [
+    1600,
+    1250
+   ],
+   "bytes": 226492,
+   "sha256": "9ca9b3ad2c482056e08c771f87ba5635f106a46a96b1c9b48488b770fac393e0",
+   "mapa": {
+    "x": 356,
+    "y": 377,
+    "largura": 780,
+    "altura": 520
+   },
+   "linha_banner_kpis": {
+    "x": 356,
+    "y": 202,
+    "largura": 1169,
+    "altura": 116
+   },
+   "kpis": [
+    "Sensores 6 1 sem comunicação",
+    "Alertas ativos 2",
+    "Ocorrências abertas 1"
+   ],
+   "banner": "ALTO 1 situação exige atenção travel_explore Abrir Investigação Ocorrência aberta · OCO-2026-001 · Em investigação SINTÉTICO — DADO DEMONSTRATIVO",
+   "faixa": "Reprodução em andamentoAmostra 60 de 169Dia 3 · 11:00 UTCProcessamento: ativo",
+   "legenda_fonte": "Net3 · WNTR 1.5.0 / EPANET 2.2 · Dia 3 · 11:00 UTC · data de demonstração",
+   "excecoes": 0,
+   "lang": "pt-BR",
+   "em_repouso_s_antes_da_captura": 1.22,
+   "clique": {
+    "elemento": "T-169",
+    "x": 745,
+    "y": 509,
+    "painel_atualizado": true,
+    "tentativas": 1,
+    "segundos_ate_o_painel": 0.8,
+    "painel": "DetalhesTubulação T-169 · EPANET 169N-125 → N-153 (montante → jusante no modelo)Modelo Net3infoProveniênciaexpand_moreModelo Net3 — exemplo EPANETDiâmetro203,2 mmExtensão1.389,9 mRugosidade130Estado inicialAbertoCadastro complementarinfoProveniênciaexpand_moreSintético — dado demonstrativoMaterialDesconhecidoAno de instalaçãoNão informadoProfundidadeNão informadoQualidade do cadastroParcialHidráulica no instanteinfoProveniênciaexpand_moreSimulado — Net3/WNTRVazão7,1 L/s · sentido montante→jusanteVelocidade0,22 m/sPressão em N-12546,7 mcaPressão em N-15329,4 mcaSimulada · Disponível · Válida · AtualVazão (L/s) até Dia 3 · 07:00 UTCDia 1 · 00:00Dia 1 · 12:00Dia 2 · 00:00Dia 2 · 12:00Dia 3 · 00"
+   }
+  },
+  {
+   "arquivo": "df03-sensor-s-002-1600x1250.png",
+   "resolucao": [
+    1600,
+    1250
+   ],
+   "bytes": 223815,
+   "sha256": "bcc01410dcd09884c96cf42fb807af831e1d87a95ee07e339c63a8b8f3d2079e",
+   "mapa": {
+    "x": 356,
+    "y": 377,
+    "largura": 780,
+    "altura": 520
+   },
+   "linha_banner_kpis": {
+    "x": 356,
+    "y": 202,
+    "largura": 1169,
+    "altura": 116
+   },
+   "kpis": [
+    "Sensores 6 1 sem comunicação",
+    "Alertas ativos 2",
+    "Ocorrências abertas 1"
+   ],
+   "banner": "ALTO 1 situação exige atenção travel_explore Abrir Investigação Ocorrência aberta · OCO-2026-001 · Em investigação SINTÉTICO — DADO DEMONSTRATIVO",
+   "faixa": "Reprodução em andamentoAmostra 63 de 169Dia 3 · 14:00 UTCProcessamento: ativo",
+   "legenda_fonte": "Net3 · WNTR 1.5.0 / EPANET 2.2 · Dia 3 · 14:00 UTC · data de demonstração",
+   "excecoes": 0,
+   "lang": "pt-BR",
+   "em_repouso_s_antes_da_captura": 1.22,
+   "clique": {
+    "elemento": "S-002",
+    "x": 898,
+    "y": 533,
+    "painel_atualizado": true,
+    "tentativas": 1,
+    "segundos_ate_o_painel": 0.81,
+    "painel": "DetalhesSensor S-002Vazão em T-149sensors_off Sem comunicaçãoAlertas ativosreport AtençãoSem comunicação · S-002 em T-149 · há 3 d 12 h (simulado)SensorinfoProveniênciaexpand_moreSintético — dado demonstrativoGrandezavazão (L/s)LocalT-149Sentido positivosentido jusante→montantePeriodicidade1 hTag SCADASCADA-FT-2412Última comunicação31/10 · 00:00 UTCÚltima leiturainfoProveniênciaexpand_moreSintético — dado demonstrativoÚltimo valor39,6 L/sEstimada · Disponível · Válida · DesatualizadaDesatualizada há 3 d 12 hComunicação interrompida: último valor recebido há 3 d 12 h (simulado); não representa o instante atual.valor sintético estimado: valor da amostra 0, mesma hora do dia, 24 h antes da jane"
+   }
+  }
+ ],
+ "health_ok_em_s": 2.2,
+ "navegador": "Chrome/156.0.8078.74",
+ "acompanha_a_reproducao_sem_recarregar": {
+  "legenda_antes": "Net3 · WNTR 1.5.0 / EPANET 2.2 · Dia 3 · 05:00 UTC · data de demonstração",
+  "legenda_depois": "Net3 · WNTR 1.5.0 / EPANET 2.2 · Dia 3 · 06:00 UTC · data de demonstração",
+  "mudou": true
+ }
+}

@@ -167,6 +167,9 @@ class FormatacaoTests(unittest.TestCase):
 
     def test_formatacao_instante_simulado_e_duracoes_naturais(self):
         self.assertEqual(formatting.instante_simulado(INICIO + timedelta(hours=47)), "Dia 2 · 23:00 UTC")
+        # DF-03: antes do Dia 1 (histórico sintético) não há "Dia 0" nem "Dia −1": a data (cap. 4 §4.6.3)
+        self.assertEqual(formatting.instante_simulado(datetime(2026, 10, 30, 9, tzinfo=timezone.utc)),
+                         "30/10 · 09:00 UTC")
         self.assertEqual(formatting.instante_iso(INICIO), "2026-11-01T00:00:00+00:00")
         self.assertEqual(formatting.duracao(timedelta(minutes=45)), "45 min")
         self.assertEqual(formatting.duracao(timedelta(hours=3, minutes=20)), "3 h")

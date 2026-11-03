@@ -257,7 +257,11 @@ class OccurrenceDetail:
 
 @dataclass(frozen=True, kw_only=True)
 class SectorDetail:
-    """Resumo do setor no "agora" simulado (cap. 4 §4.6.2): estado da reprodução, 3 KPIs, banner e sensores."""
+    """Resumo do setor no "agora" simulado (cap. 4 §4.6.2): estado da reprodução, 3 KPIs, banner e sensores.
+
+    DF-03: `situacoes_banner` — quantos alertas ativos exigem atenção (severidade ≥ `banner_minimo`, DEC-042), o
+    número do título do banner ("N situações exigem atenção"); decidido aqui (`contar_situacoes`), nunca na UI. Zero ⇔
+    sem banner."""
 
     setor_id: str
     nome: str
@@ -265,6 +269,7 @@ class SectorDetail:
     instante_referencia: datetime | None     # "agora" simulado; None antes da primeira amostra
     kpis: KpisSetor | None                   # None sem "agora" (nunca zero inventado; CA-042)
     banner: Alerta | None                    # maior severidade ≥ [severidade] banner_minimo (DEC-042)
+    situacoes_banner: int                    # DF-03: alertas ≥ banner_minimo (0 ⇔ sem banner)
     sensores: tuple[SensorDetail, ...]
     versao_regras: str
 
@@ -272,6 +277,10 @@ class SectorDetail:
         _instante_opcional(self.instante_referencia, "instante_referencia")
         if (self.instante_referencia is None) != (self.kpis is None):
             raise ValueError("KPIs existem só com 'agora' simulado")
+        if type(self.situacoes_banner) is not int or self.situacoes_banner < 0:
+            raise ValueError("situacoes_banner deve ser inteiro não negativo")
+        if (self.banner is None) != (self.situacoes_banner == 0):
+            raise ValueError("banner existe ⇔ ao menos uma situação exige atenção (DEC-042)")
 
 
 @dataclass(frozen=True, kw_only=True)

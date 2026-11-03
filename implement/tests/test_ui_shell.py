@@ -147,6 +147,22 @@ def popover_da_faixa(at):
 
 CONTROLES = ("checkbox", "toggle", "radio", "selectbox", "slider", "segmented_control", "button_group", "pills")
 """Tipos de widget de controle no `AppTest` (o `st.segmented_control` aparece como `button_group`)."""
+CHAVES_DA_TELA_1 = frozenset({"ag_camada", "ag_sobreposicoes", "ag_busca"})
+"""DF-03: os controles da Tela 1 no perfil demo (camada, sobreposições e busca) — nenhum controla a reprodução."""
+ROTULOS_DA_TELA_1 = frozenset({textos.ACOES["abrir_investigacao"]})
+"""DF-03: a ação do banner da Tela 1 (abre o resumo da ocorrência); nenhum botão controla a reprodução."""
+ROTULOS_DE_CONTROLE = frozenset(textos.ACOES[chave] for chave in ("pausar", "retomar", "reiniciar"))
+
+
+def sem_controle_da_reproducao(caso, at, *, area=None) -> None:
+    """Nenhum controle da reprodução (DEC-042): só os botões e widgets da Tela 1 (DF-03), nenhum rótulo de controle."""
+    area = at if area is None else area
+    rotulos = {botao.label for botao in area.button}
+    caso.assertLessEqual(rotulos, ROTULOS_DA_TELA_1)
+    caso.assertFalse(rotulos & ROTULOS_DE_CONTROLE)
+    for tipo in CONTROLES:
+        caso.assertLessEqual({widget.key for widget in area.get(tipo)}, CHAVES_DA_TELA_1, tipo)
+    caso.assertIsNone(bloco_com_chave(at._tree if area is at else area, replay_bar.CHAVE_CONTROLE))
 
 
 def reproducao(state_: str = "executando", *, cursor: int = 24, total: int = 169,
@@ -633,9 +649,9 @@ class CascaDemoUITests(CasoUI):
         self.assertFalse(contexto.config.modo_operador)
         for pagina in (None, PAGINA_TELA_2):
             at = self.rodar(contexto, pagina=pagina)
-            self.assertEqual(list(at.button), [])
-            for tipo in CONTROLES:
-                self.assertEqual(len(at.get(tipo)), 0, tipo)
+            sem_controle_da_reproducao(self, at)                  # DF-03: só os controles do mapa e da busca
+            if pagina == PAGINA_TELA_2:
+                self.assertEqual(list(at.button), [])
             visivel = texto_visivel(at)
             self.assertNotIn(textos.CONTROLE_DEMONSTRACAO, visivel)
             self.assertNotRegex(visivel, r"\b(Iniciar|Pausar|Retomar|Encerrar|Reiniciar)\b")
@@ -717,7 +733,8 @@ class ControleDemonstracaoUITests(CasoUI):
         self.assertIn(textos.CONTROLE_DEMONSTRACAO, texto_visivel(at))
         self.assertEqual([botao.label for botao in at.sidebar.button],
                          [textos.ACOES["pausar"], textos.ACOES["reiniciar"]])
-        self.assertEqual(list(at.main.button), [])                              # nada de controle no corpo das telas
+        sem_controle_da_reproducao(self, at, area=at.main)                     # nada de controle no corpo das telas
+        self.assertIsNotNone(bloco_com_chave(at.sidebar, replay_bar.CHAVE_CONTROLE))
         velocidade = at.sidebar.selectbox[0]
         self.assertEqual((velocidade.key, velocidade.value, velocidade.label),
                          (replay_bar.CHAVE_VELOCIDADE, 60, textos.CONTROLE_VELOCIDADE))
@@ -727,10 +744,7 @@ class ControleDemonstracaoUITests(CasoUI):
                          contexto_memoria(cursor=24, ambiente={"AQUAGRAPH_MODO_OPERADOR": "1"})):
             with self.subTest(persistencia=contexto.config.persistencia, operador=contexto.config.modo_operador):
                 at = self.rodar(contexto)
-                self.assertIsNone(bloco_com_chave(at._tree, replay_bar.CHAVE_CONTROLE))
-                self.assertEqual(list(at.button), [])
-                for tipo in CONTROLES:
-                    self.assertEqual(len(at.get(tipo)), 0, tipo)
+                sem_controle_da_reproducao(self, at)
                 self.assertNotIn(textos.CONTROLE_DEMONSTRACAO, texto_visivel(at))
 
     def test_controle_pausar_retomar_e_reiniciar_pelo_servico(self):

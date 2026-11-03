@@ -69,6 +69,20 @@ TOKENS = MappingProxyType({
     "q.desatualizada": "#FDE047",
     "q.invalida": "#FCA5A5",
     "ilustrativo.texto": "#FBCFE8",
+    # mapa (§4.2.5; DF-03): escala sequencial (pressão e vazão), fora da escala, rede neutra, cadastro, sensores.
+    # Desvio declarado do cap. 4 §4.2.5 (revisão da DF-03): a escala do plano (#3B82F6 #38BDF8 #67E8F9 #A5F3FC
+    # #ECFEFF) deixava 20–40 e 40–60 mca — 85 dos 92 nós em todos os cursores — quase iguais em nós de 3 px. Esta
+    # gira a matiz (azul → céu → menta → lima → creme) com passos de luminosidade de OKLCH L 0,60/0,70/0,79/0,87/0,95:
+    # vizinhas com razão ≥ 1,2:1 entre si (20–40 × 40–60: 1,43:1, eram 1,16:1) e todas ≥ 4,4:1 sobre o fundo do mapa; nenhuma é cor de severidade.
+    "mapa.seq.1": "#447BE4", "mapa.seq.2": "#2EABE1", "mapa.seq.3": "#54D5AB", "mapa.seq.4": "#B8E777",
+    "mapa.seq.5": "#F7F3AC",
+    "mapa.fora": "#F8FAFC",
+    "mapa.rede": "#4A6F8F",
+    "mapa.no": "#6B8AA8",
+    "mapa.cad.completo": "#CBD5E1", "mapa.cad.parcial": "#8797AB", "mapa.cad.estimado": "#2DD4BF",
+    "mapa.cad.desconhecido": "#64748B",
+    "mapa.sensor.sem": "#94A3B8", "mapa.sensor.x": "#FCA5A5", "mapa.sensor.desativado": "#64748B",
+    "mapa.rotulo": "#CBD5E1",
 })
 
 VARIAVEIS_CSS = MappingProxyType({
@@ -141,6 +155,13 @@ PARES_CONTRASTE: tuple[tuple[str, str, float], ...] = (
     ("ilustrativo.texto", "surface.1", TEXTO),
     # faixa de reprodução: trilha liberada sobre a parte ainda não liberada (borda inferior); marcador de falha
     ("accent", "border", GRAFICO),
+    # mapa (§4.2.5; DF-03): marcas sobre o fundo do mapa (≥ 3:1) e rótulos (texto) — escala, rede, cadastro, sensores
+    *((f"mapa.seq.{classe}", "surface.map", GRAFICO) for classe in range(1, 6)),
+    *((token, "surface.map", GRAFICO) for token in (
+        "mapa.fora", "mapa.rede", "mapa.no", "mapa.cad.completo", "mapa.cad.parcial", "mapa.cad.estimado",
+        "mapa.cad.desconhecido", "mapa.sensor.sem", "mapa.sensor.x", "mapa.sensor.desativado", "accent")),
+    ("mapa.rotulo", "surface.map", TEXTO),
+    *((f"chip.{nivel}.texto", "surface.map", TEXTO) for nivel in ("critico", "alto", "atencao")),
 )
 """(frente, fundo, mínimo) — todos verificados pelo `test_ui_components` com `contraste()`."""
 

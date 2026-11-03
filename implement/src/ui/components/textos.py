@@ -39,6 +39,7 @@ ESTADOS_REPRODUCAO = MappingProxyType({
 
 AMOSTRA = "Amostra {numero} de {total}"                                             # número = cursor + 1
 INSTANTE = "Dia {dia} · {hora} UTC"                                                 # (+) DEC-035: Dia 1 = 2026-11-01
+INSTANTE_ANTERIOR = "{data} · {hora} UTC"                                           # (DF-03) antes do Dia 1: "30/10 · 09:00 UTC"
 ROTULO_UTC = "UTC · data de demonstração"                                           # DEC-035
 VELOCIDADE = "1 h simulada = 1 min (60×)"                                           # (+) DEC-017
 VELOCIDADE_AJUSTADA = "1 h simulada = {segundos} s"                                 # (DF-01) perfil demo, outra velocidade
@@ -155,7 +156,23 @@ ATRIBUTOS = MappingProxyType({                                                  
     "ano_instalacao": "Ano de instalação",
     "profundidade_m": "Profundidade",
     "elevacao_m": "Cota",
+    "diametro_cadastral_mm": "Diâmetro no cadastro",                                # (DF-03) conflito FX-16
+    "carga_reservatorio_m": "Carga do reservatório",                                # (DF-03)
+    "nivel_inicial_m": "Nível inicial",                                             # (DF-03) tanque
+    "nivel_min_m": "Nível mínimo",
+    "nivel_max_m": "Nível máximo",
+    "diametro_m": "Diâmetro do tanque",
 })
+VALORES_ATRIBUTO = MappingProxyType({                                               # (DF-03) códigos → rótulo
+    "material": MappingProxyType({
+        "aco": "Aço", "ferro_fundido": "Ferro fundido", "ferro_ductil": "Ferro dúctil",
+        "cimento_amianto": "Cimento-amianto", "pvc": "PVC", "pead": "PEAD",
+    }),
+    "estado_inicial": MappingProxyType({
+        "aberto": "Aberto", "fechado": "Fechado", "ligada": "Ligada", "desligada": "Desligada",
+    }),
+})
+"""Valores codificados de atributos (cap. 3 §3.3.5) → texto; código desconhecido aparece como veio."""
 ELEMENTOS = MappingProxyType({                                                      # (DF-02) tipo → nome
     "junção": "Nó",
     "no": "Nó",
@@ -190,6 +207,119 @@ KPI_SENSORES = "Sensores"
 KPI_SEM_COMUNICACAO = "{n} sem comunicação"
 KPI_ALERTAS = "Alertas ativos"
 KPI_OCORRENCIAS = "Ocorrências abertas"
+KPI_AJUDA = ("Contagem no instante simulado {instante}. Sensores, alertas e ocorrências desta demonstração são "
+             "sintéticos.")                                                         # (DF-03) help= do cartão
+
+# -- Tela 1: mapa, legenda e seleção (DF-03; cap. 4 §4.5 e §4.6.2) ------------------------------------------------
+
+CAMADAS = MappingProxyType({                                                        # (DF-03) camada temática
+    "pressao": "Pressão",
+    "vazao": "Vazão",
+    "cadastro": "Cadastro",
+    "prioridade": "Prioridade",
+})
+SOBREPOSICOES = MappingProxyType({                                                  # (DF-03) st.pills
+    "alertas": "Alertas",
+    "sensores": "Sensores",
+    "candidatos": "Candidatos",
+})
+ROTULO_CAMADA = "Camada do mapa"                                                    # (DF-03) rótulo recolhido
+ROTULO_SOBREPOR = "Sobrepor ao mapa"                                                # (DF-03) rótulo recolhido
+MAPA_ALT = "Esquema da rede Net3 com {nos} nós e {ligacoes} ligações"              # §4.5.5 (aria-label)
+LEGENDAS_CAMADA = MappingProxyType({                                                # (DF-03) título da legenda
+    "pressao": "Pressão (mca)",
+    "vazao": "Vazão (L/s, valor absoluto)",
+    "cadastro": "Qualidade do cadastro",
+    "prioridade": "Prioridade preventiva",
+})
+QUALIDADES_CADASTRO = MappingProxyType({                                            # (DF-03) cap. 3 §3.3.5
+    "completo": "Completo",
+    "parcial": "Parcial",
+    "estimado": "Estimado",
+    "desconhecido": "Desconhecido",
+})
+LEGENDA_FONTE_HIDRAULICA = "Net3 · WNTR 1.5.0 / EPANET 2.2"                       # §4.5.5
+LEGENDA_FONTE_CADASTRO = "Cadastro complementar sintético · DN e extensão do modelo Net3"   # (DF-03)
+LEGENDA_DATA_DEMO = "data de demonstração"                                         # §4.5.5 (com o instante UTC)
+LEGENDA_ALERTA = "Alerta {nivel}"                                                   # (DF-03) anel/sublinhado
+LEGENDA_SENSOR = "Sensor {status}"                                                  # (DF-03) glifo do sensor
+ROTULO_ALERTA_MAPA = "{id} · {nivel}"                                               # §4.5.3 "ID · nível"
+ROTULO_TANQUE = "Tanque {id}"                                                       # §4.2.5 rótulos do mapa
+PRIORIDADE_INDISPONIVEL = "Prioridade preventiva ainda não disponível nesta demonstração"   # (DF-03) estado honesto
+PRIORIDADE_INDISPONIVEL_DETALHE = "A fila preventiva e esta camada entram numa próxima entrega. O mapa segue neutro."
+CANDIDATOS_EM_BREVE = ("Candidatos: entram no mapa com a investigação da ocorrência, numa próxima entrega.")   # (DF-03)
+TOOLTIP_SEM_VALOR = "Sem valor nesta camada"                                       # (DF-03) ligação na camada Pressão…
+BUSCAR_ELEMENTO = "Buscar elemento"                                                 # §4.5.9 (teclado)
+BUSCAR_PLACEHOLDER = "Buscar elemento (ex.: N-15, T-149, S-002)"                   # (DF-03)
+OPCAO_ELEMENTO = "{id} · {tipo}"                                                    # (DF-03) "T-149 · Tubulação"
+LISTA_SENSORES = "Sensores"                                                         # (DF-03) lista sincronizada
+COLUNAS_SENSORES = ("Sensor", "Grandeza", "Local", "Status", "Último valor")         # (DF-03)
+VALOR_HA = "{valor} · há {duracao}"                                                 # (DF-03) lista: idade do último
+                                                                                    # valor (o Status diz "Sem comunicação")
+VALOR_SUSPEITO = "{valor} · suspeita"                                               # (DF-03) lista: pressão < 0 (DEC-034)
+
+# -- Tela 1: painel de detalhes (F03; cap. 4 §4.6.2; DF-03) -------------------------------------------------------
+
+DETALHES = "Detalhes"
+NENHUM_SELECIONADO = "Nenhum elemento selecionado"                                 # (DF-03)
+NENHUM_SELECIONADO_DETALHE = "Clique no mapa, use a busca ou a lista de sensores."   # (DF-03)
+ELEMENTO_NAO_ENCONTRADO = "Elemento indisponível no instante simulado"             # (DF-03) ex.: ocorrência futura
+SECAO_MODELO = "Modelo Net3"
+SECAO_CADASTRO = "Cadastro complementar"
+SECAO_HIDRAULICA = "Hidráulica no instante"
+SECAO_SENSOR = "Sensor"
+SECAO_ULTIMA_LEITURA = "Última leitura"
+SECAO_OCORRENCIA = "Resumo da ocorrência"
+SECAO_ALERTAS = "Alertas ativos"
+QUALIDADE_DO_CADASTRO = "Qualidade do cadastro"
+LIGACAO_DE_PARA = "{montante} → {jusante} (montante → jusante no modelo)"          # (DF-03)
+GRANDEZAS = MappingProxyType({                                                      # (DF-03) grandeza → rótulo
+    "pressao": "Pressão",
+    "nivel": "Nível",
+    "carga": "Carga",
+    "demanda": "Demanda",
+    "vazao": "Vazão",
+    "velocidade": "Velocidade",
+})
+PRESSAO_EM = "Pressão em {no}"                                                      # (DF-03) extremidade do trecho
+NAO_SE_APLICA_EM = "Não se aplica em {tipo}"                                         # (DF-03) pressão em tanque
+SENSORES_NO_ELEMENTO = "Sensores aqui"                                              # (DF-03)
+ESTIMADO_HIPOTESE = "Estimado — {hipotese}"                                         # (DF-03) hipótese do valor
+GRANDEZA_OBSERVADA = "Grandeza"
+LOCAL = "Local"
+PERIODICIDADE = "Periodicidade"
+TAG_SCADA = "Tag SCADA"
+SENTIDO_POSITIVO = "Sentido positivo"
+STATUS = "Status"
+ULTIMA_COMUNICACAO = "Última comunicação"
+ULTIMO_VALOR = "Último valor"
+NUNCA_COMUNICOU = "Nenhuma leitura recebida até o instante simulado"               # (DF-03)
+RESSALVA_SEM_COMUNICACAO = ("Comunicação interrompida: último valor recebido há {duracao} (simulado); não "
+                            "representa o instante atual.")                         # (DF-03) CA-004 item 4
+VALOR_AUSENTE_LEITURA = "Leitura do instante indisponível; abaixo, o último valor recebido."   # (DF-03) CA-003
+TIPO_OCORRENCIA = "Tipo"
+ORIGEM_DETECCAO = "Origem"
+REGISTRADA_EM = "Registrada em"
+LOCAL_RELATADO = "Local relatado"
+DESCRICAO = "Descrição"
+TIPOS_OCORRENCIA = MappingProxyType({                                               # (DF-03) cap. 3 §3.3.11
+    "anomalia_pressao": "Anomalia de pressão",
+    "anomalia_vazao": "Anomalia de vazão",
+    "vazamento_confirmado": "Vazamento confirmado",
+    "ruptura": "Ruptura",
+    "qualidade_agua": "Qualidade da água",
+    "outro": "Outro",
+})
+ORIGENS_DETECCAO = MappingProxyType({                                               # (DF-03) DEC-044
+    "automatica": "Automática",
+    "manual": "Manual (relato)",
+    "campo": "Equipe de campo",
+})
+INVESTIGACAO_EM_BREVE = ("Hipóteses, evidências e candidatos entram com a aba de investigação, numa próxima entrega "
+                         "da demonstração.")                                        # (DF-03) estado honesto
+SERIE_TITULO = "{grandeza} ({unidade}) até {instante}"                              # (DF-03) grafico_serie
+SERIE_RESUMO = "{grandeza} de {inicio} a {fim}: {n} amostras simuladas."            # (DF-03) resumo textual
+SERIE_EIXO_X = "Instante simulado (UTC)"                                            # (DF-03)
 
 # -- Ações (DEC-051; cap. 4 §4.7) ----------------------------------------------------------------------------------
 

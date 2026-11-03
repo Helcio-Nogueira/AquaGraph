@@ -22,8 +22,14 @@ desenhado pela casca na barra lateral **só** com `AQUAGRAPH_MODO_OPERADOR=1` e 
 (perfil `demo`). O componente só oferece as ações e a velocidade e devolve a escolha por callback; quem chama o
 serviço é a casca (`state.aplicar_controle`).
 
-A TUI-04 completa a faixa: `deve_reexecutar` (reexecução da página quando cursor, estado ou processamento mudam,
-nunca com diálogo aberto), `Sem atualização há N min`, o aviso de formulário aberto e o `st.toast` de mudança de estado.
+DF-03 (cap. 4 §4.5.6 e §4.6.7, parte da TUI-04 antecipada): `deve_reexecutar(renderizado, vm, interacao_aberta)`
+(pura) e `chave_renderizada(vm)`. A página grava, no início da execução, a chave `(cursor, estado, processamento)` do
+que desenhou (`ag_cursor_renderizado`) e a passa a `observar_reproducao(…, renderizado=…)`; o fragmento de 1 s só
+redesenha a faixa e, quando a chave consultada difere da desenhada **e** não há diálogo aberto (`ag_dialogo`), chama
+`st.rerun(scope="app")` — a página inteira (mapa, KPIs, painel) se refaz **uma vez por amostra**, com a mesma `key` e
+a mesma vista do mapa (zoom e pan preservados), e nunca a cada segundo. Sem `renderizado` (Tela 2, perfis sem mapa),
+nada além da faixa se refaz. A TUI-04 completa o resto: `Sem atualização há N min`, o aviso de formulário aberto e o
+`st.toast` de mudança de estado.
 """
 
 from collections.abc import Callable
@@ -53,6 +59,10 @@ CHAVE_LINHA = "ag-faixa-linha"
 CHAVE_PROVENIENCIA = "ag-faixa-proveniencia"
 CHAVE_CONTROLE = "ag-controle"
 CHAVE_VELOCIDADE = "ag-controle-velocidade"
+CHAVE_RENDERIZADO = "ag_cursor_renderizado"
+"""Sessão (cap. 4 §4.4.6): `(cursor, estado, processamento)` do snapshot desenhado, gravado pela página."""
+CHAVE_DIALOGO = "ag_dialogo"
+"""Sessão (cap. 4 §4.4.6): diálogo aberto (registro de campo, assistente); com ele, a página não se refaz."""
 
 ACOES_POR_ESTADO = {
     "executando": ("pausar", "reiniciar"),
@@ -223,15 +233,32 @@ def desenhar_faixa(consultar: Callable[[], ReproducaoVM]) -> ReproducaoVM | None
     return vm
 
 
+def chave_renderizada(vm: ReproducaoVM) -> tuple[int, str, str]:
+    """A chave do snapshot (cap. 4 §4.6.7): `(cursor, estado, processamento)`."""
+    return (vm.cursor, vm.estado, vm.processamento)
+
+
+def deve_reexecutar(renderizado: tuple[int, str, str] | None, vm: ReproducaoVM, interacao_aberta: bool) -> bool:
+    """Refazer a página inteira? Só quando cursor, estado **ou** processamento mudaram em relação ao que foi
+    desenhado e não há diálogo aberto (cap. 4 §4.4.4 e §4.6.7). Sem chave desenhada (None), nunca."""
+    if renderizado is None or interacao_aberta:
+        return False
+    return tuple(renderizado) != chave_renderizada(vm)
+
+
 @st.fragment(run_every=INTERVALO_S)
-def _faixa_viva(consultar: Callable[[], ReproducaoVM]) -> None:
-    desenhar_faixa(consultar)
+def _faixa_viva(consultar: Callable[[], ReproducaoVM], renderizado: tuple[int, str, str] | None) -> None:
+    vm = desenhar_faixa(consultar)
+    if vm is not None and deve_reexecutar(renderizado, vm, bool(st.session_state.get(CHAVE_DIALOGO))):
+        st.rerun(scope="app")
 
 
-def observar_reproducao(consultar: Callable[[], ReproducaoVM]) -> None:
+def observar_reproducao(consultar: Callable[[], ReproducaoVM], *,
+                        renderizado: tuple[int, str, str] | None = None) -> None:
     """Faixa viva: o fragmento redesenha só a faixa a cada `INTERVALO_S` s, a partir de `consultar()` (que lê
-    `estado_operacional()`); nada é gravado e nenhuma amostra é liberada pela interface."""
-    _faixa_viva(consultar)
+    `estado_operacional()`); nada é gravado e nenhuma amostra é liberada pela interface. Com `renderizado` (a chave do
+    snapshot que a página desenhou), refaz a página quando `deve_reexecutar` (DF-03)."""
+    _faixa_viva(consultar, renderizado)
 
 
 # -- Controle da demonstração (DEC-042; DF-02) --------------------------------------------------------------------

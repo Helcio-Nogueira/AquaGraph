@@ -192,3 +192,10 @@ def escolher_banner(alertas: Iterable[Alerta], regras: Regras) -> Alerta | None:
     minimo = nivel_severidade(regras["severidade"]["banner_minimo"])
     candidatos = [alerta for alerta in ordenar_alertas(alertas) if nivel_severidade(alerta.severidade) >= minimo]
     return candidatos[0] if candidatos else None
+
+
+def contar_situacoes(alertas: Iterable[Alerta], regras: Regras) -> int:
+    """DF-03 (DEC-042; cap. 4 §4.7, "N situação(ões) exige(m) atenção"): quantos alertas ativos têm severidade ≥
+    `[severidade] banner_minimo` — o número do título do banner. Zero ⇔ sem banner (`escolher_banner` → None)."""
+    minimo = nivel_severidade(regras["severidade"]["banner_minimo"])
+    return sum(nivel_severidade(alerta.severidade) >= minimo for alerta in alertas)

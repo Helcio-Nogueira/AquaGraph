@@ -27,7 +27,8 @@ from src.demo.relogio import RelogioDemonstracao
 from src.domain.replay import EstadoReproducao
 from src.services.alert_service import (
     REGRA_OCORRENCIA_ABERTA, REGRA_REPRODUCAO_FALHOU, REGRA_SENSOR_INTERMITENTE, STATUS_OCORRENCIA_ABERTA, Alerta,
-    avaliar_atualidade, avaliar_comunicacao, escolher_banner, id_alerta, ordenar_alertas, severidade_do_tipo,
+    avaliar_atualidade, avaliar_comunicacao, contar_situacoes, escolher_banner, id_alerta, ordenar_alertas,
+    severidade_do_tipo,
 )
 from src.services.hydraulic_data import (
     GRANDEZAS, GRANDEZAS_LIGACAO, GRANDEZAS_NO, AmostraNaoLiberada, DadosHidraulicos, DadosHidraulicosNo, PontoSerie,
@@ -331,12 +332,18 @@ class AlertasDemo(_BaseDemo):
 class DadosHidraulicosDemo(_BaseDemo):
     """`HydraulicDataService` da demo: valores da `reference-v1` só em amostras liberadas."""
 
-    def _liberado(self, replay_id: str, indice: int) -> None:
+    def _liberado(self, replay_id: str, indice: int) -> int:
+        """Confere que `indice` está liberado (≤ cursor) e devolve o cursor da reprodução."""
         if type(indice) is not int:
             raise AmostraNaoLiberada("indice deve ser inteiro")
         cursor = self._relogio.cursor_de(replay_id)              # reprodução inexistente → ReproducaoInexistente
         if not 0 <= indice <= cursor:
             raise AmostraNaoLiberada(f"amostra {indice} não liberada (cursor {cursor}; RNF-014)")
+        return cursor
+
+    def _atualidade(self, indice: int, cursor: int) -> str:
+        """DF-03: atualidade da amostra `indice` no "agora" simulado (instante da amostra `cursor`; DEC-036)."""
+        return avaliar_atualidade(self._instante(indice), self._instante(cursor), self._regras)
 
     def pressao_no(self, no_id: str, indice: int) -> ValorComOrigem | None:
         """Pressão da junção na amostra `indice` (já conferida como liberada); None em tanque e reservatório."""
@@ -348,7 +355,7 @@ class DadosHidraulicosDemo(_BaseDemo):
 
     def for_pipe(self, trecho_id: str, replay_id: str, indice: int) -> DadosHidraulicos:
         elemento = _ligacao(self._dados, trecho_id)
-        self._liberado(replay_id, indice)
+        cursor = self._liberado(replay_id, indice)
         linha = self._dados.ligacoes_por_amostra[indice][trecho_id]
         velocidade = None if linha.velocidade_ms is None else ValorComOrigem(
             valor=round(linha.velocidade_ms, CASAS_LEITURA) + 0.0, unidade="m/s")
@@ -358,11 +365,12 @@ class DadosHidraulicosDemo(_BaseDemo):
             pressao_montante=self.pressao_no(elemento.no_montante_id, indice),
             pressao_jusante=self.pressao_no(elemento.no_jusante_id, indice),
             vazao=ValorComOrigem(valor=round(linha.vazao_ls, CASAS_LEITURA) + 0.0, unidade="L/s"),
-            velocidade=velocidade, fonte="replay_net3", proveniencia=self._dados.proveniencia_hidraulica)
+            velocidade=velocidade, atualidade=self._atualidade(indice, cursor), fonte="replay_net3",
+            proveniencia=self._dados.proveniencia_hidraulica)
 
     def for_node(self, no_id: str, replay_id: str, indice: int) -> DadosHidraulicosNo:
         elemento = _no(self._dados, no_id)
-        self._liberado(replay_id, indice)
+        cursor = self._liberado(replay_id, indice)
         linha = self._dados.nos_por_amostra[indice][no_id]
         nivel = None
         if elemento.tipo == "tanque":
@@ -376,7 +384,8 @@ class DadosHidraulicosDemo(_BaseDemo):
             pressao=self.pressao_no(no_id, indice), nivel=nivel,
             carga=ValorComOrigem(valor=round(linha.carga_hidraulica_m, CASAS_LEITURA) + 0.0, unidade="m"),
             demanda=ValorComOrigem(valor=round(linha.demanda_ls, CASAS_LEITURA) + 0.0, unidade="L/s"),
-            fonte="replay_net3", proveniencia=self._dados.proveniencia_hidraulica)
+            atualidade=self._atualidade(indice, cursor), fonte="replay_net3",
+            proveniencia=self._dados.proveniencia_hidraulica)
 
     def series(self, elemento_id: str, replay_id: str, grandeza: str, *,
                ate_indice: int | None = None) -> SerieElemento:
@@ -462,7 +471,7 @@ class ConsultaRedeDemo(_BaseDemo):
         agora = self._agora()
         if agora.instante is None:
             return SectorDetail(setor_id=SETOR_ID, nome=NOME_SETOR, reproducao=agora.reproducao,
-                                instante_referencia=None, kpis=None, banner=None,
+                                instante_referencia=None, kpis=None, banner=None, situacoes_banner=0,
                                 sensores=self._sensores.todos(-1, None), versao_regras=self._regras.versao)
         alertas, sensores = self._alertas.avaliar(agora.cursor, agora.instante, agora.reproducao)
         ocorrencias = self._alertas.ocorrencias_abertas(agora.instante)
@@ -471,7 +480,8 @@ class ConsultaRedeDemo(_BaseDemo):
                          alertas_ativos=len(alertas), ocorrencias_abertas=len(ocorrencias))
         return SectorDetail(setor_id=SETOR_ID, nome=NOME_SETOR, reproducao=agora.reproducao,
                             instante_referencia=agora.instante, kpis=kpis,
-                            banner=escolher_banner(alertas, self._regras), sensores=sensores,
+                            banner=escolher_banner(alertas, self._regras),
+                            situacoes_banner=contar_situacoes(alertas, self._regras), sensores=sensores,
                             versao_regras=self._regras.versao)
 
     def _bloco_modelo(self, atributos: list[Atributo]) -> BlocoAtributos:
