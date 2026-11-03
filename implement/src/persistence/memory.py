@@ -28,6 +28,10 @@ das portas de `ports.py`, verificada pelo mixin de contrato de `tests/test_repos
   `security_barrier`: só liberações com `sample_index <= cursor` e resultados dessas amostras, com o ID
   canônico (espelho de `id_canonico`, DEC-030); `ativo` na ordem de `v_replay_ativo` (0001a).
 
+- `TarefasMemoria` e `ArtefatosMemoria` (TOP-01): `TaskRepository` e `ArtifactRepository` em memória. A trava
+  única faz o papel do `FOR UPDATE [SKIP LOCKED]`: cada operação aplica a transição pura de `src/domain/tarefas.py`
+  e grava a tarefa e o evento juntos; chave de idempotência única; eventos e artefatos append-only.
+
 Cada fatia seguinte acrescenta aqui a implementação em memória da porta que criar em `ports.py`.
 """
 
@@ -36,7 +40,7 @@ from contextlib import contextmanager
 from copy import deepcopy
 import dataclasses
 from dataclasses import fields
-from datetime import datetime
+from datetime import datetime, timedelta
 import threading
 from typing import TypeVar, cast
 
@@ -44,10 +48,14 @@ from src.domain.replay import (
     AmostraLiberada, EstadoReproducao, PreparacaoNaoRegistrada, ReproducaoAtivaExistente, ReproducaoInexistente,
     ReproducaoJaRegistrada, ResultadoLigacaoLiberado, ResultadoNoLiberado, TransicaoReproducao,
 )
+from src.domain import tarefas as fila
+from src.domain.tarefas import (
+    AnalysisArtifact, AnalyticalTask, ArtefatoJaRegistrado, EventoTarefa, TarefaInexistente, TarefaJaRegistrada,
+)
 from src.persistence.data_store import DataStore
 from src.persistence.ports import (
-    PROVENIENCIAS, Relogio, Transicao, VersaoEntidade, conferir_transicao, filtros_leitura, motivo_transicao,
-    tem_efeito,
+    PROVENIENCIAS, Relogio, Transicao, VersaoEntidade, conferir_limite_execucao, conferir_tipos, conferir_transicao,
+    filtros_leitura, motivo_transicao, tem_efeito,
 )
 from src.replay.clock import ESTADOS_ATIVOS, ReplayClock
 from src.replay.preparacao import (
@@ -484,6 +492,154 @@ class ReplayLeituraMemoria:
             return sorted(resultado, key=lambda r: (r.sample_index, r.ligacao_id))
 
 
+class TarefasMemoria:
+    """`TaskRepository` em memória (TOP-01): a trava única emula o `FOR UPDATE [SKIP LOCKED]`."""
+
+    def __init__(self, trava: threading.RLock) -> None:
+        self._trava = trava
+        self._tarefas: dict[str, AnalyticalTask] = {}
+        self._por_chave: dict[str, str] = {}
+        self._eventos: dict[str, list[EventoTarefa]] = {}
+        self._limites: dict[str, int | None] = {}            # coluna limite_execucao_s (fora do contrato)
+
+    def _capturar(self) -> tuple:
+        return deepcopy((self._tarefas, self._por_chave, self._eventos, self._limites))
+
+    def _restaurar(self, estado: tuple) -> None:
+        self._tarefas, self._por_chave, self._eventos, self._limites = estado
+
+    def _gravar(self, antes: AnalyticalTask | None, depois: AnalyticalTask, em: datetime) -> AnalyticalTask:
+        """Grava a tarefa e o evento da transição (o "COMMIT" da memória: nada levanta exceção aqui)."""
+        eventos = self._eventos.setdefault(depois.id, [])
+        eventos.append(EventoTarefa(
+            tarefa_id=depois.id, seq=len(eventos) + 1, de=None if antes is None else antes.estado,
+            para=depois.estado, em=em, executor_id=depois.executor_id,
+            detalhe=fila.detalhe_do_evento(antes, depois)))
+        self._tarefas[depois.id] = deepcopy(depois)
+        return deepcopy(depois)
+
+    def _bloquear(self, tarefa_id: str) -> AnalyticalTask:
+        tarefa = self._tarefas.get(tarefa_id)
+        if tarefa is None:
+            raise TarefaInexistente(f"tarefa inexistente: {tarefa_id}")
+        return tarefa
+
+    def limite_execucao_s(self, tarefa_id: str) -> int | None:
+        """Valor gravado na coluna `limite_execucao_s` (fora do contrato; leitura do worker na TOP-06)."""
+        with self._trava:
+            self._bloquear(tarefa_id)
+            return self._limites.get(tarefa_id)
+
+    def enqueue(self, tarefa: AnalyticalTask, *,
+                limite_execucao_s: int | None = None) -> tuple[AnalyticalTask, bool]:
+        fila.conferir_nova(tarefa)
+        conferir_limite_execucao(limite_execucao_s)
+        with self._trava:
+            existente = self._por_chave.get(tarefa.chave_idempotencia)
+            if existente is not None:
+                return deepcopy(self._tarefas[existente]), False
+            if tarefa.id in self._tarefas:
+                raise TarefaJaRegistrada(f"tarefa já registrada com outra chave: {tarefa.id}")
+            registrada = self._gravar(None, tarefa, tarefa.criada_em)
+            self._por_chave[tarefa.chave_idempotencia] = tarefa.id
+            self._limites[tarefa.id] = limite_execucao_s
+            return registrada, True
+
+    def claim(self, executor_id: str, agora: datetime,
+              tipos: frozenset[str] | None = None) -> AnalyticalTask | None:
+        tipos = conferir_tipos(tipos)
+        fila.exigir_agora(agora)
+        with self._trava:
+            candidatas = [t for t in self._tarefas.values()
+                          if fila.reivindicavel(t, agora) and (tipos is None or t.tipo in tipos)]
+            if not candidatas:
+                return None
+            atual = min(candidatas, key=fila.ordem_da_fila)
+            return self._gravar(atual, fila.reivindicar(atual, executor_id, agora), agora)
+
+    def heartbeat(self, tarefa_id: str, executor_id: str, agora: datetime) -> bool:
+        fila.exigir_agora(agora)
+        with self._trava:
+            tarefa = self._tarefas.get(tarefa_id)
+            if tarefa is None or tarefa.estado != "executando" or tarefa.executor_id != executor_id:
+                return False
+            self._tarefas[tarefa_id] = dataclasses.replace(tarefa, heartbeat_em=agora)
+            return True
+
+    def complete(self, tarefa_id: str, executor_id: str, agora: datetime, *,
+                 resultado_ref: str | None, artefato_ref: str | None) -> AnalyticalTask:
+        with self._trava:
+            atual = self._bloquear(tarefa_id)
+            nova = fila.concluir(atual, executor_id, agora, resultado_ref=resultado_ref, artefato_ref=artefato_ref)
+            return self._gravar(atual, nova, agora)
+
+    def fail(self, tarefa_id: str, executor_id: str, agora: datetime, *, erro_resumido: str,
+             log_ref: str | None, nova_tentativa_em: datetime | None) -> AnalyticalTask:
+        with self._trava:
+            atual = self._bloquear(tarefa_id)
+            nova = fila.falhar(atual, executor_id, agora, erro_resumido=erro_resumido, log_ref=log_ref,
+                               nova_tentativa_em=nova_tentativa_em)
+            return self._gravar(atual, nova, agora)
+
+    def recover_abandoned(self, agora: datetime, prazo: timedelta) -> list[str]:
+        fila.exigir_agora(agora)
+        fila.exigir_prazo(prazo)
+        with self._trava:
+            alvos = sorted(i for i, t in self._tarefas.items() if fila.abandonada(t, agora, prazo))
+            novas = [(self._tarefas[i], fila.recuperar(self._tarefas[i], agora, prazo)) for i in alvos]
+            for atual, nova in novas:                           # tudo validado antes da primeira gravação
+                self._gravar(atual, nova, agora)
+            return alvos
+
+    def cancel(self, tarefa_id: str, agora: datetime, motivo: str) -> AnalyticalTask:
+        with self._trava:
+            atual = self._bloquear(tarefa_id)
+            return self._gravar(atual, fila.cancelar(atual, agora, motivo), agora)
+
+    def get(self, tarefa_id: str) -> AnalyticalTask | None:
+        with self._trava:
+            tarefa = self._tarefas.get(tarefa_id)
+            return None if tarefa is None else deepcopy(tarefa)
+
+    def list_recent(self, *, limite: int = 50) -> list[AnalyticalTask]:
+        fila.exigir_limite(limite)
+        with self._trava:
+            recentes = sorted(self._tarefas.values(), key=lambda t: (t.criada_em, t.id), reverse=True)
+            return deepcopy(recentes[:limite])
+
+    def eventos(self, tarefa_id: str) -> list[EventoTarefa]:
+        with self._trava:
+            return list(self._eventos.get(tarefa_id, []))
+
+
+class ArtefatosMemoria:
+    """`ArtifactRepository` em memória (TOP-01): append-only; ID e (sha256, localizacao) únicos."""
+
+    def __init__(self, trava: threading.RLock) -> None:
+        self._trava = trava
+        self._artefatos: dict[str, AnalysisArtifact] = {}
+
+    def _capturar(self) -> dict[str, AnalysisArtifact]:
+        return dict(self._artefatos)                        # valores imutáveis (dataclass frozen, só textos)
+
+    def _restaurar(self, estado: dict[str, AnalysisArtifact]) -> None:
+        self._artefatos = estado
+
+    def register(self, artefato: AnalysisArtifact) -> None:
+        if not isinstance(artefato, AnalysisArtifact):
+            raise TypeError("register recebe um AnalysisArtifact (src/domain/tarefas.py)")
+        with self._trava:
+            if artefato.id in self._artefatos or any(
+                    (a.sha256, a.localizacao) == (artefato.sha256, artefato.localizacao)
+                    for a in self._artefatos.values()):
+                raise ArtefatoJaRegistrado(f"artefato já registrado (append-only): {artefato.id}")
+            self._artefatos[artefato.id] = artefato
+
+    def get(self, artefato_id: str) -> AnalysisArtifact | None:
+        with self._trava:
+            return self._artefatos.get(artefato_id)
+
+
 class RepositoriosMemoria:
     """`Repositorios` em memória (perfil `memoria`; cap. 2 §2.6.7). Cada instância é independente."""
 
@@ -493,16 +649,18 @@ class RepositoriosMemoria:
         self.preparacoes = PreparacoesMemoria(self._trava)
         self.replay = ReplayMemoria(relogio, self._trava, self.preparacoes)
         self.replay_leitura = ReplayLeituraMemoria(self._trava, self.replay, self.preparacoes)  # sem estado próprio
+        self.tarefas = TarefasMemoria(self._trava)
+        self.artefatos = ArtefatosMemoria(self._trava)
 
     @contextmanager
     def transacao(self) -> Iterator["RepositoriosMemoria"]:
         """Bloco transacional: exceção desfaz as escritas do bloco e é propagada."""
         with self._trava:
-            estado = (self.entidades._capturar(), self.preparacoes._capturar(), self.replay._capturar())
+            partes = (self.entidades, self.preparacoes, self.replay, self.tarefas, self.artefatos)
+            estado = [parte._capturar() for parte in partes]
             try:
                 yield self
             except BaseException:
-                self.entidades._restaurar(estado[0])
-                self.preparacoes._restaurar(estado[1])
-                self.replay._restaurar(estado[2])
+                for parte, capturado in zip(partes, estado):
+                    parte._restaurar(capturado)
                 raise

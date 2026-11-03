@@ -7,8 +7,9 @@ módulo; as implementações (`memory.py`, `postgres/*`) são escolhidas pela ra
 
 Estado: existem `EntityRepository` (entidades contratuais com histórico append-only; T00-18),
 `PreparationRepository` (preparações hidráulicas validadas, append-only; TNET3-08), `ReplayRepository`
-(escrita transacional do replay; TNET3-09), `ReplayReadRepository` (leitura restrita ao cursor; TNET3-10)
-e o agregado `Repositorios` com `transacao()`. As demais portas do cap. 2 §2.5.1
+(escrita transacional do replay; TNET3-09), `ReplayReadRepository` (leitura restrita ao cursor; TNET3-10),
+`TaskRepository` e `ArtifactRepository` (fila persistente e metadados de artefato; TOP-01) e o agregado
+`Repositorios` com `transacao()`. As demais portas do cap. 2 §2.5.1
 dependem de tipos que ainda não existem no domínio e entram com a fatia que cria esses tipos,
 estendendo este módulo, `memory.py` e o mixin de `tests/test_repositorios_memoria.py`:
 
@@ -17,8 +18,8 @@ estendendo este módulo, `memory.py` e o mixin de `tests/test_repositorios_memor
 | `PreparationRepository`      | `preparacoes`              | TNET3-08 (`PreparacaoValidada`) — **feita**      |
 | `ReplayRepository`           | `replay`                   | TNET3-09 — **feita** (sem `marcar_ingerida`/`marcar_analisada`: TNET3-12 e F10) |
 | `ReplayReadRepository`       | `replay_leitura`           | TNET3-10 (views ≤ cursor) — **feita**            |
-| `TaskRepository`             | `tarefas`                  | TOP-01 (`src/domain/tarefas.py`)                 |
-| `ArtifactRepository`         | `artefatos`                | TOP-01                                           |
+| `TaskRepository`             | `tarefas`                  | TOP-01 (`src/domain/tarefas.py`) — **feita**     |
+| `ArtifactRepository`         | `artefatos`                | TOP-01 — **feita**                               |
 | `ImportRepository`           | `importacoes`              | TOP-08.c (`src/domain/integracao.py`, TCV-04)    |
 | `MappingRepository`          | `mapeamentos`              | TOP-08.c                                         |
 | `NetworkElementRepository`   | `elementos`                | TOP-08.a                                         |
@@ -38,12 +39,13 @@ Semântica comum (vale para toda implementação; o mixin de contrato verifica):
 from collections.abc import Callable, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Generic, Protocol, TypeVar, runtime_checkable
 
 from src.domain.replay import (
     AmostraLiberada, EstadoReproducao, ResultadoLigacaoLiberado, ResultadoNoLiberado, TransicaoReproducao,
 )
+from src.domain.tarefas import TIPOS_TAREFA, AnalysisArtifact, AnalyticalTask, EventoTarefa
 from src.replay.clock import ReplayClock
 from src.replay.preparacao import PreparacaoValidada
 
@@ -294,6 +296,109 @@ class ReplayReadRepository(Protocol):
 
 
 @runtime_checkable
+class TaskRepository(Protocol):
+    """Fila persistente de `AnalyticalTask` (`analytical_tasks` + `analytical_task_events`; cap. 2 §2.5.1, §2.5.6
+    e §2.6.3; `contracts/README.md` §5.4 v2; CA-037, CA-041).
+
+    Cada operação é **uma** transação curta: bloqueia a tarefa (trava na memória; `SELECT … FOR UPDATE`, ou
+    `FOR UPDATE SKIP LOCKED` na reivindicação, no PostgreSQL), aplica a transição pura de `src/domain/tarefas.py`
+    e grava a tarefa e o evento juntos. Nenhuma transação fica aberta durante o processamento. Entrega **pelo
+    menos uma vez**: os efeitos são idempotentes (chave única; efeitos chaveados pela tarefa).
+    Erros de transição (estado ou executor errado) -> `TransicaoTarefaInvalida`; ID inexistente ->
+    `TarefaInexistente`; em ambos, nada é gravado. Instantes (`agora`) precisam de timezone.
+    """
+
+    def enqueue(self, tarefa: AnalyticalTask, *,
+                limite_execucao_s: int | None = None) -> tuple[AnalyticalTask, bool]:
+        """Registra a tarefa nova (`pendente`) e o evento de registro; devolve `(tarefa registrada, criada?)`.
+
+        Mesma `chave_idempotencia` já registrada -> `(a existente, False)`, sem nenhum efeito (mesmo com outros
+        campos). Mesmo ID com outra chave -> `TarefaJaRegistrada`. Tarefa que não é nova -> ValueError.
+        `limite_execucao_s` (coluna fora do contrato; cap. 2 §2.6.3) vem de `[tarefas] limite_s` das regras.
+        """
+        ...
+
+    def claim(self, executor_id: str, agora: datetime,
+              tipos: frozenset[str] | None = None) -> AnalyticalTask | None:
+        """Reivindica atomicamente a próxima tarefa reivindicável (`reivindicavel`, `ordem_da_fila`), opcionalmente
+        só dos `tipos`; None se não há. No PostgreSQL, `FOR UPDATE SKIP LOCKED`: duas reivindicações simultâneas
+        nunca pegam a mesma tarefa, e uma tarefa bloqueada por outra transação é pulada, sem espera."""
+        ...
+
+    def heartbeat(self, tarefa_id: str, executor_id: str, agora: datetime) -> bool:
+        """Atualiza `heartbeat_em` se a tarefa está `executando` por este executor; False caso contrário (ex.: a
+        tarefa foi recuperada como abandonada — o executor deve parar). Sem evento."""
+        ...
+
+    def complete(self, tarefa_id: str, executor_id: str, agora: datetime, *,
+                 resultado_ref: str | None, artefato_ref: str | None) -> AnalyticalTask:
+        """`executando` (pelo mesmo executor) -> `concluida`."""
+        ...
+
+    def fail(self, tarefa_id: str, executor_id: str, agora: datetime, *, erro_resumido: str,
+             log_ref: str | None, nova_tentativa_em: datetime | None) -> AnalyticalTask:
+        """`executando` -> `aguardando_nova_tentativa` (com `nova_tentativa_em` e tentativas restantes) ou `falhou`."""
+        ...
+
+    def recover_abandoned(self, agora: datetime, prazo: timedelta) -> list[str]:
+        """Reconcilia as tarefas `executando` sem heartbeat há `prazo` ou mais (CA-041): voltam à fila
+        (`aguardando_nova_tentativa`, imediata) ou, sem tentativas restantes, `falhou`; devolve os IDs, ordenados.
+        Tarefas bloqueadas por outra transação ficam para a próxima rodada."""
+        ...
+
+    def cancel(self, tarefa_id: str, agora: datetime, motivo: str) -> AnalyticalTask:
+        """`pendente`/`aguardando_nova_tentativa` -> `cancelada`."""
+        ...
+
+    def get(self, tarefa_id: str) -> AnalyticalTask | None:
+        ...
+
+    def list_recent(self, *, limite: int = 50) -> list[AnalyticalTask]:
+        """As `limite` tarefas mais recentes, por `criada_em` decrescente (desempate pelo ID decrescente)."""
+        ...
+
+    def eventos(self, tarefa_id: str) -> list[EventoTarefa]:
+        """Eventos append-only da tarefa, por `seq` crescente (1, 2, 3…); lista vazia se a tarefa não existe."""
+        ...
+
+    def limite_execucao_s(self, tarefa_id: str) -> int | None:
+        """`limite_execucao_s` gravado no registro (None = sem limite; leitura do worker, TOP-06);
+        ID inexistente -> `TarefaInexistente`."""
+        ...
+
+
+@runtime_checkable
+class ArtifactRepository(Protocol):
+    """Metadados de artefato (`analysis_artifacts`; `contracts/README.md` §5.5 v2). Append-only."""
+
+    def register(self, artefato: AnalysisArtifact) -> None:
+        """Registra; mesmo ID ou mesmo (`sha256`, `localizacao`) -> `ArtefatoJaRegistrado`, sem efeito."""
+        ...
+
+    def get(self, artefato_id: str) -> AnalysisArtifact | None:
+        ...
+
+
+def conferir_tipos(tipos: object) -> frozenset[str] | None:
+    """Filtro de tipos de `TaskRepository.claim`: None ou conjunto de tipos do contrato (texto solto recusado)."""
+    if tipos is None:
+        return None
+    if isinstance(tipos, (str, bytes)) or not all(isinstance(tipo, str) for tipo in tipos):
+        raise TypeError("tipos deve ser None ou um conjunto de tipos de tarefa (str)")
+    tipos = frozenset(tipos)
+    desconhecidos = tipos - set(TIPOS_TAREFA)
+    if desconhecidos:
+        raise ValueError(f"tipos de tarefa desconhecidos: {sorted(desconhecidos)}")
+    return tipos
+
+
+def conferir_limite_execucao(limite_execucao_s: object) -> int | None:
+    if limite_execucao_s is not None and (type(limite_execucao_s) is not int or limite_execucao_s <= 0):
+        raise ValueError("limite_execucao_s deve ser None ou inteiro positivo")
+    return limite_execucao_s
+
+
+@runtime_checkable
 class Repositorios(Protocol):
     """Agregado de repositórios de um contexto de aplicação (cap. 2 §2.5.1).
 
@@ -304,6 +409,8 @@ class Repositorios(Protocol):
     preparacoes: PreparationRepository
     replay: ReplayRepository
     replay_leitura: ReplayReadRepository
+    tarefas: TaskRepository
+    artefatos: ArtifactRepository
 
     def transacao(self) -> AbstractContextManager["Repositorios"]:
         """Tudo dentro do bloco é uma transação: exceção no bloco desfaz todas as escritas dele."""

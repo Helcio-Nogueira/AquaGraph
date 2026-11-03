@@ -11,8 +11,9 @@ permite o schema temporário por classe de teste. A tabela de versão do Alembic
 faz parte do espelho.
 
 Espelhadas: as 7 tabelas da `0001_replay_temporal` (TNET3-07; cap. 2 §2.6.2; `contracts/replay-temporal.md`
-v2). As restrições CHECK, os índices, as views, a função `id_canonico`, os gatilhos append-only e os
-grants ficam só na revisão: o espelho cobre colunas, nulabilidade, padrões do servidor e chaves.
+v2) e as 4 da `0002_tarefas_artefatos` (TOP-01; cap. 2 §2.6.3; `contracts/README.md` §5.4/§5.5 v2). As
+restrições CHECK, os índices, as views, a função `id_canonico`, os gatilhos append-only e os grants ficam só
+nas revisões: o espelho cobre colunas, nulabilidade, padrões do servidor e chaves.
 """
 
 import sqlalchemy as sa
@@ -124,4 +125,73 @@ replay_transitions = sa.Table(
     sa.Column("para", sa.Text, nullable=False),
     sa.Column("em", sa.DateTime(timezone=True), nullable=False),
     sa.Column("motivo", sa.Text, nullable=False),
+)
+
+
+# --------------------------------------------------------------------------------------------------
+# 0002_tarefas_artefatos (TOP-01): fila persistente, eventos, artefatos e heartbeats (cap. 2 §2.6.3)
+
+analytical_tasks = sa.Table(
+    "analytical_tasks", metadata,
+    sa.Column("id", sa.Text, primary_key=True),
+    sa.Column("tipo", sa.Text, nullable=False),                        # contrato §5.4 v2 (10 tipos)
+    sa.Column("origem", sa.Text, nullable=False),
+    sa.Column("parametros", postgresql.JSONB, nullable=False),
+    sa.Column("prioridade", sa.Integer, nullable=False),
+    sa.Column("janela_id", sa.Text),
+    sa.Column("chave_idempotencia", sa.Text, nullable=False, unique=True),
+    sa.Column("estado", sa.Text, nullable=False),
+    sa.Column("criada_em", sa.DateTime(timezone=True), nullable=False),
+    sa.Column("iniciada_em", sa.DateTime(timezone=True)),
+    sa.Column("concluida_em", sa.DateTime(timezone=True)),
+    sa.Column("tentativas", sa.Integer, nullable=False),
+    sa.Column("limite_tentativas", sa.Integer, nullable=False),
+    sa.Column("proxima_tentativa_em", sa.DateTime(timezone=True)),
+    sa.Column("executor_id", sa.Text),
+    sa.Column("heartbeat_em", sa.DateTime(timezone=True)),
+    sa.Column("rede_versao", sa.Text),
+    sa.Column("modelo_versao", sa.Text),
+    sa.Column("resultado_ref", sa.Text),
+    sa.Column("artefato_ref", sa.Text),
+    sa.Column("erro_resumido", sa.Text),
+    sa.Column("log_ref", sa.Text),
+    sa.Column("limite_execucao_s", sa.Integer),                        # fora do contrato (cap. 2 §2.6.3)
+)
+
+analytical_task_events = sa.Table(
+    "analytical_task_events", metadata,
+    sa.Column("tarefa_id", sa.Text, sa.ForeignKey("analytical_tasks.id"), primary_key=True),
+    sa.Column("seq", sa.Integer, primary_key=True),
+    sa.Column("de", sa.Text),
+    sa.Column("para", sa.Text, nullable=False),
+    sa.Column("em", sa.DateTime(timezone=True), nullable=False),
+    sa.Column("executor_id", sa.Text),
+    sa.Column("detalhe", sa.Text),
+)
+
+analysis_artifacts = sa.Table(
+    "analysis_artifacts", metadata,
+    sa.Column("id", sa.Text, primary_key=True),
+    sa.Column("localizacao", sa.Text, nullable=False),
+    sa.Column("versao", sa.Text, nullable=False),
+    sa.Column("sha256", sa.CHAR(64), nullable=False),
+    sa.Column("criado_em", sa.DateTime(timezone=True), nullable=False),
+    sa.Column("origem", sa.Text, nullable=False),
+    sa.Column("proveniencia", sa.Text, nullable=False),                # real | simulado | sintetico | ilustrativo
+    sa.Column("execucao_id", sa.Text),
+    sa.Column("rede_versao", sa.Text),
+    sa.Column("modelo_versao", sa.Text),
+    sa.Column("configuracao_versao", sa.Text),
+    sa.UniqueConstraint("sha256", "localizacao"),
+)
+
+process_heartbeats = sa.Table(
+    "process_heartbeats", metadata,
+    sa.Column("componente", sa.Text, primary_key=True),
+    sa.Column("instancia", sa.Text, primary_key=True),
+    sa.Column("pid", sa.Integer, nullable=False),
+    sa.Column("host", sa.Text, nullable=False),
+    sa.Column("iniciado_em", sa.DateTime(timezone=True), nullable=False),
+    sa.Column("visto_em", sa.DateTime(timezone=True), nullable=False),
+    sa.Column("versao_codigo", sa.Text),
 )

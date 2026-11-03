@@ -24,6 +24,13 @@ essa linha no texto da seção antes do primeiro "####"; sem ela, a seção é d
 seção é comparada com as dataclasses da sua versão vigente (`MAPA_POR_VERSAO`). Uma seção marcada
 "v2 aplicada" sem mapeamento v2 neste teste é divergência: o passo TCV que aplica a v2 atualiza, no
 mesmo commit, o contrato, `models.py` e o mapa deste teste (AGENTS.md §3, regra 7).
+
+Seções de serviço com tabela de campos (TOP-01; DEC-032, grupos m e n): a §5.4 (`AnalyticalTask`) e a §5.5
+(`AnalysisArtifact`) passaram à v2 antes do M3 — a única mudança de contrato fora de um passo TCV — e são
+comparadas, com as mesmas regras, às dataclasses de `src/domain/tarefas.py` (`MAPA_SERVICOS`). Elas não têm
+"####": a linha de status e a tabela de campos ficam no corpo da seção; os enums vêm na própria coluna Tipo
+(`enum (…)`) e a nulabilidade, do `null` no tipo. Uma seção mapeada sem "v2 aplicada" é divergência (o domínio
+já implementa a v2 dela).
 """
 
 from dataclasses import MISSING, dataclass, fields, is_dataclass
@@ -35,7 +42,7 @@ from typing import Any, Literal, Union, get_args, get_origin, get_type_hints
 import unittest
 
 from apoio import rastreia
-from src.domain import models
+from src.domain import models, tarefas
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -65,11 +72,18 @@ MAPA_V1 = {
 # O mapa v2 é preenchido seção a seção pelos passos TCV que aplicam a v2 (cap. 5 §5.4.4).
 MAPA_POR_VERSAO = {"v1": MAPA_V1, "v2": {}}
 
+# Seções de serviço (§5) com tabela de campos: só v2 (TOP-01). (título no contrato, dataclass em src.domain.tarefas)
+MAPA_SERVICOS = {
+    "5.4": ("Tarefa persistente (`AnalyticalTask`)", "AnalyticalTask"),
+    "5.5": ("Metadados de artefato (`AnalysisArtifact`)", "AnalysisArtifact"),
+}
+
 PASSO = r"(?:TCV|TOP)-\d{2}(?:\.[a-z])?"
 STATUS_V2 = re.compile(rf"v2 aplicada \(({PASSO})\)")
 STATUS_V1 = re.compile(rf"v1 vigente; v2 proposta \(DEC-032\), aplicação na ({PASSO})")
 
 SECAO = re.compile(r"^### (2\.\d+) (.+?)\s*$", re.MULTILINE)
+SECAO_SERVICO = re.compile(r"^### (5\.\d+) (.+?)\s*$", re.MULTILINE)
 SUBSECAO = re.compile(r"^#### (.+?)\s*$", re.MULTILINE)
 ROTULO_SUBESTRUTURA = re.compile(r"^\*\*(\w+):\*\*$")
 NOME_CAMPO = re.compile(r"^`(\w+)`$")
@@ -254,6 +268,60 @@ def ler_contrato(texto):
             raise ValueError(f"seção {numero} repetida")
         secoes[numero] = _ler_secao(numero, marca.group(2), entidades[marca.end():fim_secao])
     return secoes
+
+
+@dataclass(frozen=True)
+class SecaoServico:
+    numero: str
+    titulo: str
+    versao: str
+    passo: str | None
+    tabela: TabelaContrato | None  # None: a seção não tem tabela de campos (ex.: 5.1, 5.2)
+
+
+def ler_secoes_de_servico(texto):
+    """Lê `contracts/README.md` §5 e devolve {número: SecaoServico}; só a tabela "Campo | Tipo | Obrigatório"."""
+    inicio = texto.index("\n## 5. ")
+    fim = texto.find("\n## ", inicio + 1)
+    servicos = texto[inicio:fim if fim >= 0 else len(texto)]
+    marcas = list(SECAO_SERVICO.finditer(servicos))
+    secoes = {}
+    for indice, marca in enumerate(marcas):
+        fim_secao = marcas[indice + 1].start() if indice + 1 < len(marcas) else len(servicos)
+        numero, corpo = marca.group(1), servicos[marca.end():fim_secao]
+        if numero in secoes:
+            raise ValueError(f"seção {numero} repetida")
+        tabelas = [linhas for _, linhas in _blocos_de_tabela(corpo)
+                   if _linhas_da_tabela(linhas)[0][:3] == ["Campo", "Tipo", "Obrigatório"]]
+        if len(tabelas) > 1:
+            raise ValueError(f"seção {numero}: mais de uma tabela de campos")
+        tabela = _tabela_de_campos(numero, marca.group(2), tabelas[0], {}) if tabelas else None
+        versao, passo = _status_de_versao(numero, corpo)
+        secoes[numero] = SecaoServico(numero, marca.group(2), versao, passo, tabela)
+    return secoes
+
+
+def divergencias_dos_servicos(secoes, mapa=MAPA_SERVICOS, modulo=tarefas):
+    """Compara as seções de serviço mapeadas (v2) com as dataclasses de `src.domain.tarefas`."""
+    erros = []
+    for numero, (titulo, nome_classe) in mapa.items():
+        secao = secoes.get(numero)
+        if secao is None:
+            erros.append(f"{numero}: seção mapeada ausente no contrato")
+            continue
+        if secao.titulo != titulo:
+            erros.append(f"{numero}: título '{secao.titulo}' diferente do mapeado '{titulo}'")
+        if secao.versao != "v2":
+            erros.append(f"{numero}: sem 'v2 aplicada' no contrato, mas o domínio implementa a v2 ({nome_classe})")
+        if secao.tabela is None:
+            erros.append(f"{numero}: sem tabela de campos")
+            continue
+        classe = _classe(nome_classe, modulo)
+        if classe is None:
+            erros.append(f"{numero} {secao.titulo}: dataclass `{nome_classe}` ausente em {modulo.__name__}")
+        else:
+            erros.extend(divergencias_da_tabela(secao.tabela, classe))
+    return erros
 
 
 # --------------------------------------------------------------------------------------------------
@@ -463,6 +531,71 @@ class ContratoModelosConformidadeTests(unittest.TestCase):
         fator = {campo.nome: campo for campo in self.secoes["2.13"].subestruturas["FatorPrioridade"].campos}
         self.assertTrue(fator["valor"].nulavel)  # tipo `float/string/null`
         self.assertIsNone(fator["peso"].nulavel)  # subestrutura sem coluna Nulável
+
+
+class ContratoServicosTarefasTests(unittest.TestCase):
+    """TOP-01: §5.4 e §5.5 em v2 × `src/domain/tarefas.py` (DEC-032, grupos m e n; AGENTS.md §3, regra 7)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.secoes = ler_secoes_de_servico(_contrato_real())
+
+    @rastreia("AGENTS-3.7", "TOP-01")
+    def test_contrato_secoes_5_4_e_5_5_v2_aplicada_iguais_as_dataclasses_de_tarefas(self):
+        self.assertEqual({numero: (secao.versao, secao.passo) for numero, secao in self.secoes.items()
+                          if numero in MAPA_SERVICOS}, {"5.4": ("v2", "TOP-01"), "5.5": ("v2", "TOP-01")})
+        self.assertEqual(divergencias_dos_servicos(self.secoes), [])
+
+    def test_contrato_secoes_de_servico_sem_tabela_e_sem_status_seguem_v1(self):
+        self.assertEqual(list(self.secoes), ["5.1", "5.2", "5.3", "5.4", "5.5"])
+        for numero in ("5.1", "5.2", "5.3"):
+            with self.subTest(secao=numero):
+                self.assertEqual((self.secoes[numero].versao, self.secoes[numero].tabela), ("v1", None))
+
+    @rastreia("AGENTS-3.7", "TOP-01")
+    def test_contrato_enums_v2_de_tarefa_e_de_artefato(self):
+        tarefa = {campo.nome: campo for campo in self.secoes["5.4"].tabela.campos}
+        self.assertEqual(len(tarefa), 22)
+        self.assertEqual(tarefa["tipo"].enum, {
+            "ingestao", "deteccao", "localizacao", "priorizacao", "simulacao", "treinamento", "backup",
+            "liberacao_replay", "controle_replay", "avaliacao_hipoteses"})
+        self.assertEqual(tarefa["estado"].enum, {"pendente", "executando", "concluida", "falhou",
+                                                 "aguardando_nova_tentativa", "cancelada"})
+        self.assertTrue(tarefa["heartbeat_em"].nulavel)
+        artefato = {campo.nome: campo for campo in self.secoes["5.5"].tabela.campos}
+        self.assertEqual(artefato["proveniencia"].enum, {"real", "simulado", "sintetico", "ilustrativo"})
+        self.assertEqual(set(tarefas.TIPOS_TAREFA), tarefa["tipo"].enum)
+
+    @rastreia("AGENTS-3.7", "TOP-01")
+    def test_divergencia_tipo_de_tarefa_removido_do_contrato_acusada(self):
+        texto = _trocar(_contrato_real(), "`controle_replay`, `avaliacao_hipoteses`) |", "`controle_replay`) |")
+        self.assertEqual(divergencias_dos_servicos(ler_secoes_de_servico(texto)), [
+            "5.4 Tarefa persistente (`AnalyticalTask`) × AnalyticalTask: campo `tipo`: valores do enum divergem "
+            "(só no contrato: []; só na dataclass: ['avaliacao_hipoteses'])",
+        ])
+
+    def test_divergencia_proveniencia_v1_estimado_acusada(self):
+        texto = _trocar(_contrato_real(), "| `proveniencia` | enum (`real`, `simulado`, `sintetico`, `ilustrativo`) |",
+                        "| `proveniencia` | enum (`real`, `simulado`, `sintetico`, `estimado`) |")
+        self.assertEqual(divergencias_dos_servicos(ler_secoes_de_servico(texto)), [
+            "5.5 Metadados de artefato (`AnalysisArtifact`) × AnalysisArtifact: campo `proveniencia`: valores do "
+            "enum divergem (só no contrato: ['estimado']; só na dataclass: ['ilustrativo'])",
+        ])
+
+    def test_divergencia_campo_opcional_virou_obrigatorio_acusada(self):
+        texto = _trocar(_contrato_real(), "| `heartbeat_em` | datetime/null | ❌ |", "| `heartbeat_em` | datetime | ✅ |")
+        self.assertEqual(divergencias_dos_servicos(ler_secoes_de_servico(texto)), [
+            "5.4 Tarefa persistente (`AnalyticalTask`) × AnalyticalTask: campo `heartbeat_em`: "
+            "Obrigatório ✅ exige sem default",
+        ])
+
+    @rastreia("AGENTS-3.7", "TOP-01")
+    def test_divergencia_secao_de_servico_sem_status_v2_acusada(self):
+        texto = _trocar(_contrato_real(), "> **Status de versão:** v2 aplicada (TOP-01). Provisória (DEC-032, grupo m;",
+                        "> Provisória (DEC-032, grupo m;")
+        self.assertEqual(divergencias_dos_servicos(ler_secoes_de_servico(texto)), [
+            "5.4: sem 'v2 aplicada' no contrato, mas o domínio implementa a v2 (AnalyticalTask)",
+        ])
 
 
 class ContratoModelosDivergenciaPlantadaTests(unittest.TestCase):

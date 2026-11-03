@@ -3,6 +3,8 @@
 > [!IMPORTANT]
 > Este documento define os contratos de dados canônicos do sistema AquaGraph. Todas as camadas (ingestão, armazenamento, API, visualização) **devem** respeitar os tipos, unidades e invariantes aqui especificados. Qualquer desvio constitui defeito.
 
+> **Versão:** 2 — provisória (DEC-032), aplicada **por seção**: cada seção já migrada traz a linha "Status de versão: v2 aplicada (<passo>)"; uma seção sem essa linha segue a v1 (estado do commit `6058838`, de 2026-10-31). O único changelog é a [§6 Histórico de versões](#6-histórico-de-versões).
+
 ---
 
 ## Sumário
@@ -24,6 +26,8 @@
    - [2.13 AvaliaçãoPrioridade](#213-avaliaçãoprioridade)
 3. [Diagrama de Relacionamentos](#3-diagrama-de-relacionamentos)
 4. [Mapeamento de Identificadores Entre Fontes](#4-mapeamento-de-identificadores-entre-fontes)
+5. [Contratos de Serviços entre Camadas da Arquitetura](#5-contratos-de-serviços-entre-camadas-da-arquitetura)
+6. [Histórico de versões](#6-histórico-de-versões)
 
 ---
 
@@ -1263,26 +1267,67 @@ O assistente interage estritamente por mensagens estruturadas e chamada de ferra
 
 ### 5.4 Tarefa persistente (`AnalyticalTask`)
 
+> **Status de versão:** v2 aplicada (TOP-01). Provisória (DEC-032, grupo m; DEC-041, DEC-042, DEC-044). Histórico na §6.
+
 | Campo | Tipo | Obrigatório | Descrição |
 |---|---|---|---|
 | `id` | string | ✅ | Identificador estável da tarefa |
-| `tipo` | enum | ✅ | `ingestao`, `deteccao`, `localizacao`, `priorizacao`, `simulacao`, `treinamento`, `backup` |
-| `origem` | enum | ✅ | `agendador`, `interface`, `assistente` |
+| `tipo` | enum (`ingestao`, `deteccao`, `localizacao`, `priorizacao`, `simulacao`, `treinamento`, `backup`, `liberacao_replay`, `controle_replay`, `avaliacao_hipoteses`) | ✅ | Tipo de trabalho. v2: `liberacao_replay` (tick do replay, DEC-041), `controle_replay` (comandos do operador, DEC-042) e `avaliacao_hipoteses` (indistinguibilidade fora da renderização, DEC-044) |
+| `origem` | enum (`agendador`, `interface`, `assistente`) | ✅ | Quem registrou a tarefa |
 | `parametros` | object | ✅ | Parâmetros validados, sem segredos |
-| `prioridade` | integer | ✅ | Ordem relativa de execução |
+| `prioridade` | integer | ✅ | Ordem relativa de execução (maior primeiro) |
 | `janela_id` | string/null | ❌ | Lote ou janela temporal associada |
 | `chave_idempotencia` | string | ✅ | Chave única para evitar efeitos duplicados |
-| `estado` | enum | ✅ | `pendente`, `executando`, `concluida`, `falhou`, `aguardando_nova_tentativa`, `cancelada` |
-| `criada_em`, `iniciada_em`, `concluida_em` | datetime | ✅/❌ | Timestamps ISO 8601 com timezone |
-| `tentativas`, `limite_tentativas` | integer | ✅ | Controle de repetição |
+| `estado` | enum (`pendente`, `executando`, `concluida`, `falhou`, `aguardando_nova_tentativa`, `cancelada`) | ✅ | Estado na fila |
+| `criada_em` | datetime | ✅ | Registro (ISO 8601 com timezone) |
+| `iniciada_em` | datetime/null | ❌ | Início da última tentativa |
+| `concluida_em` | datetime/null | ❌ | Término (`concluida`, `falhou` ou `cancelada`) |
+| `tentativas` | integer | ✅ | Tentativas já iniciadas |
+| `limite_tentativas` | integer | ✅ | Máximo de tentativas |
 | `proxima_tentativa_em` | datetime/null | ❌ | Backoff para erro temporário |
-| `executor_id`, `heartbeat_em` | string/datetime | ❌ | Recuperação de tarefa abandonada |
-| `rede_versao`, `modelo_versao` | string/null | ❌ | Reprodutibilidade |
-| `resultado_ref`, `artefato_ref` | string/null | ❌ | Referência persistida do resultado |
-| `erro_resumido`, `log_ref` | string/null | ❌ | Diagnóstico sem segredos |
+| `executor_id` | string/null | ❌ | Executor que reivindicou a tarefa |
+| `heartbeat_em` | datetime/null | ❌ | Último sinal do executor (recuperação de tarefa abandonada) |
+| `rede_versao` | string/null | ❌ | Reprodutibilidade: versão da rede |
+| `modelo_versao` | string/null | ❌ | Reprodutibilidade: versão do modelo |
+| `resultado_ref` | string/null | ❌ | Referência persistida do resultado |
+| `artefato_ref` | string/null | ❌ | Referência do artefato (§5.5) |
+| `erro_resumido` | string/null | ❌ | Diagnóstico sem segredos |
+| `log_ref` | string/null | ❌ | Referência do log |
 
 O worker reivindica a tarefa por operação atômica e não mantém transação aberta durante processamento longo. A chave de idempotência e as restrições de unicidade evitam efeitos duplicados; isso não implica execução exatamente uma vez.
 
+Na v2, as linhas que agrupavam campos (`criada_em`, `iniciada_em`, `concluida_em`; `tentativas`, `limite_tentativas`; `executor_id`, `heartbeat_em`; e os pares de versões, referências e diagnóstico) foram separadas em uma linha por campo, com a obrigatoriedade e a nulabilidade de cada uma, sem mudar o significado (PATCH). Chaves de idempotência das tarefas do replay: `replay:{replay_id}:{indice_devido}` (`liberacao_replay`, origem `agendador`) e `controle:{replay_id}:{acao}:{revision}` (`controle_replay`, origem `interface`) (`contracts/replay-temporal.md` v2).
+
 ### 5.5 Metadados de artefato (`AnalysisArtifact`)
 
-Artefatos `.inp`, modelos, resultados grandes e manifestos devem registrar `id`, localização persistente, versão, hash, criado_em, origem, execução_id, rede/modelo/configuração associados e classificação de proveniência (`real`, `simulado`, `sintetico`, `estimado`).
+> **Status de versão:** v2 aplicada (TOP-01). Provisória (DEC-032, grupo n; DEC-033). Histórico na §6.
+
+Artefatos `.inp`, modelos, resultados grandes e manifestos devem registrar `id`, localização persistente, versão, hash, criado_em, origem, execução_id, rede/modelo/configuração associados e classificação de proveniência (`real`, `simulado`, `sintetico`, `ilustrativo`). O arquivo fica fora do banco; o registro é append-only.
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `id` | string | ✅ | Identificador do artefato |
+| `localizacao` | string | ✅ | Localização persistente (ex.: `artefatos/<tipo>/<sha256>.<ext>` sob o diretório de dados) |
+| `versao` | string | ✅ | Versão do artefato |
+| `sha256` | string | ✅ | Hash SHA-256 do conteúdo (64 hexadecimais minúsculos) |
+| `criado_em` | datetime | ✅ | Criação (ISO 8601 com timezone) |
+| `origem` | string | ✅ | Componente que gerou o artefato (`componente@versão`) |
+| `proveniencia` | enum (`real`, `simulado`, `sintetico`, `ilustrativo`) | ✅ | Classificação de proveniência do conjunto (DEC-033, eixo b) |
+| `execucao_id` | string/null | ❌ | Execução associada (ID da `AnalyticalTask`) |
+| `rede_versao` | string/null | ❌ | Rede associada |
+| `modelo_versao` | string/null | ❌ | Modelo associado |
+| `configuracao_versao` | string/null | ❌ | Configuração associada (ex.: versão das regras) |
+
+v2: a classificação passa de `real`, `simulado`, `sintetico`, `estimado` para `real`, `simulado`, `sintetico`, `ilustrativo` — `estimado` é origem de valor, não classe de conjunto (C-12; DEC-033). A tabela de campos formaliza, sem acrescentar informação, a lista da v1.
+
+---
+
+## 6. Histórico de versões
+
+Único changelog do contrato (DEC-032, item 1; não existe `contracts/CHANGELOG.md`). Cada linha é uma mudança, com a seção, a decisão, o passo que a aplicou e a compatibilidade (MAJOR, MINOR ou PATCH, conforme `docs/plano/03-contrato-dados.md` §3.2, item 2). As decisões da v2 são provisórias até a ratificação do PO (DEC-019); a reversão de uma delas é um commit de correção guiado pelo §9 do `PROJECT_STATE.md`.
+
+| Mudança | Seção | DEC | Passo | Compatibilidade |
+|---|---|---|---|---|
+| v1: contrato inicial (entidades §2, mapeamento §4, serviços §5) | todas | — | commit `6058838` (2026-10-31) | — |
+| `AnalyticalTask.tipo` + `liberacao_replay`, `controle_replay` e `avaliacao_hipoteses` (grupo m); campos agrupados separados em uma linha por campo, com obrigatoriedade e nulabilidade explícitas | §5.4 | DEC-032 (m), DEC-041, DEC-042, DEC-044 — provisórias | TOP-01 (M2) | MINOR (valores de enum novos; consumidores atualizados no mesmo commit: `src/domain/tarefas.py`, revisão `0002_tarefas_artefatos`, `test_contrato_modelos`); a separação das linhas é PATCH |
+| `AnalysisArtifact`: classificação de proveniência `real`, `simulado`, `sintetico`, `ilustrativo` (sai `estimado`, que é origem de valor; grupo n); tabela de campos que formaliza a lista da v1 | §5.5 | DEC-032 (n), DEC-033 — provisórias | TOP-01 (M2) | MAJOR (valor de enum removido; sem consumidores antes da TOP-01) |

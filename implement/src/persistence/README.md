@@ -188,6 +188,47 @@ python -B -m unittest discover -s tests -p test_replay_service.py -v
 $env:AQUAGRAPH_EXIGIR_PG = "1"; python -B -m unittest discover -s tests -p test_pg_replay_views.py -v
 ```
 
+## Fila persistente e artefatos — TOP-01
+
+`contracts/README.md` §5.4 (`AnalyticalTask`) e §5.5 (`AnalysisArtifact`) estão em **v2 aplicada (TOP-01)**
+(DEC-032, grupos m e n): tipos `liberacao_replay`, `controle_replay` e `avaliacao_hipoteses`; proveniência dos
+artefatos `real | simulado | sintetico | ilustrativo`. As dataclasses ficam em `src/domain/tarefas.py`, com a
+máquina de estados em funções puras (`reivindicar`, `concluir`, `falhar`, `recuperar`, `cancelar`) que as duas
+implementações aplicam sob bloqueio, gravando a tarefa e o evento juntos.
+
+- **Esquema:** revisão `0002_tarefas_artefatos` (`down_revision = '0001a'`): `analytical_tasks` (campos do
+  contrato + `limite_execucao_s`; CHECK dos enums e das invariantes de estado; UNIQUE `chave_idempotencia`;
+  índices parciais da fila e da recuperação), `analytical_task_events` e `analysis_artifacts` (append-only por
+  gatilho) e `process_heartbeats` (usada na TOP-15). Espelho em `postgres/tabelas.py`.
+- **`TaskRepository`** (`ports.py`): `enqueue` idempotente pela chave (`(existente, False)` sem efeito);
+  `claim` atômico na ordem da fila (prioridade, antiguidade, ID; filtro de tipos; backoff respeitado);
+  `heartbeat` só do dono; `complete`; `fail` (nova tentativa com backoff ou `falhou`); `recover_abandoned`
+  (sem heartbeat há `prazo`: volta à fila ou, sem tentativas, `falhou`; CA-041); `cancel`; `get`;
+  `list_recent`; `eventos`; `limite_execucao_s`. Entrega pelo menos uma vez: os efeitos são idempotentes.
+- **`postgres/tarefas.py`:** `TarefasPostgres` — `INSERT … ON CONFLICT (chave_idempotencia) DO NOTHING
+  RETURNING`; `SELECT … FOR UPDATE SKIP LOCKED` na reivindicação e na reconciliação (uma tarefa bloqueada por
+  outra transação é pulada, sem espera); `FOR UPDATE` nas demais transições; uma transação curta por operação.
+  `ArtefatosPostgres` — INSERT append-only; PK ou (`sha256`, `localizacao`) repetidos → `ArtefatoJaRegistrado`.
+- **Privilégios (0002):** `aquagraph_app` registra e consulta tarefas (SELECT, INSERT; INSERT no evento) e não
+  reivindica; `aquagraph_worker` opera a fila (SELECT, INSERT, UPDATE) e registra artefatos e heartbeats;
+  `aquagraph_prep` registra (SELECT, INSERT).
+- **`memory.py`:** `TarefasMemoria` e `ArtefatosMemoria` — mesma semântica; a trava única faz o papel do
+  `FOR UPDATE [SKIP LOCKED]` e o `transacao()` desfaz tarefas, eventos e artefatos.
+- Quem usa: `src/services/task_service.py` (`TaskService.enqueue`/`registrar`/`status`/`recent`/`eventos`),
+  `src/services/replay_service.py` (`pedir` → `controle_replay`, chave `controle:{id}:{acao}:{revision}`;
+  `registrar_liberacoes_devidas` → `liberacao_replay`, chave `replay:{id}:{indice_devido}`) e
+  `tools/tarefa.py` (`enfileirar`, `estado`, `listar`). Worker e agendador: TOP-06.
+
+Testes: os mixins `ContratoFilaTarefas`, `ContratoArtefatos` e `ContratoPonteReplay`
+(`tests/test_task_queue.py`) rodam contra a memória e, em `tests/test_pg_task_queue.py`, contra o PostgreSQL,
+que confere também `SKIP LOCKED`, registros simultâneos com a mesma chave, CHECKs, append-only, privilégios e a
+ferramenta.
+
+```powershell
+python -B -m unittest discover -s tests -p test_task_queue.py -v
+$env:AQUAGRAPH_EXIGIR_PG = "1"; python -B -m unittest discover -s tests -p test_pg_task_queue.py -v
+```
+
 # DataStore — T01-09
 
 Implementação in-memory em `data_store.py`, dependente somente dos modelos

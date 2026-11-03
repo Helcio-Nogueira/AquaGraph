@@ -675,7 +675,7 @@ class LinhaDeBaseM0Tests(unittest.TestCase):
         self.assertEqual(processo.returncode, 0, processo.stdout + processo.stderr)
         self.assertIn("marco M0 aprovado (saída 0)", processo.stdout)
         self.assertIn("**Resultado: aprovado (saída 0).**", relatorio)
-        for ca in ("CA-001", "CA-022", "CA-037", "CA-054"):
+        for ca in ("CA-001", "CA-022", "CA-038", "CA-054"):   # CA-037 tem teste desde a TOP-01
             self.assertRegex(relatorio, rf"\| {ca} \| [^\n]*\| fora do marco \| — \| — \| sem teste \|")
         self.assertRegex(relatorio, r"\| AGENTS-3\.4 \| [^\n]*\| passou \|")
         self.assertRegex(relatorio, r"\| AGENTS-3\.7 \| [^\n]*\| passou \|")

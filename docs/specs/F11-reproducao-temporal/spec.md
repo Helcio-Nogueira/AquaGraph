@@ -244,3 +244,7 @@ rodam no `aquagraph_test` e, no fechamento de marco, com `AQUAGRAPH_EXIGIR_PG=1`
 - O painel do operador do cap. 4 §4.6.7 lista `Iniciar`, `Pausar` e `Retomar`; o `encerrar` da
   DEC-042 fica garantido pela CLI e a presença do botão é decidida na TUI-04.
 - O tipo de tarefa `liberacao_replay`/`controle_replay` entra no contrato §5.4 só na TOP-01 (DEC-032, grupo m).
+  Aplicado na TOP-01: §5.4/§5.5 em "v2 aplicada (TOP-01)", fila `analytical_tasks` (revisão
+  `0002_tarefas_artefatos`) e a ponte no `ReplayService` — `pedir` registra o `controle_replay` (chave
+  `controle:{id}:{acao}:{revision}`) e `registrar_liberacoes_devidas` registra a `liberacao_replay` devida (chave
+  `replay:{id}:{indice_devido}`), sem gravar nada no replay. Quem executa as tarefas é o worker (TOP-06).

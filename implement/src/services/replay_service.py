@@ -24,10 +24,22 @@ Relógio: `relogio=None` (padrão operacional) deixa o instante a cargo do repos
 PostgreSQL, lido dentro da transação (relógio único, DEC-041, item 2). Um relógio injetado (testes) é passado
 como `agora` em cada operação.
 
-Antes da fila (TOP-01), os métodos recebem argumentos explícitos em vez de uma `AnalyticalTask`; os handlers
-da TOP-06.a fazem a ponte (`controle_replay` -> `aplicar_controle`, `liberacao_replay` -> `liberar`, com
-`tarefa_id`). `pedir` e `registrar_liberacoes_devidas` (enfileiram tarefas) entram com a TOP-01/TOP-06 e
-`estado_operacional` com a TOP-15.
+`aplicar_controle` e `liberar` recebem argumentos explícitos em vez de uma `AnalyticalTask`; os handlers da
+TOP-06.a fazem a ponte (`controle_replay` -> `aplicar_controle`, `liberacao_replay` -> `liberar`, com `tarefa_id`).
+`estado_operacional` entra com a TOP-15.
+
+Ponte com a fila (TOP-01; cap. 2 §2.5.3; DEC-041, item 3; DEC-042), pela porta `TaskRepository` (`repos.tarefas`):
+- `pedir(replay_id, acao, solicitado_por=…)`: registra uma tarefa `controle_replay` (origem `interface`), com
+  `chave_idempotencia = "controle:{replay_id}:{acao}:{revision}"` — o mesmo pedido repetido no mesmo estado (duplo
+  clique, CLI repetida) é uma só tarefa; depois que o estado muda, um novo pedido é outra tarefa. Execução terminal
+  -> ValueError, sem registrar nada (recomeçar exige nova execução). O worker aplica o comando (TOP-06.a).
+- `registrar_liberacoes_devidas()`: rotina do agendador (1 s; TOP-06.c). Para cada execução em `executando`,
+  calcula o índice devido sob o bloqueio da execução (uma transição que **só mede**: nada é gravado, a `revision`
+  não muda) e, se ele passou do cursor, registra uma `liberacao_replay` (origem `agendador`) com
+  `chave_idempotencia = "replay:{replay_id}:{indice_devido}"`. Devolve só as tarefas **novas**: chamadas repetidas
+  (ou dois agendadores) não multiplicam tarefas. Relógio real que recua: nada é registrado.
+- O instante de registro (`criada_em`) vem do relógio injetado ou, com `relogio=None`, do relógio do sistema em
+  UTC: só carimba o registro; o tempo do replay continua sendo o do repositório.
 
 - `estado_ativo()` (TNET3-10): leitura da UI e dos serviços pela porta `ReplayReadRepository`
   (`repos.replay_leitura`), restrita ao cursor (RNF-014). Quem só consulta (o Web App) pode montar o serviço só
@@ -35,14 +47,15 @@ da TOP-06.a fazem a ponte (`controle_replay` -> `aplicar_controle`, `liberacao_r
 """
 
 from collections.abc import Callable
-from datetime import datetime
+from datetime import datetime, timezone
 import logging
 from typing import Literal
 import uuid
 
 from src.domain.replay import EstadoReproducao, ReproducaoInexistente
+from src.domain.tarefas import PRIORIDADE_REPLAY, AnalyticalTask, nova_tarefa
 from src.persistence.ports import Relogio, Repositorios
-from src.replay.clock import ReplayClock
+from src.replay.clock import ESTADOS_ATIVOS, ReplayClock
 
 
 ACOES_CONTROLE = ("iniciar", "pausar", "retomar", "encerrar")
@@ -55,6 +68,17 @@ LIMITE_TICKS_COM_FALHA = 3
 
 PREFIXO_ID = "replay-"
 MOTIVO_LIBERACAO = "liberacao_replay"
+MOTIVO_MEDICAO = "medir indice devido (sem gravar)"
+
+
+def chave_liberacao(replay_id: str, indice_devido: int) -> str:
+    """Chave de idempotência da `liberacao_replay` (DEC-041, item 3; `contracts/replay-temporal.md` v2)."""
+    return f"replay:{replay_id}:{indice_devido}"
+
+
+def chave_controle(replay_id: str, acao: str, revision: int) -> str:
+    """Chave de idempotência do `controle_replay`: um pedido por ação e por estado gravado (`revision`)."""
+    return f"controle:{replay_id}:{acao}:{revision}"
 
 log = logging.getLogger("aquagraph.replay")
 
@@ -184,6 +208,78 @@ class ReplayService:
         self._repos.replay.aplicar(replay_id, lambda relogio, agora: (relogio.falhar(agora, motivo), ()),
                                    agora=self._agora(), motivo=f"falhou: {motivo}", tarefa_id=tarefa_id)
         log.error("reprodução falhou", extra={"evento": "replay.falhou", "replay_id": replay_id, "erro": motivo})
+
+    # -- ponte com a fila (TOP-01) -------------------------------------------------------------
+
+    def _instante_registro(self) -> datetime:
+        return self._agora() or datetime.now(timezone.utc)
+
+    def _tarefas(self):
+        tarefas = getattr(self._repos, "tarefas", None)
+        if tarefas is None:
+            raise TypeError("registrar tarefas exige a fila (TaskRepository em repos.tarefas)")
+        return tarefas
+
+    def pedir(self, replay_id: str, acao: Acao, *, solicitado_por: str) -> AnalyticalTask:
+        """Registra o comando do operador como tarefa `controle_replay` (DEC-042) e devolve a tarefa registrada."""
+        _texto(replay_id, "replay_id")
+        _texto(solicitado_por, "solicitado_por")
+        if acao not in ACOES_CONTROLE:
+            raise ValueError(f"ação de controle desconhecida: {acao!r} (aceitas: {', '.join(ACOES_CONTROLE)})")
+        tarefas = self._tarefas()
+        if getattr(self._repos, "replay", None) is not None:
+            estado = self.estado(replay_id)
+        else:                                                   # Web App em modo operador: só as views
+            estado = self._repos.replay_leitura.estado(replay_id)
+        if estado.state not in ESTADOS_ATIVOS:
+            raise ValueError(f"reprodução {replay_id} em estado terminal ({estado.state}); recomeçar exige nova "
+                             "reprodução (CA-052)")
+        tarefa = nova_tarefa(
+            "controle_replay", "interface",
+            {"replay_id": replay_id, "acao": acao, "solicitado_por": solicitado_por},
+            chave_idempotencia=chave_controle(replay_id, acao, estado.revision), agora=self._instante_registro(),
+            prioridade=PRIORIDADE_REPLAY)
+        registrada, criada = tarefas.enqueue(tarefa)
+        log.info("controle pedido", extra={"evento": "replay.controle_pedido", "replay_id": replay_id, "acao": acao,
+                                           "tarefa_id": registrada.id, "nova": criada})
+        return registrada
+
+    def indice_devido(self, replay_id: str) -> tuple[int, int] | None:
+        """`(índice devido, cursor)` da execução em `executando`, medido sob o bloqueio dela, sem gravar nada;
+        None se ela não está em `executando` ou se o relógio real recuou."""
+        _texto(replay_id, "replay_id")
+        medido: list[tuple[int, int]] = []
+
+        def medir(relogio: ReplayClock, agora: datetime) -> tuple[ReplayClock, tuple[int, ...]]:
+            if relogio.state == "executando" and agora >= relogio.last_real_at:
+                avancado, _ = relogio.tick(agora)
+                medido.append((avancado.cursor, relogio.cursor))
+            return relogio, ()                                  # só mede: sem efeito, nada é gravado
+
+        self._repos.replay.aplicar(replay_id, medir, agora=self._agora(), motivo=MOTIVO_MEDICAO)
+        return medido[0] if medido else None
+
+    def registrar_liberacoes_devidas(self) -> list[AnalyticalTask]:
+        """Rotina do agendador: registra a `liberacao_replay` devida de cada execução em `executando`; devolve as
+        tarefas novas (chamada repetida, sem nova amostra devida, não registra nada)."""
+        tarefas = self._tarefas()
+        novas: list[AnalyticalTask] = []
+        for replay_id in self._repos.replay.em_execucao():
+            medido = self.indice_devido(replay_id)
+            if medido is None or medido[0] <= medido[1]:
+                continue
+            devido = medido[0]
+            tarefa = nova_tarefa(
+                "liberacao_replay", "agendador", {"replay_id": replay_id, "indice_devido": devido},
+                chave_idempotencia=chave_liberacao(replay_id, devido), agora=self._instante_registro(),
+                prioridade=PRIORIDADE_REPLAY)
+            registrada, criada = tarefas.enqueue(tarefa)
+            if criada:
+                novas.append(registrada)
+                log.info("liberação registrada", extra={"evento": "replay.liberacao_registrada",
+                                                        "replay_id": replay_id, "indice_devido": devido,
+                                                        "tarefa_id": registrada.id})
+        return novas
 
     # -- leitura do worker -------------------------------------------------------------------
 

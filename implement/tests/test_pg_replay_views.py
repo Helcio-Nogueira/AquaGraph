@@ -62,6 +62,9 @@ TABELAS_BASE = (
     "replay_runs", "replay_releases", "replay_transitions",
 )
 TABELAS_APPEND_ONLY = TABELAS_BASE[:4] + ("replay_transitions",)
+TABELAS_DE_OUTRAS_REVISOES = (    # 0002_tarefas_artefatos (TOP-01): conferidas no test_pg_task_queue e no test_pg_migracoes
+    "analytical_tasks", "analytical_task_events", "analysis_artifacts", "process_heartbeats",
+)
 VIEWS = (
     "v_replay_estado", "v_replay_ativo", "v_amostras_liberadas", "v_resultados_nos_liberados",
     "v_resultados_ligacoes_liberados",
@@ -226,7 +229,8 @@ class ReplayEsquemaTests(CasoPostgres):
                 "SELECT p.provolatile, p.proisstrict, p.proparallel FROM pg_proc p "
                 "JOIN pg_namespace n ON n.oid = p.pronamespace "
                 "WHERE n.nspname = current_schema() AND p.proname = 'id_canonico'")).all()
-        self.assertEqual({nome for nome, tipo in relacoes.items() if tipo == "r"}, set(TABELAS_BASE))
+        self.assertEqual({nome for nome, tipo in relacoes.items() if tipo == "r"} - set(TABELAS_DE_OUTRAS_REVISOES),
+                         set(TABELAS_BASE))
         self.assertEqual({nome for nome, tipo in relacoes.items() if tipo == "v"}, set(VIEWS))
         for view in VIEWS:
             with self.subTest(view=view):
@@ -418,7 +422,8 @@ class ReplayEsquemaTests(CasoPostgres):
             gatilhos = set(conexao.execute(sa.text(
                 "SELECT t.tgname FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid "
                 "JOIN pg_namespace n ON n.oid = c.relnamespace "
-                "WHERE n.nspname = current_schema() AND NOT t.tgisinternal")).scalars())
+                "WHERE n.nspname = current_schema() AND NOT t.tgisinternal "
+                "AND NOT (c.relname = ANY(:outras))"), {"outras": list(TABELAS_DE_OUTRAS_REVISOES)}).scalars())
             self.assertEqual(gatilhos, {f"{tabela}_sem_{acao}" for tabela in TABELAS_APPEND_ONLY
                                         for acao in ("update_delete", "truncate")})
             comandos = []
