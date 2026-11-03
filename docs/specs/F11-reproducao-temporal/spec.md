@@ -4,7 +4,7 @@
 |---|---|
 | **Identificador** | F11 (trilha transversal; prefixo de tarefa **TNET3**, mantido — DEC-041, item 8) |
 | **Nome** | Preparação, persistência e reprodução temporal determinística da Net3 |
-| **Status** | Especificada (TNET3-05, 2026-11-02). Feitas: TNET3-01 (registro retroativo), TNET3-03, TNET3-06 e TNET3-07. Parciais: TNET3-02 e TNET3-04. Planejadas: TNET3-08…TNET3-12 (`tasks.md`) |
+| **Status** | Especificada (TNET3-05, 2026-11-02). Feitas: TNET3-01 (registro retroativo), TNET3-03, TNET3-06, TNET3-07 e TNET3-08. Parciais: TNET3-02 e TNET3-04. Planejadas: TNET3-09…TNET3-12 (`tasks.md`) |
 | **Responsável** | Simulação e Análise + Dados e Integração (por tarefa, em `tasks.md`) |
 | **Requisitos Relacionados** | **RF-016** (reprodução no tempo simulado), **RF-012** (preparação e experimentos Net3 sem alterar a referência); também RF-014 (CA-040, CA-041), RNF-007, RNF-009, RNF-010, RNF-013, RNF-014 |
 | **Critérios Canônicos** | **CA-019**, **CA-021**; também CA-017 (parte TNET3-02), CA-040 (preparação), CA-041 (parte do replay), CA-051, CA-052 |
@@ -46,7 +46,7 @@ e as análises enxergam é limitado ao **cursor** da reprodução: nenhuma amost
 | Esta spec, plano e tarefas | TNET3-05 | Esta tarefa (M1) |
 | Padrões seguros dos utilitários Net3 | TNET3-06 | Concluída (M1) |
 | Esquema PostgreSQL do replay | TNET3-07 | Concluída (M1; revisão `0001_replay_temporal`) |
-| Importação transacional e append-only | TNET3-08 | Planejada (M1) |
+| Importação transacional e append-only | TNET3-08 | Concluída (M1; `src/replay/preparacao.py`, `src/persistence/postgres/replay.py`, `tools/importar_preparacao.py`) |
 | Serviço transacional do replay | TNET3-09 | Planejada (M2) |
 | Consultas restritas ao cursor | TNET3-10 | Planejada (M2) |
 | Topologia exportada pelo adaptador WNTR | TNET3-11 | Planejada (M3) |
@@ -104,7 +104,10 @@ Os nomes de tabelas e colunas de `contracts/replay-temporal.md`, em inglês, sã
 4. `manifest_sha256` é o SHA-256 dos **bytes LF versionados**, calculado com normalização CRLF→LF
    em memória (`331762ce…` em qualquer checkout; a cópia CRLF desta máquina tem `3e1df4b8…` no disco).
    A cópia de trabalho nunca é regravada e os manifestos já versionados não recebem `-text` (DEC-041, item 5).
-5. A preparação é **append-only**: reimportar o mesmo ID é recusado sem efeito (CA-040).
+5. A preparação é **append-only**: reimportar o mesmo ID (ou o mesmo `manifest_sha256`) é recusado sem
+   efeito (CA-040), com "recusada: preparação já registrada (append-only)" e saída 1 no utilitário; a
+   recusa é explícita, e não um no-op silencioso (o comentário "mesmo hash -> no-op" do cap. 2 §2.5.1 cede a
+   esta spec, ao M1 e à DEC-041, item 6).
 
 ### 6.2 Ciclo de vida da execução (TNET3-04, TNET3-09)
 

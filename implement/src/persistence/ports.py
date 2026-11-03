@@ -5,14 +5,15 @@ Os serviços (`src/services/`) e as tarefas (`src/tasks/`) conhecem a persistên
 módulo; as implementações (`memory.py`, `postgres/*`) são escolhidas pela raiz de composição
 (`src/bootstrap.py`).
 
-Estado desta fatia (T00-18): existem `EntityRepository` (entidades contratuais com histórico
-append-only) e o agregado `Repositorios` com `transacao()`. As demais portas do cap. 2 §2.5.1
+Estado: existem `EntityRepository` (entidades contratuais com histórico append-only; T00-18),
+`PreparationRepository` (preparações hidráulicas validadas, append-only; TNET3-08) e o agregado
+`Repositorios` com `transacao()`. As demais portas do cap. 2 §2.5.1
 dependem de tipos que ainda não existem no domínio e entram com a fatia que cria esses tipos,
 estendendo este módulo, `memory.py` e o mixin de `tests/test_repositorios_memoria.py`:
 
 | Porta (cap. 2 §2.5.1)        | Atributo em `Repositorios` | Tarefa que a acrescenta                         |
 |------------------------------|----------------------------|-------------------------------------------------|
-| `PreparationRepository`      | `preparacoes`              | TNET3-08 (`PreparacaoValidada`)                  |
+| `PreparationRepository`      | `preparacoes`              | TNET3-08 (`PreparacaoValidada`) — **feita**      |
 | `ReplayRepository`           | `replay`                   | TNET3-09 (`ReplayClock.reidratar`, transições)   |
 | `ReplayReadRepository`       | `replay_leitura`           | TNET3-09/10 (`src/domain/replay.py`)             |
 | `TaskRepository`             | `tarefas`                  | TOP-01 (`src/domain/tarefas.py`)                 |
@@ -38,6 +39,8 @@ from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Generic, Protocol, TypeVar, runtime_checkable
+
+from src.replay.preparacao import PreparacaoValidada
 
 
 E = TypeVar("E")
@@ -106,6 +109,30 @@ class EntityRepository(Protocol):
 
 
 @runtime_checkable
+class PreparationRepository(Protocol):
+    """Preparações hidráulicas validadas (`hydraulic_*`; cap. 2 §2.5.1 e §2.6.2; DEC-041, item 6).
+
+    Append-only: uma preparação registrada nunca é substituída, alterada nem apagada.
+    """
+
+    def importar(self, preparacao: PreparacaoValidada) -> str:
+        """Registra a preparação e todas as suas linhas numa **única transação** e devolve o ID.
+
+        - Reimportação (mesmo ID ou mesmo `manifest_sha256`, com o mesmo conteúdo ou não) ->
+          `PreparacaoJaRegistrada`, **sem nenhum efeito** (CA-040). Desvio registrado do cap. 2 §2.5.1
+          ("mesmo hash -> no-op"): a spec F11 §6.1/§8, o M1 e a DEC-041 (item 6) pedem a recusa explícita.
+        - Restrição violada (ex.: bomba com velocidade, tipo fora do enum, linha repetida) ->
+          `PreparacaoInvalida`; erro no meio -> rollback total: nada da preparação fica registrado.
+        - Objeto que não é `PreparacaoValidada` -> TypeError.
+        """
+        ...
+
+    def obter(self, preparation_id: str) -> PreparacaoValidada | None:
+        """A preparação registrada (com as linhas, `diretorio=None`), igual à importada; None se ausente."""
+        ...
+
+
+@runtime_checkable
 class Repositorios(Protocol):
     """Agregado de repositórios de um contexto de aplicação (cap. 2 §2.5.1).
 
@@ -113,6 +140,7 @@ class Repositorios(Protocol):
     """
 
     entidades: EntityRepository
+    preparacoes: PreparationRepository
 
     def transacao(self) -> AbstractContextManager["Repositorios"]:
         """Tudo dentro do bloco é uma transação: exceção no bloco desfaz todas as escritas dele."""

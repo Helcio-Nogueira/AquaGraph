@@ -5,7 +5,7 @@
 - `ports.py`: portas (Protocolos) que serviços e tarefas usam; só biblioteca padrão. Hoje:
   `EntityRepository` (entidades contratuais com histórico append-only: `add` registra a versão 1,
   `append_version` acrescenta versões, `get`/`list_entities` devolvem a vigente, `history` lista
-  todas), `VersaoEntidade` e o agregado
+  todas), `VersaoEntidade`, `PreparationRepository` (TNET3-08, abaixo) e o agregado
   `Repositorios` com `transacao()`. As demais portas do cap. 2 §2.5.1 entram com a fatia que cria
   os tipos delas (tabela no topo de `ports.py`).
 - O parâmetro `ate` de `get`/`list_entities` é o instante simulado do cursor (não-futuro), aplicado
@@ -17,7 +17,9 @@
   de IDs), um log append-only para as versões, um `threading.RLock` no lugar do `FOR UPDATE` e um
   instantâneo restaurado quando o bloco de `transacao()` levanta exceção.
 - A semântica é verificada pelo mixin `ContratoRepositorios` de `tests/test_repositorios_memoria.py`,
-  que a TNET3-08/TOP-08 também executam contra o PostgreSQL (`postgres/`).
+  que a TOP-08 também executa contra o PostgreSQL (`postgres/`); a da porta `PreparationRepository`, pelo
+  mixin `ContratoPreparacoes` de `tests/test_replay_preparacao.py`, que roda contra a memória e, no
+  `tests/test_pg_repositorios.py`, contra o PostgreSQL (TNET3-08).
 - Quem escolhe a implementação é `src/bootstrap.py` (`criar_contexto`); o perfil `postgres` entra
   na TOP-04/TOP-05.
 
@@ -78,11 +80,34 @@ $env:AQUAGRAPH_EXIGIR_PG = "1"; python -B -m unittest discover -s tests -p test_
 - Grants (cap. 2 §2.6.4): `aquagraph_app` só lê as views; `aquagraph_worker` lê as `hydraulic_*` e
   escreve o replay (em `replay_releases`, UPDATE só de `ingested_at`/`analyzed_at`); `aquagraph_prep`
   lê e insere nas `hydraulic_*`.
-- Ainda não há repositório que use essas tabelas: a importação é da TNET3-08 e as consultas, da
-  TNET3-09/TNET3-10.
+- A importação das `hydraulic_*` é da TNET3-08 (abaixo); o replay e as consultas, da TNET3-09/TNET3-10.
 
 ```powershell
 $env:AQUAGRAPH_EXIGIR_PG = "1"; python -B -m unittest discover -s tests -p test_pg_replay_views.py -v
+```
+
+## Importação da preparação — TNET3-08
+
+- `ports.py`: `PreparationRepository` (`importar`, `obter`) e o atributo `preparacoes` de `Repositorios`.
+  A entrada é a `PreparacaoValidada` de `src/replay/preparacao.py` (`carregar_preparacao`: status
+  `passed`, SHA-256 de cada arquivo do manifesto, hash da rede, contagens e índices contíguos;
+  `manifest_sha256` = SHA-256 dos bytes LF do manifesto, calculado em memória — DEC-041, item 5).
+- `postgres/replay.py`: `PreparacoesPostgres(engine)` — INSERT do cabeçalho e `COPY … FROM STDIN` das
+  amostras, dos nós e das ligações numa **única transação**, com conferência das contagens antes do
+  COMMIT. Reimportação (mesmo `id` ou mesmo `manifest_sha256`) → `PreparacaoJaRegistrada`, sem nenhum
+  efeito (CA-040); outra restrição do banco → `PreparacaoInvalida`; qualquer erro → rollback total.
+  Duas importações concorrentes da mesma preparação produzem um único efeito (a segunda espera a chave e
+  é recusada). Papel `aquagraph_prep`; `obter` devolve as linhas em ordem (índice, ID `COLLATE "C"`).
+- `memory.py`: `PreparacoesMemoria` — mesma semântica, conferindo as restrições que a 0001 impõe às
+  `hydraulic_*` antes de registrar; desfeita pelo `transacao()`.
+- Ferramenta: `tools/importar_preparacao.py --preparacao data/prepared/net3/reference-v1` (usuário
+  `aquagraph_dev` com `SET ROLE aquagraph_prep`, `NullPool`; saída 0 importada, 1 recusada, 2 erro de uso,
+  configuração, banco ou schema sem migração). Exige antes `python -B -m alembic -c alembic.ini upgrade head`
+  no schema configurado.
+
+```powershell
+$env:AQUAGRAPH_EXIGIR_PG = "1"; python -B -m unittest discover -s tests -p "test_*preparacao*.py" -v
+$env:AQUAGRAPH_EXIGIR_PG = "1"; python -B -m unittest discover -s tests -p test_pg_repositorios.py -v
 ```
 
 # DataStore — T01-09

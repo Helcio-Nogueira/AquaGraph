@@ -19,7 +19,9 @@ def digest(path: Path) -> str:
 
 
 def _write_json(path: Path, data: dict) -> None:
-    path.write_text(json.dumps(data, ensure_ascii=False, indent=2, allow_nan=False) + "\n", encoding="utf-8")
+    """JSON em UTF-8 com LF em qualquer plataforma (DEC-041, item 5; TNET3-08): o hash do manifesto não varia."""
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=2, allow_nan=False) + "\n", encoding="utf-8",
+                    newline="\n")
 
 
 def _require(condition: bool, message: str) -> None:

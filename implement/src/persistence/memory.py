@@ -12,12 +12,17 @@ das portas de `ports.py`, verificada pelo mixin de contrato de `tests/test_repos
 - `transacao()` tira um instantâneo do estado e o restaura se o bloco levantar exceção. Blocos
   aninhados se comportam como pontos de salvamento (savepoints).
 
+- `PreparacoesMemoria` (TNET3-08): `PreparationRepository` em memória. Confere as mesmas restrições
+  que o PostgreSQL impõe às tabelas `hydraulic_*` (CHECK, chaves e unicidade da 0001) antes de registrar
+  qualquer coisa, e recusa a reimportação (mesmo ID ou mesmo `manifest_sha256`) sem efeito (CA-040).
+
 Cada fatia seguinte acrescenta aqui a implementação em memória da porta que criar em `ports.py`.
 """
 
 from collections.abc import Iterator
 from contextlib import contextmanager
 from copy import deepcopy
+import dataclasses
 from dataclasses import fields
 from datetime import datetime
 import threading
@@ -25,6 +30,10 @@ from typing import TypeVar, cast
 
 from src.persistence.data_store import DataStore
 from src.persistence.ports import PROVENIENCIAS, Relogio, VersaoEntidade
+from src.replay.preparacao import (
+    FONTE, PASSO_AMOSTRAL_S, TIPOS_LIGACAO, TIPOS_NO, PreparacaoInvalida, PreparacaoJaRegistrada,
+    PreparacaoValidada,
+)
 
 
 E = TypeVar("E")
@@ -142,20 +151,95 @@ class EntidadesMemoria:
             return deepcopy(self._versoes[entity_id])
 
 
+def _conferir_restricoes(preparacao: PreparacaoValidada) -> None:
+    """As restrições que a 0001 impõe às tabelas `hydraulic_*` (cap. 2 §2.6.2), na mesma ordem de escrita.
+
+    Espelho do banco, não a validação do artefato (essa é de `carregar_preparacao`): a memória recusa o que o
+    PostgreSQL recusaria, com `PreparacaoInvalida`, antes de registrar qualquer coisa.
+    """
+    def exigir(condicao: bool, mensagem: str) -> None:
+        if not condicao:
+            raise PreparacaoInvalida(f"restrição violada: {mensagem}")
+
+    exigir(preparacao.sample_step_s == PASSO_AMOSTRAL_S, "hydraulic_preparations: sample_step_s = 3600")
+    exigir(preparacao.sample_count > 0, "hydraulic_preparations: sample_count > 0")
+    exigir(preparacao.source == FONTE, "hydraulic_preparations: source = 'simulado'")
+    indices = set()
+    for amostra in preparacao.amostras:
+        exigir(amostra.indice >= 0 and amostra.instante_relativo_s >= 0,
+               "hydraulic_samples: sample_index >= 0 e elapsed_s >= 0")
+        exigir(amostra.indice not in indices, f"hydraulic_samples: chave repetida ({amostra.indice})")
+        exigir(isinstance(amostra.simulated_at, datetime) and amostra.simulated_at.utcoffset() is not None,
+               "hydraulic_samples: simulated_at timestamptz")
+        indices.add(amostra.indice)
+    chaves = set()
+    for no in preparacao.nos:
+        exigir(no.indice in indices, f"hydraulic_node_results: amostra {no.indice} inexistente (FK)")
+        exigir(no.no_tipo in TIPOS_NO, f"hydraulic_node_results: node_type {no.no_tipo!r}")
+        exigir(None not in no, "hydraulic_node_results: coluna NOT NULL vazia")
+        exigir((no.indice, no.no_id) not in chaves, f"hydraulic_node_results: chave repetida ({no.indice}, {no.no_id})")
+        chaves.add((no.indice, no.no_id))
+    chaves = set()
+    for ligacao in preparacao.ligacoes:
+        exigir(ligacao.indice in indices, f"hydraulic_link_results: amostra {ligacao.indice} inexistente (FK)")
+        exigir(ligacao.ligacao_tipo in TIPOS_LIGACAO, f"hydraulic_link_results: link_type {ligacao.ligacao_tipo!r}")
+        exigir(ligacao.ligacao_tipo != "Pump" or ligacao.velocidade_ms is None,
+               "hydraulic_link_results: bomba sem velocidade (link_type <> 'Pump' OR velocidade_ms IS NULL)")
+        exigir(None not in ligacao[:6] + ligacao[7:], "hydraulic_link_results: coluna NOT NULL vazia")
+        exigir((ligacao.indice, ligacao.ligacao_id) not in chaves,
+               f"hydraulic_link_results: chave repetida ({ligacao.indice}, {ligacao.ligacao_id})")
+        chaves.add((ligacao.indice, ligacao.ligacao_id))
+
+
+class PreparacoesMemoria:
+    """`PreparationRepository` em memória (TNET3-08): append-only, sem reimportação."""
+
+    def __init__(self, trava: threading.RLock) -> None:
+        self._trava = trava
+        self._registros: dict[str, PreparacaoValidada] = {}
+
+    def _capturar(self) -> dict[str, PreparacaoValidada]:
+        return dict(self._registros)            # os valores nunca são alterados depois de registrados
+
+    def _restaurar(self, estado: dict[str, PreparacaoValidada]) -> None:
+        self._registros = estado
+
+    def importar(self, preparacao: PreparacaoValidada) -> str:
+        if not isinstance(preparacao, PreparacaoValidada):
+            raise TypeError("importar recebe uma PreparacaoValidada (src/replay/preparacao.py)")
+        with self._trava:
+            if preparacao.id in self._registros or any(
+                    registrada.manifest_sha256 == preparacao.manifest_sha256 for registrada in self._registros.values()):
+                raise PreparacaoJaRegistrada(f"preparação já registrada (append-only): {preparacao.id}")
+            _conferir_restricoes(preparacao)
+            self._registros[preparacao.id] = dataclasses.replace(
+                preparacao, manifest=deepcopy(preparacao.manifest), diretorio=None)
+            return preparacao.id
+
+    def obter(self, preparation_id: str) -> PreparacaoValidada | None:
+        with self._trava:
+            registrada = self._registros.get(preparation_id)
+            if registrada is None:
+                return None
+            return dataclasses.replace(registrada, manifest=deepcopy(registrada.manifest))
+
+
 class RepositoriosMemoria:
     """`Repositorios` em memória (perfil `memoria`; cap. 2 §2.6.7). Cada instância é independente."""
 
     def __init__(self, *, relogio: Relogio) -> None:
         self._trava = threading.RLock()
         self.entidades = EntidadesMemoria(relogio, self._trava)
+        self.preparacoes = PreparacoesMemoria(self._trava)
 
     @contextmanager
     def transacao(self) -> Iterator["RepositoriosMemoria"]:
         """Bloco transacional: exceção desfaz as escritas do bloco e é propagada."""
         with self._trava:
-            estado = self.entidades._capturar()
+            estado = (self.entidades._capturar(), self.preparacoes._capturar())
             try:
                 yield self
             except BaseException:
-                self.entidades._restaurar(estado)
+                self.entidades._restaurar(estado[0])
+                self.preparacoes._restaurar(estado[1])
                 raise
