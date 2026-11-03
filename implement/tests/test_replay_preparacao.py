@@ -364,6 +364,47 @@ class CarregarPreparacaoTests(unittest.TestCase):
             with self.subTest(trecho=trecho):
                 self.assertRecusada(self.sintetica(ajustar_manifesto=ajuste), trecho)
 
+    def test_preparacao_valor_que_o_postgresql_recusa_recusado_na_validacao(self):
+        """REV-M1: a validação recusa o que o banco recusaria (faixa do tipo, NaN/Infinity no jsonb, NUL)."""
+        def ligacao(coluna, valor):
+            def ajuste(nome, linhas):
+                if nome == "links.csv":
+                    linhas[1][coluna] = valor
+                return linhas
+            return ajuste
+
+        def no_id_com_nul(nome, linhas):
+            if nome == "nodes.csv":
+                for linha in linhas[1:]:
+                    if linha[2] == linhas[1][2]:
+                        linha[2] = linha[2] + "\x00"
+            return linhas
+
+        casos_csv = (
+            (ligacao(9, "99999"), "inteiro 99999 fora da faixa -32768..32767"),
+            (ligacao(9, "-32769"), "inteiro -32769 fora da faixa -32768..32767"),
+            (no_id_com_nul, "caractere NUL"),
+        )
+        for ajuste, trecho in casos_csv:
+            with self.subTest(trecho=trecho):
+                self.assertRecusada(self.sintetica(ajustar_linhas=ajuste), trecho)
+        casos_manifesto = (
+            (lambda m: m.update(extra=float("nan")), "valor não finito NaN"),
+            (lambda m: m.update(extra={"x": float("inf")}), "valor não finito Infinity"),
+            (lambda m: m.update(extra=[float("-inf")]), "valor não finito -Infinity"),
+            (lambda m: m.update(extra="a\x00b"), "caractere NUL"),
+        )
+        for ajuste, trecho in casos_manifesto:
+            with self.subTest(trecho=trecho):
+                self.assertRecusada(self.sintetica(ajustar_manifesto=ajuste), trecho)
+        diretorio = self.sintetica()
+        texto = (diretorio / ARQUIVO_MANIFESTO).read_text(encoding="utf-8")
+        (diretorio / ARQUIVO_MANIFESTO).write_text(texto.replace('"seed": null', '"seed": null, "extra": 1e999'),
+                                                   encoding="utf-8")
+        self.assertRecusada(diretorio, "fora da faixa de double precision")
+        limite = self.sintetica(ajustar_linhas=ligacao(9, "32767"))       # o limite do smallint é aceito
+        self.assertIn(32767, {ligacao.estado_codigo for ligacao in carregar_preparacao(limite).ligacoes})
+
     def test_preparacao_diretorio_ou_manifesto_ausente_ou_invalido_recusado(self):
         self.assertRecusada(self.pasta / "inexistente", "diretório de preparação inexistente")
         vazio = self.pasta / "vazio"
@@ -475,6 +516,29 @@ class ContratoPreparacoes:
         self.assertIsNone(self.preparacoes.obter(preparacao.id))
         self.assertEqual(self.preparacoes.importar(preparacao), preparacao.id)   # nenhum resíduo
         self.assertEqual(self.preparacoes.obter(preparacao.id), preparacao)
+
+    def test_preparacoes_valor_que_o_tipo_da_coluna_recusa_invalida_sem_registro(self):
+        """REV-M1: `estado_codigo` fora de `smallint` e `NaN` no manifesto (`jsonb`) — memória e banco recusam
+        com `PreparacaoInvalida` (no PostgreSQL, SQLSTATE 22003 e 22P02), sem registrar nada."""
+        preparacao = self.sintetica()
+        ultima = preparacao.ligacoes[-1]
+        casos = {
+            "estado_codigo 99999": dataclasses.replace(
+                preparacao, ligacoes=preparacao.ligacoes[:-1] + (ultima._replace(estado_codigo=99_999),)),
+            "estado_codigo -32769": dataclasses.replace(
+                preparacao, ligacoes=preparacao.ligacoes[:-1] + (ultima._replace(estado_codigo=-32_769),)),
+            "manifesto com NaN": dataclasses.replace(preparacao, manifest={**preparacao.manifest, "extra": float("nan")}),
+            "manifesto com Infinity": dataclasses.replace(
+                preparacao, manifest={**preparacao.manifest, "extra": [1.0, float("-inf")]}),
+        }
+        for caso, invalida in casos.items():
+            with self.subTest(caso=caso):
+                with self.assertRaisesRegex(PreparacaoInvalida, "restrição"):
+                    self.preparacoes.importar(invalida)
+                self.assertIsNone(self.preparacoes.obter(preparacao.id))
+        limite = dataclasses.replace(preparacao, ligacoes=preparacao.ligacoes[:-1] + (ultima._replace(estado_codigo=32_767),))
+        self.assertEqual(self.preparacoes.importar(limite), preparacao.id)       # o limite do smallint é aceito
+        self.assertEqual(self.preparacoes.obter(preparacao.id).ligacoes[-1].estado_codigo, 32_767)
 
     def test_preparacoes_importar_objeto_que_nao_e_preparacao_validada_recusado(self):
         for objeto in (None, {"id": "x"}, "net3-preparation-x"):

@@ -13,8 +13,10 @@ das portas de `ports.py`, verificada pelo mixin de contrato de `tests/test_repos
   aninhados se comportam como pontos de salvamento (savepoints).
 
 - `PreparacoesMemoria` (TNET3-08): `PreparationRepository` em memória. Confere as mesmas restrições
-  que o PostgreSQL impõe às tabelas `hydraulic_*` (CHECK, chaves e unicidade da 0001) antes de registrar
-  qualquer coisa, e recusa a reimportação (mesmo ID ou mesmo `manifest_sha256`) sem efeito (CA-040).
+  que o PostgreSQL impõe às tabelas `hydraulic_*` (CHECK, chaves e unicidade da 0001; desde a REV-M1,
+  também os tipos: faixa de `integer`/`smallint`, texto sem NUL e `manifest` representável em `jsonb`)
+  antes de registrar qualquer coisa, e recusa a reimportação (mesmo ID ou mesmo `manifest_sha256`) sem
+  efeito (CA-040).
 
 Cada fatia seguinte acrescenta aqui a implementação em memória da porta que criar em `ports.py`.
 """
@@ -31,8 +33,8 @@ from typing import TypeVar, cast
 from src.persistence.data_store import DataStore
 from src.persistence.ports import PROVENIENCIAS, Relogio, VersaoEntidade
 from src.replay.preparacao import (
-    FONTE, PASSO_AMOSTRAL_S, TIPOS_LIGACAO, TIPOS_NO, PreparacaoInvalida, PreparacaoJaRegistrada,
-    PreparacaoValidada,
+    FAIXA_INT4, FAIXA_SMALLINT, FONTE, PASSO_AMOSTRAL_S, TIPOS_LIGACAO, TIPOS_NO, PreparacaoInvalida,
+    PreparacaoJaRegistrada, PreparacaoValidada, problema_jsonb,
 )
 
 
@@ -164,10 +166,14 @@ def _conferir_restricoes(preparacao: PreparacaoValidada) -> None:
     exigir(preparacao.sample_step_s == PASSO_AMOSTRAL_S, "hydraulic_preparations: sample_step_s = 3600")
     exigir(preparacao.sample_count > 0, "hydraulic_preparations: sample_count > 0")
     exigir(preparacao.source == FONTE, "hydraulic_preparations: source = 'simulado'")
+    motivo = problema_jsonb(preparacao.manifest)
+    exigir(motivo is None, f"hydraulic_preparations: manifest jsonb ({motivo})")
     indices = set()
     for amostra in preparacao.amostras:
         exigir(amostra.indice >= 0 and amostra.instante_relativo_s >= 0,
                "hydraulic_samples: sample_index >= 0 e elapsed_s >= 0")
+        exigir(amostra.indice <= FAIXA_INT4[1] and amostra.instante_relativo_s <= FAIXA_INT4[1],
+               "hydraulic_samples: sample_index e elapsed_s na faixa de integer")
         exigir(amostra.indice not in indices, f"hydraulic_samples: chave repetida ({amostra.indice})")
         exigir(isinstance(amostra.simulated_at, datetime) and amostra.simulated_at.utcoffset() is not None,
                "hydraulic_samples: simulated_at timestamptz")
@@ -177,6 +183,7 @@ def _conferir_restricoes(preparacao: PreparacaoValidada) -> None:
         exigir(no.indice in indices, f"hydraulic_node_results: amostra {no.indice} inexistente (FK)")
         exigir(no.no_tipo in TIPOS_NO, f"hydraulic_node_results: node_type {no.no_tipo!r}")
         exigir(None not in no, "hydraulic_node_results: coluna NOT NULL vazia")
+        exigir("\x00" not in no.no_id, "hydraulic_node_results: node_id text sem NUL")
         exigir((no.indice, no.no_id) not in chaves, f"hydraulic_node_results: chave repetida ({no.indice}, {no.no_id})")
         chaves.add((no.indice, no.no_id))
     chaves = set()
@@ -186,6 +193,10 @@ def _conferir_restricoes(preparacao: PreparacaoValidada) -> None:
         exigir(ligacao.ligacao_tipo != "Pump" or ligacao.velocidade_ms is None,
                "hydraulic_link_results: bomba sem velocidade (link_type <> 'Pump' OR velocidade_ms IS NULL)")
         exigir(None not in ligacao[:6] + ligacao[7:], "hydraulic_link_results: coluna NOT NULL vazia")
+        exigir(FAIXA_SMALLINT[0] <= ligacao.estado_codigo <= FAIXA_SMALLINT[1],
+               f"hydraulic_link_results: estado_codigo {ligacao.estado_codigo} fora da faixa de smallint "
+               f"({FAIXA_SMALLINT[0]}..{FAIXA_SMALLINT[1]})")
+        exigir(not any("\x00" in texto for texto in ligacao[1:5]), "hydraulic_link_results: text sem NUL")
         exigir((ligacao.indice, ligacao.ligacao_id) not in chaves,
                f"hydraulic_link_results: chave repetida ({ligacao.indice}, {ligacao.ligacao_id})")
         chaves.add((ligacao.indice, ligacao.ligacao_id))

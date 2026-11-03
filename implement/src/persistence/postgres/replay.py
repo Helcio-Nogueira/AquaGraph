@@ -4,14 +4,19 @@ Camada "persistência (implementações)" (cap. 2 §2.3.1): `sqlalchemy` Core e 
 de `tabelas.py` (espelho da revisão `0001_replay_temporal`). O schema vem do `search_path` do engine.
 
 `PreparacoesPostgres` — `PreparationRepository` (`src/persistence/ports.py`):
-- `importar(preparacao)`: **uma** transação (`engine.begin()`): INSERT em `hydraulic_preparations` e
+- `importar(preparacao)`: **uma** transação (`conexao.begin()`): INSERT em `hydraulic_preparations` e
   `COPY … FROM STDIN` (psycopg 3, na mesma conexão) em `hydraulic_samples`, `hydraulic_node_results` e
   `hydraulic_link_results`; antes do COMMIT, as contagens gravadas são conferidas com as da preparação.
   Qualquer erro desfaz tudo (rollback total).
   - reimportação (PK `id` ou UNIQUE `manifest_sha256` de `hydraulic_preparations`, SQLSTATE 23505) ->
     `PreparacaoJaRegistrada`, sem nenhum efeito: o INSERT do cabeçalho é a primeira escrita, e duas
     importações concorrentes do mesmo ID se serializam na chave (a segunda espera a primeira e é recusada);
-  - outra restrição do banco (CHECK, chave das linhas, FK) -> `PreparacaoInvalida`.
+  - outra restrição do banco (CHECK, chave das linhas, FK; classe 23) ou valor recusado pelo tipo da
+    coluna (faixa de `smallint`/`integer`, JSON inválido para `jsonb`; classe 22, REV-M1) ->
+    `PreparacaoInvalida`. Só os comandos da importação passam por essa conversão: a abertura da conexão
+    (com o `SET ROLE` do engine, cujo papel inexistente dá 22023, também classe 22) fica fora dela. Os
+    demais erros do banco (permissão, conexão, `SET ROLE`, schema) sobem como estão: não são defeitos da
+    preparação, e o chamador os trata (o `tools/importar_preparacao.py` sai com 2).
   O processo usa o papel `aquagraph_prep` (SELECT e INSERT nas `hydraulic_*`; cap. 2 §2.6.4), que o
   `tools/importar_preparacao.py` define; as tabelas são append-only por gatilho (cap. 2 §2.6.5).
 - `obter(id)`: a preparação com as linhas, ordenadas por (índice, ID nativo `COLLATE "C"`), igual à
@@ -63,31 +68,39 @@ class PreparacoesPostgres:
     def importar(self, preparacao: PreparacaoValidada) -> str:
         if not isinstance(preparacao, PreparacaoValidada):
             raise TypeError("importar recebe uma PreparacaoValidada (src/replay/preparacao.py)")
-        try:
-            with self._engine.begin() as conexao:
-                conexao.execute(sa.insert(tabelas.hydraulic_preparations).values(
-                    id=preparacao.id, scenario_id=preparacao.scenario_id,
-                    network_sha256=preparacao.network_sha256, manifest_sha256=preparacao.manifest_sha256,
-                    simulated_start=preparacao.simulated_start, sample_step_s=preparacao.sample_step_s,
-                    sample_count=preparacao.sample_count, source=preparacao.source,
-                    contract_version=preparacao.contract_version, manifest=preparacao.manifest))
-                pid = preparacao.id
-                self._copiar(conexao, tabelas.hydraulic_samples.name, _COLUNAS_AMOSTRAS,
-                             ((pid, *amostra) for amostra in preparacao.amostras))
-                self._copiar(conexao, tabelas.hydraulic_node_results.name, _COLUNAS_NOS,
-                             ((pid, *no) for no in preparacao.nos))
-                self._copiar(conexao, tabelas.hydraulic_link_results.name, _COLUNAS_LIGACOES,
-                             ((pid, *ligacao) for ligacao in preparacao.ligacoes))
-                self._conferir_gravado(conexao, preparacao)
-        except (sa.exc.DBAPIError, psycopg.Error) as erro:
-            driver = _erro_do_driver(erro)
-            if driver is None or not isinstance(driver, psycopg.errors.IntegrityError):
-                raise
-            if driver.sqlstate == VIOLACAO_UNICIDADE and driver.diag.table_name == tabelas.hydraulic_preparations.name:
-                raise PreparacaoJaRegistrada(f"preparação já registrada (append-only): {preparacao.id}") from None
-            raise PreparacaoInvalida(
-                f"restrição do banco violada ({driver.sqlstate}, {driver.diag.table_name}): "
-                f"{driver.diag.message_primary}") from erro
+        # A conexão (e o `SET ROLE` do evento `connect` do engine) fica FORA da conversão: papel inexistente
+        # (22023, também classe 22), senha, rede ou pool esgotado sobem como estão, não como preparação recusada.
+        with self._engine.connect() as conexao:
+            try:
+                with conexao.begin():
+                    conexao.execute(sa.insert(tabelas.hydraulic_preparations).values(
+                        id=preparacao.id, scenario_id=preparacao.scenario_id,
+                        network_sha256=preparacao.network_sha256, manifest_sha256=preparacao.manifest_sha256,
+                        simulated_start=preparacao.simulated_start, sample_step_s=preparacao.sample_step_s,
+                        sample_count=preparacao.sample_count, source=preparacao.source,
+                        contract_version=preparacao.contract_version, manifest=preparacao.manifest))
+                    pid = preparacao.id
+                    self._copiar(conexao, tabelas.hydraulic_samples.name, _COLUNAS_AMOSTRAS,
+                                 ((pid, *amostra) for amostra in preparacao.amostras))
+                    self._copiar(conexao, tabelas.hydraulic_node_results.name, _COLUNAS_NOS,
+                                 ((pid, *no) for no in preparacao.nos))
+                    self._copiar(conexao, tabelas.hydraulic_link_results.name, _COLUNAS_LIGACOES,
+                                 ((pid, *ligacao) for ligacao in preparacao.ligacoes))
+                    self._conferir_gravado(conexao, preparacao)
+            except (sa.exc.DBAPIError, psycopg.Error) as erro:
+                # Só erros dos comandos da própria importação (INSERT, COPY, conferência) chegam aqui.
+                driver = _erro_do_driver(erro)
+                if driver is None or not isinstance(driver, (psycopg.errors.IntegrityError,
+                                                             psycopg.errors.DataError)):
+                    raise               # permissão, conexão, schema: não é um defeito da preparação
+                if (driver.sqlstate == VIOLACAO_UNICIDADE
+                        and driver.diag.table_name == tabelas.hydraulic_preparations.name):
+                    raise PreparacaoJaRegistrada(
+                        f"preparação já registrada (append-only): {preparacao.id}") from None
+                # 23xxx (CHECK, chave, FK) ou 22xxx (valor fora da faixa do tipo, JSON inválido para jsonb): REV-M1
+                raise PreparacaoInvalida(
+                    f"restrição do banco violada ({driver.sqlstate}, {driver.diag.table_name or 'sem tabela'}): "
+                    f"{driver.diag.message_primary}") from erro
         return preparacao.id
 
     def _copiar(self, conexao: Connection, tabela: str, colunas: Sequence[str], linhas: Iterable[tuple]) -> None:

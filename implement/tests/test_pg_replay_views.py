@@ -1,7 +1,7 @@
 """TNET3-07 (cap. 2 §2.6.2, §2.6.4 e §2.6.5; DEC-041, itens 4 e 7; DEC-030, item 5): esquema do replay no PostgreSQL.
 
-A revisão `migrations/versions/0001_replay_temporal.py` é aplicada pelo `CasoPostgres` (`alembic upgrade
-head`) num schema temporário do `aquagraph_test`. O `setUpClass` carrega uma preparação **sintética de
+A revisão `migrations/versions/0001_replay_temporal.py` (com a `0001a_replay_ativo_pendente.py` da REV-M1)
+é aplicada pelo `CasoPostgres` (`alembic upgrade head`) num schema temporário do `aquagraph_test`. O `setUpClass` carrega uma preparação **sintética de
 teste** com as 3 primeiras amostras de `data/prepared/net3/reference-v1` (os 97 nós e as 119 ligações
 da Net3, valores simulados reais do artefato) e uma reprodução com o cursor em 0 e liberações das
 amostras 0 e 1 — a liberação 1, além do cursor, é um estado inconsistente plantado de propósito para
@@ -20,7 +20,9 @@ Prova (cap. 2 §2.6.1, item 5, terceira camada; RNF-014):
   `src/domain/ids.py` (`id_no`/`id_ligacao`) quando o módulo existir (TCV-02.a, M3); até lá, a tabela de
   prefixos da DEC-030 (cap. 3 §3.4.2), declarada abaixo;
 - os gatilhos append-only rejeitam UPDATE, DELETE e TRUNCATE; `replay_runs` aceita os 6 estados da v2
-  (com `encerrada`) e uma única execução ativa.
+  (com `encerrada`) e uma única execução ativa;
+- `v_replay_ativo` (0001a, REV-M1) devolve a execução ativa, inclusive a `pendente` sem `started_at`, e,
+  sem ativa, a mais recente por `COALESCE(started_at, created_at)`, com desempate determinístico.
 
 Nada é criado no `aquagraph_dev`; o schema temporário é removido com `DROP SCHEMA … CASCADE`.
 """
@@ -437,6 +439,44 @@ class ReplayEsquemaTests(CasoPostgres):
             conexao.execute(sa.text("UPDATE replay_runs SET state = 'encerrada' WHERE id = :id"), {"id": REPLAY_ID})
             self.assertIsNone(self.falha_com(conexao, *nova("nova-pendente", "pendente")))   # depois de encerrar
             conexao.rollback()
+
+    def ativo_depois_de(self, conexao, comandos):
+        for comando, parametros in comandos:
+            conexao.execute(sa.text(comando), parametros)
+        return tuple(conexao.execute(sa.text("SELECT replay_id, state FROM v_replay_ativo")).one())
+
+    def test_replay_ativo_pendente_recente_vence_execucao_antiga_terminada(self):
+        """REV-M1 (revisão 0001a): a `pendente` é a ativa (índice `replay_runs_um_ativo`) e tem `started_at`
+        NULL; a view a devolve, e não uma execução antiga concluída com `started_at` preenchido."""
+        inserir = ("INSERT INTO replay_runs (id, preparation_id, state, started_at) "
+                   "VALUES (:id, :p, :s, now() - CAST(:atraso AS interval))")
+        with self.conectar(papel="aquagraph_worker") as conexao:
+            ativo = self.ativo_depois_de(conexao, [
+                ("UPDATE replay_runs SET state = 'encerrada' WHERE id = :id", {"id": REPLAY_ID}),
+                (inserir, {"id": "antiga", "p": PREPARACAO_ID, "s": "concluida", "atraso": "1 day"}),
+                ("INSERT INTO replay_runs (id, preparation_id, state) VALUES ('nova', :p, 'pendente')",
+                 {"p": PREPARACAO_ID}),
+            ])
+            conexao.rollback()
+        self.assertEqual(ativo, ("nova", "pendente"))
+
+    def test_replay_ativo_sem_execucao_ativa_devolve_a_mais_recente_com_desempate_deterministico(self):
+        """REV-M1: sem ativa, a mais recente por `COALESCE(started_at, created_at)`; sem `started_at` e com o
+        mesmo `created_at` (mesma transação), o desempate é pelo ID — o resultado não depende do plano."""
+        with self.conectar(papel="aquagraph_worker") as conexao:
+            mais_recente = self.ativo_depois_de(conexao, [
+                ("UPDATE replay_runs SET state = 'concluida', started_at = now() - interval '2 days' "
+                 "WHERE id = :id", {"id": REPLAY_ID}),
+                ("INSERT INTO replay_runs (id, preparation_id, state, started_at) "
+                 "VALUES ('antiga', :p, 'concluida', now() - interval '1 day')", {"p": PREPARACAO_ID}),
+            ])
+            empatadas = self.ativo_depois_de(conexao, [
+                ("INSERT INTO replay_runs (id, preparation_id, state) VALUES ('falhou-a', :p, 'falhou'), "
+                 "('falhou-b', :p, 'falhou')", {"p": PREPARACAO_ID}),
+            ])
+            conexao.rollback()
+        self.assertEqual(mais_recente, ("antiga", "concluida"))
+        self.assertEqual(empatadas, ("falhou-b", "falhou"))      # created_at = now() > started_at das outras
 
     def test_replay_ligacao_bomba_com_velocidade_recusada(self):
         with self.conectar(papel="aquagraph_prep") as conexao:

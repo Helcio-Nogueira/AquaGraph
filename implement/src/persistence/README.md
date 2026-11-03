@@ -20,8 +20,8 @@
   que a TOP-08 também executa contra o PostgreSQL (`postgres/`); a da porta `PreparationRepository`, pelo
   mixin `ContratoPreparacoes` de `tests/test_replay_preparacao.py`, que roda contra a memória e, no
   `tests/test_pg_repositorios.py`, contra o PostgreSQL (TNET3-08).
-- Quem escolhe a implementação é `src/bootstrap.py` (`criar_contexto`); o perfil `postgres` entra
-  na TOP-04/TOP-05.
+- Quem escolhe a implementação é `src/bootstrap.py` (`criar_contexto`); o perfil `postgres` continua
+  recusado até existirem repositórios PostgreSQL (TOP-08).
 
 ```powershell
 python -B -m unittest discover -s tests -p test_repositorios_memoria.py -v
@@ -51,8 +51,9 @@ $env:AQUAGRAPH_EXIGIR_PG = "1"; python -B -m unittest discover -s tests -p test_
 
 - Migrações Alembic 1.20.1 em `implement/migrations/` (`alembic.ini` na raiz de `implement/`), escritas
   à mão com SQL explícito (`op.execute`), sem `autogenerate` (DEC-027, item 1; cap. 2 §2.6.6). O
-  `env.py` conecta pelo `criar_engine` como o dono `aquagraph_dev`, sem `SET ROLE`, cria o schema
-  antes da tabela de versão e aceita `-x schema=<nome>`.
+  `env.py` conecta pelo `criar_engine` como o dono (`AQUAGRAPH_DB_USUARIO` do ambiente ou do `.env`;
+  `aquagraph_dev` só quando nenhum dos dois o define — REV-M1), sem `SET ROLE`, cria o schema antes da
+  tabela de versão e aceita `-x schema=<nome>`.
 - `postgres/tabelas.py`: `metadata` com as `sa.Table` que espelham as revisões, sem `schema=` (o
   schema vem do `search_path`). Vazio na TOP-05; desde a TNET3-07, as 7 tabelas da 0001; cada revisão que cria ou altera tabela o atualiza
   no mesmo commit, e o `test_pg_migracoes` compara colunas e chave primária com o banco.
@@ -80,6 +81,11 @@ $env:AQUAGRAPH_EXIGIR_PG = "1"; python -B -m unittest discover -s tests -p test_
 - Grants (cap. 2 §2.6.4): `aquagraph_app` só lê as views; `aquagraph_worker` lê as `hydraulic_*` e
   escreve o replay (em `replay_releases`, UPDATE só de `ingested_at`/`analyzed_at`); `aquagraph_prep`
   lê e insere nas `hydraulic_*`.
+- Revisão `migrations/versions/0001a_replay_ativo_pendente.py` (REV-M1): `v_replay_ativo` devolve a
+  execução ativa (`pendente`, `executando` ou `pausada`; no máximo uma, pelo índice `replay_runs_um_ativo`)
+  e, sem ativa, a mais recente por `COALESCE(started_at, created_at)`, com desempate por `created_at` e
+  ID. Na 0001, a `pendente` (sem `started_at`) ficava atrás de execuções antigas já terminadas. O nome
+  0001a preserva a 0002 da TOP-01, que passa a revisar a 0001a.
 - A importação das `hydraulic_*` é da TNET3-08 (abaixo); o replay e as consultas, da TNET3-09/TNET3-10.
 
 ```powershell
@@ -95,14 +101,22 @@ $env:AQUAGRAPH_EXIGIR_PG = "1"; python -B -m unittest discover -s tests -p test_
 - `postgres/replay.py`: `PreparacoesPostgres(engine)` — INSERT do cabeçalho e `COPY … FROM STDIN` das
   amostras, dos nós e das ligações numa **única transação**, com conferência das contagens antes do
   COMMIT. Reimportação (mesmo `id` ou mesmo `manifest_sha256`) → `PreparacaoJaRegistrada`, sem nenhum
-  efeito (CA-040); outra restrição do banco → `PreparacaoInvalida`; qualquer erro → rollback total.
+  efeito (CA-040); outra restrição do banco (classe 23) ou valor recusado pelo tipo da coluna (classe 22,
+  ex.: `estado_codigo` fora de `smallint`, `NaN` no `jsonb`; REV-M1) → `PreparacaoInvalida`. Só os
+  comandos da importação passam por essa conversão: a abertura da conexão, com o `SET ROLE` do engine
+  (papel inexistente → 22023, também classe 22), fica fora dela. Os demais erros do banco (permissão,
+  conexão, `SET ROLE` que falha) sobem como estão; qualquer erro → rollback total.
   Duas importações concorrentes da mesma preparação produzem um único efeito (a segunda espera a chave e
   é recusada). Papel `aquagraph_prep`; `obter` devolve as linhas em ordem (índice, ID `COLLATE "C"`).
 - `memory.py`: `PreparacoesMemoria` — mesma semântica, conferindo as restrições que a 0001 impõe às
-  `hydraulic_*` antes de registrar; desfeita pelo `transacao()`.
+  `hydraulic_*` antes de registrar (desde a REV-M1, também a faixa de `integer`/`smallint`, texto sem NUL
+  e `manifest` representável em `jsonb`, como a validação de `carregar_preparacao`); desfeita pelo
+  `transacao()`. O mixin `ContratoPreparacoes` cobre esses casos nas duas implementações.
 - Ferramenta: `tools/importar_preparacao.py --preparacao data/prepared/net3/reference-v1` (usuário
-  `aquagraph_dev` com `SET ROLE aquagraph_prep`, `NullPool`; saída 0 importada, 1 recusada, 2 erro de uso,
-  configuração, banco ou schema sem migração). Exige antes `python -B -m alembic -c alembic.ini upgrade head`
+  `aquagraph_dev` com `SET ROLE aquagraph_prep`, `NullPool`, padrões que não encobrem o `.env`; saída 0
+  importada, 1 recusada, 2 erro de uso, configuração, banco indisponível, schema sem migração ou outro erro
+  do banco — permissão negada, `SET ROLE` que falha, queda da conexão —, sempre com o JSON na última
+  linha; REV-M1). Exige antes `python -B -m alembic -c alembic.ini upgrade head`
   no schema configurado.
 
 ```powershell

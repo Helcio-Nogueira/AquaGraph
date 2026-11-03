@@ -5,7 +5,11 @@
    PrepararAcessos (TOP-05; DEC-026, item 4) e ferramenta de administracao: depois de tools/db_bootstrap.py, cria
    (como admin_user) o login aquagraph_app_login, membro de aquagraph_app, com senha aleatoria guardada por DPAPI em
    credentials.dpapi.json, e REGRAVA por inteiro o pgpass-processos.conf (aquagraph_dev e aquagraph_app_login para
-   aquagraph_dev, aquagraph_test e os bancos de -Banco), sem nenhuma linha do superusuario. Idempotente. #>
+   aquagraph_dev, aquagraph_test e os bancos de -Banco), sem nenhuma linha do superusuario. Idempotente.
+   Senha do login (REV-M1): o servidor recebe so o verificador SCRAM-SHA-256 calculado aqui
+   (ConvertTo-VerificadorScram), nunca a senha em claro; e a sessao do comando desliga o registro de
+   comandos (log_min_error_statement = panic, log_statement = none), para que nem o verificador va ao
+   server.log se o CREATE/ALTER falhar. #>
 [CmdletBinding()]
 param(
     [ValidateSet('Status', 'Start', 'Stop', 'Check', 'Sql', 'PrepararAcessos')]
@@ -15,6 +19,27 @@ param(
     [string[]]$Banco
 )
 $ErrorActionPreference = 'Stop'
+# Verificador SCRAM-SHA-256 no formato do PostgreSQL (RFC 5802 e 7677): PBKDF2-HMAC-SHA256 com salt aleatorio
+# de 16 bytes e 4096 iteracoes; StoredKey = SHA256(HMAC(salted, 'Client Key')); ServerKey = HMAC(salted,
+# 'Server Key'). A senha gerada por PrepararAcessos e Base64 (ASCII), em que o SASLprep e a identidade.
+# Testado em tests/test_pg_conexao.py contra o hashlib do Python (REV-M1).
+function ConvertTo-VerificadorScram([string]$Senha, [byte[]]$Sal = $null, [int]$Iteracoes = 4096) {
+    if (-not $Sal) {
+        $Sal = New-Object byte[] 16
+        $aleatorio = [Security.Cryptography.RandomNumberGenerator]::Create()
+        try { $aleatorio.GetBytes($Sal) } finally { $aleatorio.Dispose() }
+    }
+    $pbkdf2 = [Security.Cryptography.Rfc2898DeriveBytes]::new([Text.Encoding]::UTF8.GetBytes($Senha), $Sal, $Iteracoes, [Security.Cryptography.HashAlgorithmName]::SHA256)
+    try { $salgada = $pbkdf2.GetBytes(32) } finally { $pbkdf2.Dispose() }
+    $hmac = [Security.Cryptography.HMACSHA256]::new($salgada)
+    try {
+        $chaveCliente = $hmac.ComputeHash([Text.Encoding]::ASCII.GetBytes('Client Key'))
+        $chaveServidor = $hmac.ComputeHash([Text.Encoding]::ASCII.GetBytes('Server Key'))
+    } finally { $hmac.Dispose() }
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try { $guardada = $sha.ComputeHash($chaveCliente) } finally { $sha.Dispose() }
+    return ('SCRAM-SHA-256$' + $Iteracoes + ':' + [Convert]::ToBase64String($Sal) + '$' + [Convert]::ToBase64String($guardada) + ':' + [Convert]::ToBase64String($chaveServidor))
+}
 if ($AsAdmin -and $Action -ne 'Sql') { throw '-AsAdmin so vale com -Action Sql; Check e as demais acoes nunca usam o superusuario.' }
 if ($Banco -and $Action -ne 'PrepararAcessos') { throw '-Banco so vale com -Action PrepararAcessos.' }
 $runtimeRoot = Join-Path $env:LOCALAPPDATA 'AquaGraph/PostgreSQL-17.11-5'
@@ -67,11 +92,14 @@ if ($Action -eq 'PrepararAcessos') {
     $psql = Join-Path $info.binaries 'bin/psql.exe'
     $admin = @('-X', '-w', '-q', '-h', $info.host, '-p', [string]$info.port, '-U', $info.admin_user, '-d', 'postgres', '-v', 'ON_ERROR_STOP=1', '-v', 'VERBOSITY=terse', '-t', '-A')
     # Comando com segredo: SQL so pelo stdin; stdout e stderr descartados (ErrorActionPreference local
-    # 'Continue' para o PowerShell 5.1 nao converter o stderr num erro que repetiria a mensagem).
+    # 'Continue' para o PowerShell 5.1 nao converter o stderr num erro que repetiria a mensagem). A sessao
+    # (superusuario) desliga antes o registro de comandos: com o padrao log_min_error_statement = error, um
+    # CREATE/ALTER que falhasse iria inteiro para o server.log (REV-M1).
+    $semRegistro = 'SET log_min_error_statement = panic; SET log_statement = none; '
     function Invoke-PsqlSigiloso([string]$comando) {
         $anterior = $ErrorActionPreference
         $ErrorActionPreference = 'Continue'
-        try { $null = $comando | & $psql @admin 2>&1; return $LASTEXITCODE }
+        try { $null = ($semRegistro + $comando) | & $psql @admin 2>&1; return $LASTEXITCODE }
         finally { $ErrorActionPreference = $anterior }
     }
     $oldPassfile = $env:PGPASSFILE
@@ -100,12 +128,16 @@ if ($Action -eq 'PrepararAcessos') {
         }
         $loginExiste = & $psql @admin -c "SELECT 1 FROM pg_roles WHERE rolname = '$appLogin';"
         if ($LASTEXITCODE -ne 0) { throw 'Consulta do login falhou.' }
+        if ($loginExiste -ne '1' -or -not $temSegredo) {
+            # So o verificador SCRAM vai ao servidor; a senha em claro fica no DPAPI e no pgpass dos processos.
+            $verificador = ConvertTo-VerificadorScram $appPassword
+        }
         if ($loginExiste -ne '1') {
-            $codigo = Invoke-PsqlSigiloso "CREATE ROLE $appLogin LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS IN ROLE aquagraph_app PASSWORD '$appPassword';"
+            $codigo = Invoke-PsqlSigiloso "CREATE ROLE $appLogin LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS IN ROLE aquagraph_app PASSWORD '$verificador';"
             if ($codigo -ne 0) { throw "Falha na criacao do login $appLogin (mensagem omitida para nao expor segredo)." }
             Write-Output "Login $appLogin criado (membro de aquagraph_app; senha aleatoria guardada por DPAPI)."
         } elseif (-not $temSegredo) {
-            $codigo = Invoke-PsqlSigiloso "ALTER ROLE $appLogin PASSWORD '$appPassword';"
+            $codigo = Invoke-PsqlSigiloso "ALTER ROLE $appLogin PASSWORD '$verificador';"
             if ($codigo -ne 0) { throw "Falha ao redefinir a senha de $appLogin (mensagem omitida)." }
             Write-Output "Login $appLogin ja existia sem segredo DPAPI: senha redefinida e guardada por DPAPI."
         } else {
@@ -159,6 +191,7 @@ $$;
         $env:PGCLIENTENCODING = $oldEncoding
         $devPassword = $null
         $appPassword = $null
+        $verificador = $null
     }
     exit 0
 }

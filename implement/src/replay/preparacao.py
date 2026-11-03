@@ -16,6 +16,9 @@ motivo. Exige (contrato do replay, "Artefato de preparação"; spec F11 §6.1):
 - cabeçalhos exatos dos CSV; índices `0..n-1` contíguos; `instante_relativo_s = i * 3600`;
   `data_hora_simulada = simulated_start + i h`; o mesmo conjunto de nós e de ligações em cada amostra;
   tipos WNTR preservados; valores finitos; bomba sem velocidade (vazio, nunca zero);
+- só valores que o PostgreSQL aceita (REV-M1): inteiros na faixa da coluna de destino (`estado_codigo`
+  em `smallint`, índices e instantes em `integer`), texto sem NUL e JSON representável em `jsonb` (sem
+  `NaN`/`Infinity`, sem `\\u0000`); assim a memória e o banco aceitam e recusam as mesmas preparações;
 - contagens do manifesto (`counts`) iguais às linhas lidas e coerentes entre si
   (`node_rows = samples * nodes`, `link_rows = samples * links`): 169/97/119/16.393/20.111 em `reference-v1`.
 
@@ -63,6 +66,11 @@ COLUNAS_LIGACOES = ("indice_amostra", "instante_relativo_s", "ligacao_id", "liga
 
 TIPOS_NO = ("Junction", "Reservoir", "Tank")
 TIPOS_LIGACAO = ("Pipe", "Pump", "Valve")
+
+# Faixas dos tipos inteiros das colunas da 0001 (cap. 2 §2.6.2): a validação recusa o que o PostgreSQL
+# recusaria (REV-M1): `sample_index`/`elapsed_s` são `integer` (int4); `estado_codigo` é `smallint` (int2).
+FAIXA_INT4 = (-2_147_483_648, 2_147_483_647)
+FAIXA_SMALLINT = (-32_768, 32_767)
 CHAVES_CONTAGEM = ("samples", "nodes", "links", "node_rows", "link_rows")
 
 # Chaves do manifesto de PREPARAÇÃO lidas aqui (DEC-041, item 6: só o schema do manifesto de preparação).
@@ -210,12 +218,53 @@ def _instante(texto: str, nome: str) -> datetime:
     return instante
 
 
+def _recusar_constante(constante: str) -> float:
+    raise PreparacaoInvalida(f"valor não finito {constante} (o jsonb do PostgreSQL não o aceita)")
+
+
+def _float_json(texto: str) -> float:
+    valor = float(texto)
+    _exigir(math.isfinite(valor), f"número fora da faixa de double precision {texto[:40]!r}")
+    return valor
+
+
+def problema_jsonb(valor: object, caminho: str = "$") -> str | None:
+    """Motivo pelo qual `valor` não é representável em `jsonb` (None se for): NaN/Infinity, NUL ou texto
+    que não é UTF-8 válido (substituto isolado). Usado pela validação e pelo espelho da memória (REV-M1)."""
+    if isinstance(valor, float):
+        return None if math.isfinite(valor) else f"{caminho}: valor não finito {valor!r}"
+    if isinstance(valor, str):
+        if "\x00" in valor:
+            return f"{caminho}: texto com o caractere NUL (\\u0000)"
+        try:
+            valor.encode("utf-8")
+        except UnicodeEncodeError:
+            return f"{caminho}: texto que não é UTF-8 válido"
+        return None
+    if isinstance(valor, dict):
+        for chave, item in valor.items():
+            motivo = problema_jsonb(chave, f"{caminho} (chave)") or problema_jsonb(item, f"{caminho}.{chave}")
+            if motivo:
+                return motivo
+        return None
+    if isinstance(valor, list):
+        for posicao, item in enumerate(valor):
+            motivo = problema_jsonb(item, f"{caminho}[{posicao}]")
+            if motivo:
+                return motivo
+    return None
+
+
 def _ler_json(dados: bytes, nome: str) -> dict:
     try:
-        conteudo = json.loads(dados.decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError) as erro:
+        conteudo = json.loads(dados.decode("utf-8"), parse_constant=_recusar_constante, parse_float=_float_json)
+    except PreparacaoInvalida as erro:
+        raise PreparacaoInvalida(f"{nome}: JSON inválido: {erro}") from None
+    except ValueError as erro:          # UnicodeDecodeError, JSONDecodeError, inteiro longo demais
         raise PreparacaoInvalida(f"{nome}: JSON inválido ({erro})") from None
     _exigir(isinstance(conteudo, dict), f"{nome}: esperado um objeto JSON")
+    motivo = problema_jsonb(conteudo)
+    _exigir(motivo is None, f"{nome}: conteúdo que o jsonb do PostgreSQL recusa ({motivo})")
     return conteudo
 
 
@@ -224,6 +273,7 @@ def _linhas_csv(dados: bytes, nome: str, colunas: tuple[str, ...]) -> list[list[
         texto = dados.decode("utf-8")
     except UnicodeDecodeError as erro:
         raise PreparacaoInvalida(f"{nome}: não é UTF-8 ({erro})") from None
+    _exigir("\x00" not in texto, f"{nome}: contém o caractere NUL (o text do PostgreSQL não o aceita)")
     leitor = csv.reader(io.StringIO(texto, newline=""))
     cabecalho = next(leitor, None)
     _exigir(cabecalho is not None and tuple(cabecalho) == colunas,
@@ -235,11 +285,15 @@ def _linhas_csv(dados: bytes, nome: str, colunas: tuple[str, ...]) -> list[list[
     return linhas
 
 
-def _int_csv(texto: str, nome: str, numero: int) -> int:
+def _int_csv(texto: str, nome: str, numero: int, faixa: tuple[int, int] = FAIXA_INT4) -> int:
+    """Inteiro do CSV dentro da `faixa` do tipo da coluna de destino (int4 por padrão; REV-M1)."""
     try:
-        return int(texto)
+        valor = int(texto)
     except ValueError:
         raise PreparacaoInvalida(f"{nome}, linha {numero}: inteiro inválido {texto!r}") from None
+    _exigir(faixa[0] <= valor <= faixa[1],
+            f"{nome}, linha {numero}: inteiro {valor} fora da faixa {faixa[0]}..{faixa[1]} da coluna de destino")
+    return valor
 
 
 def _float_csv(texto: str, nome: str, numero: int) -> float:
@@ -331,7 +385,8 @@ def _ligacoes(dados: bytes, amostras: tuple[AmostraPreparada, ...]) -> tuple[Lin
         ligacao = LinhaLigacaoPreparada(
             _int_csv(linha[0], ARQUIVO_LIGACOES, numero), linha[2], tipo, linha[4], linha[5],
             _float_csv(linha[6], ARQUIVO_LIGACOES, numero), velocidade,
-            _float_csv(linha[8], ARQUIVO_LIGACOES, numero), _int_csv(linha[9], ARQUIVO_LIGACOES, numero))
+            _float_csv(linha[8], ARQUIVO_LIGACOES, numero),
+            _int_csv(linha[9], ARQUIVO_LIGACOES, numero, FAIXA_SMALLINT))     # estado_codigo smallint
         lidas.append((ligacao, _int_csv(linha[1], ARQUIVO_LIGACOES, numero)))
     _por_amostra(lidas, ARQUIVO_LIGACOES, amostras,
                  lambda ligacao: ligacao.ligacao_id,

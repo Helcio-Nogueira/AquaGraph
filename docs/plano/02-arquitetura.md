@@ -180,7 +180,9 @@ implement/
 │   └── versions/
 │       ├── 0001_replay_temporal.py     hydraulic_*, replay_runs/releases/transitions, função id_canonico(tipo, nativo),
 │       │                               views v_replay_*, gatilhos, grants  [TNET3-07]
+│       ├── 0001a_replay_ativo_pendente.py  v_replay_ativo: a execução ativa (inclusive pendente) e depois a mais recente  [REV-M1]
 │       ├── 0002_tarefas_artefatos.py   analytical_tasks, analytical_task_events, analysis_artifacts, process_heartbeats  [TOP-01]
+│       │                               (down_revision = '0001a')
 │       ├── 0003_modelo_integracao.py   entity_ids, entity_versions (com RLS por tipo para aquagraph_app), network_elements,
 │       │                               import_batches, unlinked_records, integration_conflicts, id_mappings(+audit), views v_entidades_*  [TOP-08]
 │       └── 0004_cenarios.py            scenario_runs, scenario_node_results, scenario_link_results, views v_cenario_*  [T05-09]
@@ -1231,9 +1233,16 @@ FROM replay_runs r
 JOIN hydraulic_preparations p ON p.id = r.preparation_id
 LEFT JOIN hydraulic_samples s ON s.preparation_id = r.preparation_id AND s.sample_index = r.cursor;
 
+-- Forma da revisão 0001a (REV-M1). A 0001 priorizava só 'executando'/'pausada' e ordenava por
+-- started_at DESC NULLS LAST, o que punha a 'pendente' (started_at NULL), a única ativa segundo
+-- replay_runs_um_ativo, atrás de execuções antigas já terminadas.
 CREATE VIEW v_replay_ativo WITH (security_barrier) AS
-SELECT * FROM v_replay_estado
-ORDER BY (state IN ('executando','pausada')) DESC, started_at DESC NULLS LAST LIMIT 1;
+SELECT e.* FROM v_replay_estado e
+JOIN replay_runs r ON r.id = e.replay_id
+ORDER BY (e.state IN ('pendente','executando','pausada')) DESC,          -- a ativa (no máximo uma)
+         COALESCE(e.started_at, r.created_at) DESC,                      -- depois a mais recente
+         r.created_at DESC, e.replay_id DESC                             -- desempate determinístico
+LIMIT 1;
 
 CREATE VIEW v_amostras_liberadas WITH (security_barrier) AS
 SELECT l.replay_id, l.sample_index, s.elapsed_s, s.simulated_at, l.available_at, l.ingested_at, l.analyzed_at

@@ -19,12 +19,14 @@ Nada é criado no `aquagraph_dev`; os schemas temporários são removidos com `D
 import contextlib
 import importlib.util
 import io
+import os
 from pathlib import Path
 import re
 import shutil
 import tempfile
 import textwrap
 import unittest
+from unittest import mock
 
 from alembic import command
 from alembic.script import ScriptDirectory
@@ -270,7 +272,7 @@ class MigracoesTests(CasoPostgres):
         self.assertIsNotNone(versao)
         self.assertEqual(dono_versao, self.runtime["user"])
         self.assertIsNone(no_public)
-        self.assertEqual(gravadas, cabecas)                       # desde a TNET3-07: {'0001'}
+        self.assertEqual(gravadas, cabecas)                       # desde a REV-M1: {'0001a'}
         self.assertEqual(caminho, self.schema)
 
     @rastreia("RNF-009", "TOP-05")
@@ -417,6 +419,36 @@ class MigracoesSemBancoTests(unittest.TestCase):
         self.assertIn("op.execute", texto)                      # regra escrita no modelo
         compile(texto, gerados[0].name, "exec")
         self.assertEqual(ScriptDirectory.from_config(configuracao).get_heads(), ["0002"])
+
+
+class EnvPadroesSemBancoTests(unittest.TestCase):
+    """REV-M1: no `env.py`, o dono padrão (`aquagraph_dev`) não encobre o `AQUAGRAPH_DB_USUARIO` do `.env`."""
+
+    def banco_efetivo(self, linhas_env, **variaveis):
+        """`upgrade --sql` das migrações reais (sem conectar) com outro `.env`; devolve a configuração usada."""
+        with tempfile.TemporaryDirectory(prefix="aquagraph-rev-m1-env-") as pasta:
+            arquivo_env = Path(pasta) / ".env"
+            if linhas_env is not None:
+                arquivo_env.write_text("\n".join(linhas_env) + "\n", encoding="utf-8")
+            configuracao = config_alembic(None, "t_padroes_0123abcd")
+            configuracao.attributes["arquivo_env"] = arquivo_env
+            configuracao.output_buffer = io.StringIO()
+            limpo = {nome: valor for nome, valor in os.environ.items() if not nome.startswith("AQUAGRAPH_")}
+            with mock.patch.dict(os.environ, {**limpo, **variaveis}, clear=True):
+                command.upgrade(configuracao, "head", sql=True)
+        return configuracao.attributes["banco_efetivo"]
+
+    def test_migracoes_env_usuario_do_env_prevalece_sobre_o_dono_padrao(self):
+        banco = self.banco_efetivo(["AQUAGRAPH_DB_USUARIO=usuario_do_env", "AQUAGRAPH_DB_PAPEL=papel_do_env"])
+        self.assertEqual(banco.usuario, "usuario_do_env")
+        self.assertIsNone(banco.papel)                          # migrações sem SET ROLE, como antes
+
+    def test_migracoes_env_ambiente_prevalece_e_padrao_so_sem_definicao(self):
+        banco = self.banco_efetivo(["AQUAGRAPH_DB_USUARIO=usuario_do_env"], AQUAGRAPH_DB_USUARIO="usuario_do_ambiente")
+        self.assertEqual(banco.usuario, "usuario_do_ambiente")
+        for linhas in (None, ["AQUAGRAPH_DB_USUARIO="]):
+            with self.subTest(linhas=linhas):
+                self.assertEqual(self.banco_efetivo(linhas).usuario, "aquagraph_dev")
 
 
 class DbBootstrapSemBancoTests(unittest.TestCase):

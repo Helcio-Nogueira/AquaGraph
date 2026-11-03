@@ -3,9 +3,11 @@
 - Conexão: pelo `src.config` (`prepend_sys_path = .` no `alembic.ini`) e pelo engine da TOP-04
   (`src.persistence.postgres.engine.criar_engine`), com `NullPool` e sem senha no código: a libpq lê o
   `pgpass-processos.conf`. As migrações rodam como o **dono** dos objetos, `aquagraph_dev` em
-  desenvolvimento (padrão de `AQUAGRAPH_DB_USUARIO` aqui), e **sem** `SET ROLE` (`AQUAGRAPH_DB_PAPEL` é
-  ignorado). Quem chama por código (testes, `CasoPostgres`) pode passar a `ConfiguracaoBanco` pronta em
-  `config.attributes["banco"]`.
+  desenvolvimento (padrão de `AQUAGRAPH_DB_USUARIO` aqui, só quando nem o ambiente nem o `.env` o
+  definem — REV-M1), e **sem** `SET ROLE` (`AQUAGRAPH_DB_PAPEL` é ignorado). Quem chama por código
+  (testes, `CasoPostgres`) pode passar a `ConfiguracaoBanco` pronta em `config.attributes["banco"]`, ou
+  outro `.env` em `config.attributes["arquivo_env"]`; a configuração usada fica em
+  `config.attributes["banco_efetivo"]` (diagnóstico e testes).
 - Schema: `-x schema=<nome>` > `config.attributes["schema"]` > `AQUAGRAPH_DB_SCHEMA` (padrão `aquagraph`).
   O SQL das revisões não qualifica o schema (cap. 2 §2.6.1, item 2): ele vem do `search_path`.
 - `CREATE SCHEMA IF NOT EXISTS` é executado **antes** de configurar o contexto, e a tabela de versão fica
@@ -18,12 +20,13 @@
 import dataclasses
 from logging.config import fileConfig
 import os
+from pathlib import Path
 import re
 
 from alembic import context
 import sqlalchemy as sa
 
-from src.config import carregar_configuracao
+from src.config import ARQUIVO_ENV_PADRAO, carregar_configuracao, ler_arquivo_env
 from src.persistence.postgres.engine import criar_engine, url_conexao
 
 
@@ -41,10 +44,15 @@ def configuracao_banco():
     if banco is None:
         ambiente = dict(os.environ)
         ambiente["AQUAGRAPH_PERSISTENCIA"] = "postgres"
-        if not (ambiente.get("AQUAGRAPH_DB_USUARIO") or "").strip():
-            ambiente["AQUAGRAPH_DB_USUARIO"] = DONO_PADRAO
-        banco = carregar_configuracao(ambiente).banco
-    return dataclasses.replace(banco, papel=None, sem_pool=True)
+        arquivo_env = Path(config.attributes.get("arquivo_env", ARQUIVO_ENV_PADRAO))
+        do_arquivo = ler_arquivo_env(arquivo_env) if arquivo_env.is_file() else {}
+        if not ((ambiente.get("AQUAGRAPH_DB_USUARIO") or "").strip()
+                or (do_arquivo.get("AQUAGRAPH_DB_USUARIO") or "").strip()):
+            ambiente["AQUAGRAPH_DB_USUARIO"] = DONO_PADRAO      # padrão só quando nenhum dos dois define
+        banco = carregar_configuracao(ambiente, arquivo_env).banco
+    banco = dataclasses.replace(banco, papel=None, sem_pool=True)
+    config.attributes["banco_efetivo"] = banco
+    return banco
 
 
 def nome_do_schema(banco) -> str:

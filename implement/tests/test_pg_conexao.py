@@ -18,10 +18,18 @@
 
 Nenhuma senha é impressa: a busca da senha nos arquivos do repositório roda em memória e só
 relata caminhos.
+
+Desde a REV-M1, `PrepararAcessosSigiloTests` (sem banco) confere o `postgres_dev.ps1 -Action PrepararAcessos`:
+o SQL do CREATE/ALTER do login leva só o verificador SCRAM-SHA-256 calculado no PowerShell (igual ao do
+`hashlib`, RFC 5802/7677), nunca a senha em claro, e a sessão desliga o registro de comandos antes dele.
 """
 
+import base64
 import dataclasses
+import hashlib
+import hmac
 from pathlib import Path
+import re
 import shutil
 import socket
 import subprocess
@@ -43,6 +51,7 @@ from src.persistence.postgres.engine import (
 
 
 REPOSITORIO = Path(__file__).resolve().parents[2]
+SCRIPT_POSTGRES_DEV = REPOSITORIO / "implement" / "tools" / "postgres_dev.ps1"
 BANCO_TESTE = "aquagraph_test"
 LOGIN_APP = "aquagraph_app_login"
 PAPEIS_NOLOGIN = ("aquagraph_app", "aquagraph_worker", "aquagraph_prep")
@@ -344,6 +353,76 @@ class EngineSemBancoTests(unittest.TestCase):
         self.assertEqual(CONEXOES_DISPONIVEIS, 17)
         self.assertLessEqual(sum(ORCAMENTO_CONEXOES.values()), CONEXOES_DISPONIVEIS)
         self.assertEqual(conexoes_maximas(self.banco()), ORCAMENTO_CONEXOES["app"])   # padrão 2/2 do Web App
+
+
+def verificador_scram_referencia(senha: str, sal: bytes, iteracoes: int = 4096) -> str:
+    """Verificador SCRAM-SHA-256 no formato do PostgreSQL (`SCRAM-SHA-256$<iter>:<sal>$<StoredKey>:<ServerKey>`)."""
+    salgada = hashlib.pbkdf2_hmac("sha256", senha.encode("utf-8"), sal, iteracoes)
+    cliente = hmac.new(salgada, b"Client Key", hashlib.sha256).digest()
+    servidor = hmac.new(salgada, b"Server Key", hashlib.sha256).digest()
+
+    def b64(dados: bytes) -> str:
+        return base64.b64encode(dados).decode("ascii")
+
+    return f"SCRAM-SHA-256${iteracoes}:{b64(sal)}${b64(hashlib.sha256(cliente).digest())}:{b64(servidor)}"
+
+
+class PrepararAcessosSigiloTests(unittest.TestCase):
+    """REV-M1: a senha do login do Web App não vai em claro ao servidor nem ao `server.log` (sem banco)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.texto = SCRIPT_POSTGRES_DEV.read_text(encoding="ascii")
+
+    def funcao_scram(self) -> str:
+        achado = re.search(r"^function ConvertTo-VerificadorScram\b.*?^\}$", self.texto, re.MULTILINE | re.DOTALL)
+        self.assertIsNotNone(achado, "ConvertTo-VerificadorScram ausente do postgres_dev.ps1")
+        return achado.group(0)
+
+    def executar_powershell(self, *linhas: str) -> list[str]:
+        with tempfile.TemporaryDirectory(prefix="aquagraph-rev-m1-scram-") as pasta:
+            script = Path(pasta) / "scram.ps1"
+            script.write_text("\n".join((self.funcao_scram(), *linhas)) + "\n", encoding="ascii")
+            processo = subprocess.run(
+                ["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", str(script)],
+                capture_output=True, text=True, timeout=120)
+        self.assertEqual(processo.returncode, 0, processo.stderr)
+        return processo.stdout.split()
+
+    def test_preparar_acessos_sql_do_login_leva_verificador_e_nunca_a_senha_em_claro(self):
+        comandos = re.findall(r'Invoke-PsqlSigiloso "([^"]*)"', self.texto)
+        self.assertEqual(len(comandos), 2)                       # CREATE ROLE e ALTER ROLE
+        for comando in comandos:
+            with self.subTest(comando=comando.split(" PASSWORD")[0]):
+                self.assertIn("PASSWORD '$verificador'", comando)
+                self.assertNotIn("Password", comando)
+        self.assertNotRegex(self.texto, r"PASSWORD '\$(appPassword|devPassword)")
+        self.assertIn("$verificador = ConvertTo-VerificadorScram $appPassword", self.texto)
+
+    def test_preparar_acessos_sessao_do_comando_sigiloso_desliga_o_registro_de_comandos(self):
+        self.assertIn("$semRegistro = 'SET log_min_error_statement = panic; SET log_statement = none; '", self.texto)
+        corpo = re.search(r"function Invoke-PsqlSigiloso.*?\n    \}", self.texto, re.DOTALL).group(0)
+        self.assertIn("($semRegistro + $comando) | & $psql @admin", corpo)
+
+    @unittest.skipUnless(shutil.which("powershell.exe"), "powershell.exe ausente: o postgres_dev.ps1 é só do Windows")
+    def test_preparar_acessos_verificador_scram_igual_ao_de_referencia(self):
+        senha = base64.b64encode(bytes(range(100, 132))).decode("ascii")   # fictícia, no formato da gerada
+        sal = bytes(range(16))
+        sal_b64 = base64.b64encode(sal).decode("ascii")
+        saida = self.executar_powershell(
+            f"ConvertTo-VerificadorScram -Senha '{senha}' -Sal ([Convert]::FromBase64String('{sal_b64}'))",
+            f"ConvertTo-VerificadorScram -Senha '{senha}'", f"ConvertTo-VerificadorScram -Senha '{senha}'")
+        self.assertEqual(saida[0], verificador_scram_referencia(senha, sal))
+        formato = re.compile(r"SCRAM-SHA-256\$4096:([A-Za-z0-9+/=]{24})\$[A-Za-z0-9+/=]{44}:[A-Za-z0-9+/=]{44}")
+        sais = []
+        for verificador in saida[1:]:
+            achado = formato.fullmatch(verificador)
+            self.assertIsNotNone(achado, verificador)
+            sais.append(base64.b64decode(achado.group(1)))
+            self.assertEqual(verificador, verificador_scram_referencia(senha, sais[-1]))
+        self.assertNotEqual(sais[0], sais[1])                    # salt aleatório de 16 bytes a cada chamada
+        self.assertTrue(all(len(sal_aleatorio) == 16 for sal_aleatorio in sais))
+        self.assertNotIn(senha, " ".join(saida))
 
 
 if __name__ == "__main__":

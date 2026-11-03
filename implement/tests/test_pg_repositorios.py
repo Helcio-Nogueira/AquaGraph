@@ -12,9 +12,12 @@ Além do mixin:
   (CA-040);
 - falha no meio da importação (depois do COPY das amostras e dos nós) → rollback total;
 - duas importações concorrentes da mesma preparação → um único efeito;
-- o papel de aplicação não importa (`permission denied`);
+- o papel de aplicação não importa (`permission denied`); um papel inexistente (`SET ROLE` que falha, 22023)
+  sobe como erro do banco, não como `PreparacaoInvalida`, sem gravar (REV-M1);
 - `tools/importar_preparacao.py` (a demonstração do M1): importada; o mesmo comando de novo → "recusada:
-  preparação já registrada (append-only)", sem efeito; schema sem migração e preparação inválida → recusa.
+  preparação já registrada (append-only)", sem efeito; schema sem migração e preparação inválida → recusa;
+  desde a REV-M1, erro do banco (permissão negada, `SET ROLE` que falha) → saída 2 com JSON na última linha,
+  valor fora da faixa do tipo → saída 1 sem gravar, e os padrões de usuário/papel não encobrem o `.env`.
 
 Nada é criado no `aquagraph_dev`; os schemas temporários são removidos com `DROP SCHEMA … CASCADE`.
 """
@@ -35,7 +38,7 @@ import sqlalchemy as sa
 
 from apoio import IMPLEMENT, SEM_ENV, CasoPostgres, rastreia, remover_schema
 from src.persistence.postgres.replay import PreparacoesPostgres
-from src.replay.preparacao import PreparacaoJaRegistrada, carregar_preparacao
+from src.replay.preparacao import PreparacaoInvalida, PreparacaoJaRegistrada, carregar_preparacao
 from test_replay_preparacao import (
     CONTAGENS_REFERENCIA, MANIFESTO_SHA256_LF, REFERENCIA, ContratoPreparacoes, preparacao_sintetica,
 )
@@ -48,6 +51,7 @@ TABELAS_PREPARACAO = {           # tabela → coluna do ID da preparação
     "hydraulic_node_results": "preparation_id", "hydraulic_link_results": "preparation_id",
 }
 SEM_PRIVILEGIO = "42501"
+PAPEL_INVALIDO = "22023"         # SET ROLE com papel inexistente (invalid_parameter_value)
 
 
 def contar_linhas(engine, preparation_id: str) -> dict[str, int]:
@@ -125,6 +129,17 @@ class PreparacoesPostgresTests(ContratoPreparacoes, CasoPostgres):
         with self.assertRaises(sa.exc.DBAPIError) as contexto:
             aplicacao.importar(preparacao)
         self.assertEqual(contexto.exception.orig.sqlstate, SEM_PRIVILEGIO)
+        self.assertEqual(contar_linhas(self.novo_engine(), preparacao.id), ZERO)
+
+    def test_pg_preparacoes_set_role_que_falha_sobe_como_erro_do_banco_sem_gravar(self):
+        """REV-M1: papel inexistente (`SET ROLE` no `connect`, SQLSTATE 22023, classe 22) é erro de configuração,
+        não `PreparacaoInvalida`: o adaptador só converte os erros dos comandos da importação."""
+        preparacao = self.sintetica()
+        sem_papel = PreparacoesPostgres(self.novo_engine(papel="papel_inexistente_rev_m1"))
+        with self.assertRaises(sa.exc.DBAPIError) as contexto:
+            sem_papel.importar(preparacao)
+        self.assertNotIsInstance(contexto.exception, PreparacaoInvalida)
+        self.assertEqual(contexto.exception.orig.sqlstate, PAPEL_INVALIDO)
         self.assertEqual(contar_linhas(self.novo_engine(), preparacao.id), ZERO)
 
 
@@ -287,6 +302,41 @@ class ImportarPreparacaoFerramentaTests(CasoPostgres):
             self.assertEqual(conexao.execute(sa.text(
                 "SELECT count(*) FROM hydraulic_preparations WHERE id LIKE 'net3-preparation-teste-%'")).scalar_one(), 0)
 
+    def test_ferramenta_erro_do_banco_sai_com_2_e_json_na_ultima_linha(self):
+        """REV-M1: permissão negada (papel do Web App) e falha de `SET ROLE` → saída 2, "erro", SQLSTATE no JSON;
+        nada gravado. A saída 1 fica só para a preparação recusada."""
+        casos = (("aquagraph_app", "42501"), ("papel_inexistente_rev_m1", "22023"))
+        with tempfile.TemporaryDirectory(prefix="aquagraph-rev-m1-ferramenta-") as pasta:
+            diretorio = preparacao_sintetica(Path(pasta) / "valida")
+            for papel, sqlstate in casos:
+                with self.subTest(papel=papel):
+                    codigo, saida, erros, resultado = self.executar(diretorio, AQUAGRAPH_DB_PAPEL=papel)
+                    self.assertEqual(codigo, 2, erros)
+                    self.assertEqual(resultado["resultado"], "erro")
+                    self.assertEqual(resultado["papel"], papel)
+                    self.assertEqual(resultado["banco_erro"]["sqlstate"], sqlstate)
+                    self.assertIn("erro do banco ao importar", erros)
+                    self.assertNotIn("Traceback", erros)
+                    self.assertEqual(json.loads(saida.strip().splitlines()[-1]), resultado)
+                    self.assertEqual(contar_linhas(self.novo_engine(), resultado["id"]), ZERO)
+
+    def test_ferramenta_valor_fora_da_faixa_do_banco_recusado_com_saida_1_sem_gravar(self):
+        """REV-M1: `estado_codigo` fora de `smallint` é recusado na validação (saída 1), antes do COPY."""
+        def fora_da_faixa(nome, linhas):
+            if nome == "links.csv":
+                linhas[1][9] = "99999"
+            return linhas
+
+        with tempfile.TemporaryDirectory(prefix="aquagraph-rev-m1-ferramenta-") as pasta:
+            diretorio = preparacao_sintetica(Path(pasta) / "faixa", ajustar_linhas=fora_da_faixa)
+            codigo, _, erros, resultado = self.executar(diretorio)
+        self.assertEqual(codigo, 1)
+        self.assertIn("fora da faixa -32768..32767", erros)
+        self.assertEqual(resultado["resultado"], "recusada")
+        with self.novo_engine().connect() as conexao:
+            self.assertEqual(conexao.execute(sa.text(
+                "SELECT count(*) FROM hydraulic_preparations WHERE id LIKE 'net3-preparation-teste-%'")).scalar_one(), 0)
+
     def test_ferramenta_schema_sem_migracao_ou_superusuario_recusados_com_saida_2(self):
         codigo, _, erros, resultado = self.executar(REFERENCIA, AQUAGRAPH_DB_SCHEMA=f"t_sem_migracao_{uuid.uuid4().hex[:8]}")
         self.assertEqual(codigo, 2)
@@ -299,6 +349,47 @@ class ImportarPreparacaoFerramentaTests(CasoPostgres):
         codigo, _, erros, _ = self.executar(REFERENCIA, AQUAGRAPH_PERSISTENCIA="memoria")
         self.assertEqual(codigo, 2)
         self.assertIn("AQUAGRAPH_PERSISTENCIA=postgres", erros)
+
+
+AMBIENTE_SEM_BANCO = {"AQUAGRAPH_DIR_DADOS": str(Path(tempfile.gettempdir()) / "aquagraph-testes")}
+
+
+class FerramentaPadroesTests(unittest.TestCase):
+    """REV-M1: os padrões de usuário e papel da ferramenta não encobrem o `.env` (sem banco)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.ferramenta = carregar_ferramenta()
+
+    def executar(self, ambiente: dict, linhas_env: list[str] | None) -> tuple[int, dict]:
+        with tempfile.TemporaryDirectory(prefix="aquagraph-rev-m1-env-") as pasta:
+            arquivo_env = Path(pasta) / ".env"
+            if linhas_env is not None:
+                arquivo_env.write_text("\n".join(linhas_env) + "\n", encoding="utf-8")
+            saida = io.StringIO()
+            with contextlib.redirect_stdout(saida), contextlib.redirect_stderr(io.StringIO()):
+                codigo = self.ferramenta.main(["--preparacao", str(Path(pasta) / "inexistente")],
+                                              ambiente={"AQUAGRAPH_PERFIL": "teste", **AMBIENTE_SEM_BANCO,
+                                                        **ambiente},
+                                              arquivo_env=arquivo_env)
+        return codigo, json.loads(saida.getvalue().strip().splitlines()[-1])
+
+    def test_ferramenta_padroes_valores_do_env_prevalecem_sobre_os_padroes(self):
+        codigo, resultado = self.executar(
+            {}, ["AQUAGRAPH_DB_USUARIO=usuario_do_env", "AQUAGRAPH_DB_PAPEL=papel_do_env"])
+        self.assertEqual(codigo, 1)                              # preparação inexistente, depois da configuração
+        self.assertEqual((resultado["usuario"], resultado["papel"]), ("usuario_do_env", "papel_do_env"))
+
+    def test_ferramenta_padroes_ambiente_prevalece_sobre_o_env(self):
+        _, resultado = self.executar({"AQUAGRAPH_DB_PAPEL": "papel_do_ambiente"},
+                                     ["AQUAGRAPH_DB_USUARIO=usuario_do_env", "AQUAGRAPH_DB_PAPEL=papel_do_env"])
+        self.assertEqual((resultado["usuario"], resultado["papel"]), ("usuario_do_env", "papel_do_ambiente"))
+
+    def test_ferramenta_padroes_sem_env_ou_com_valor_vazio_usam_os_padroes(self):
+        for linhas in (None, ["AQUAGRAPH_DB_USUARIO=", "AQUAGRAPH_DB_PAPEL=  "]):
+            with self.subTest(linhas=linhas):
+                _, resultado = self.executar({}, linhas)
+                self.assertEqual((resultado["usuario"], resultado["papel"]), ("aquagraph_dev", "aquagraph_prep"))
 
 
 if __name__ == "__main__":

@@ -8,12 +8,15 @@
 
 Conexão (sem senha no código; DEC-026, item 4): a `Configuracao` do processo (`implement/.env` e variáveis
 `AQUAGRAPH_DB_*`; `implement/.env.example`), com `NullPool` (ferramenta) e o papel `aquagraph_prep`
-(`SET ROLE`; padrão quando `AQUAGRAPH_DB_PAPEL` não está definido). Usuário padrão: `aquagraph_dev`. A senha
-vem do `pgpass-processos.conf`; o `pgpass.conf` do setup (superusuário) é recusado pelo engine.
+(`SET ROLE`; padrão quando `AQUAGRAPH_DB_PAPEL` não está definido nem no ambiente nem no `.env`). Usuário
+padrão, com a mesma regra: `aquagraph_dev`. Um valor do `.env` nunca é encoberto pelo padrão (REV-M1). A
+senha vem do `pgpass-processos.conf`; o `pgpass.conf` do setup (superusuário) é recusado pelo engine.
 O schema precisa estar migrado antes: `PY -B -m alembic -c alembic.ini upgrade head`.
 
 Saída: 0 = importada; 1 = recusada (preparação inválida ou já registrada; nada foi gravado);
-2 = uso, configuração ou banco indisponível/sem migração. A última linha é um JSON com o resultado.
+2 = uso, configuração ou banco indisponível/sem migração, ou outro erro do banco (permissão negada, falha
+de `SET ROLE`, queda da conexão): `"resultado": "erro"` com o tipo e o SQLSTATE, sem a mensagem do
+servidor (REV-M1). A última linha do stdout é sempre um JSON com o resultado.
 
 Uso, a partir de implement/:
     <venv>\\Scripts\\python.exe -B tools\\importar_preparacao.py --preparacao data\\prepared\\net3\\reference-v1
@@ -28,7 +31,7 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from src.config import carregar_configuracao  # noqa: E402
+from src.config import ARQUIVO_ENV_PADRAO, carregar_configuracao, ler_arquivo_env  # noqa: E402
 from src.replay.preparacao import PreparacaoInvalida, PreparacaoJaRegistrada, carregar_preparacao  # noqa: E402
 
 
@@ -45,6 +48,21 @@ def _relatar(resultado: dict, mensagem: str, *, erro: bool = False) -> None:
     print(json.dumps(resultado, ensure_ascii=False))
 
 
+def definida_em(nome: str, variaveis: Mapping[str, str], arquivo_env: Path | None) -> bool:
+    """`nome` tem valor não vazio no ambiente ou no `.env` (a mesma regra e o mesmo arquivo de
+    `carregar_configuracao`). Os padrões da ferramenta só entram quando nenhum dos dois o define (REV-M1)."""
+    if (variaveis.get(nome) or "").strip():
+        return True
+    arquivo = ARQUIVO_ENV_PADRAO if arquivo_env is None else Path(arquivo_env)
+    return arquivo.is_file() and bool((ler_arquivo_env(arquivo).get(nome) or "").strip())
+
+
+def _erro_do_banco(erro: BaseException) -> dict:
+    """Tipo e SQLSTATE de um erro do banco, sem a mensagem do servidor (que pode citar dados)."""
+    original = getattr(erro, "orig", None) or erro
+    return {"tipo": type(original).__name__, "sqlstate": getattr(original, "sqlstate", None)}
+
+
 def main(argv: Sequence[str] | None = None, *, ambiente: Mapping[str, str] | None = None,
          arquivo_env: Path | None = None) -> int:
     parser = argparse.ArgumentParser(description="Importa uma preparação hidráulica validada (TNET3-08).")
@@ -53,12 +71,11 @@ def main(argv: Sequence[str] | None = None, *, ambiente: Mapping[str, str] | Non
     args = parser.parse_args(argv)
 
     variaveis = dict(os.environ if ambiente is None else ambiente)
-    if not (variaveis.get("AQUAGRAPH_DB_USUARIO") or "").strip():
-        variaveis["AQUAGRAPH_DB_USUARIO"] = USUARIO_PADRAO
-    if not (variaveis.get("AQUAGRAPH_DB_PAPEL") or "").strip():
-        variaveis["AQUAGRAPH_DB_PAPEL"] = PAPEL_PADRAO
     resultado = {"resultado": "erro", "preparacao": str(args.preparacao)}
     try:
+        for nome, padrao in (("AQUAGRAPH_DB_USUARIO", USUARIO_PADRAO), ("AQUAGRAPH_DB_PAPEL", PAPEL_PADRAO)):
+            if not definida_em(nome, variaveis, arquivo_env):
+                variaveis[nome] = padrao
         config = carregar_configuracao(variaveis, arquivo_env)
     except ValueError as erro:
         _relatar(resultado, f"erro de configuração: {erro}", erro=True)
@@ -82,6 +99,7 @@ def main(argv: Sequence[str] | None = None, *, ambiente: Mapping[str, str] | Non
     resultado.update(id=preparacao.id, manifest_sha256=preparacao.manifest_sha256,
                      network_sha256=preparacao.network_sha256, contagens=preparacao.contagens)
 
+    import psycopg
     import sqlalchemy as sa
 
     from src.persistence.postgres.engine import criar_engine, diagnosticar_conexao
@@ -100,12 +118,19 @@ def main(argv: Sequence[str] | None = None, *, ambiente: Mapping[str, str] | Non
             _relatar(resultado, f"erro: o schema {banco.schema} de {banco.nome} não tem a revisão 0001_replay_temporal; "
                                 "execute antes: PY -B -m alembic -c alembic.ini upgrade head", erro=True)
             return SAIDA_ERRO
-        try:
-            PreparacoesPostgres(engine).importar(preparacao)
-        except (PreparacaoJaRegistrada, PreparacaoInvalida) as erro:
-            resultado["resultado"] = "recusada"
-            _relatar(resultado, f"recusada: {erro}", erro=True)
-            return SAIDA_RECUSADA
+        PreparacoesPostgres(engine).importar(preparacao)
+    except (PreparacaoJaRegistrada, PreparacaoInvalida) as erro:
+        resultado["resultado"] = "recusada"
+        _relatar(resultado, f"recusada: {erro}", erro=True)
+        return SAIDA_RECUSADA
+    except (sa.exc.DBAPIError, psycopg.Error) as erro:
+        # Permissão negada, falha de SET ROLE, queda da conexão: a transação foi desfeita (nada gravado), mas
+        # não é um defeito da preparação. Só o tipo e o SQLSTATE: a mensagem do servidor pode citar dados.
+        detalhe = _erro_do_banco(erro)
+        resultado.update(banco_erro=detalhe)
+        _relatar(resultado, f"erro do banco ao importar ({detalhe['tipo']}, SQLSTATE {detalhe['sqlstate']}) "
+                            f"como {banco.usuario} com o papel {banco.papel}; nada foi gravado", erro=True)
+        return SAIDA_ERRO
     finally:
         engine.dispose()
 
