@@ -98,6 +98,18 @@ fragmento de 1 s; a interface monta o serviço só com a leitura restrita ao cur
 algum para avaliadores (DEC-042) e recarregar a página (F5) não altera o cursor. Sem banco ou com o worker parado, a
 faixa mostra "Falha ao obter os dados da reprodução." ou "Processamento indisponível" (CA-042), nunca um zero.
 
+Capturas de tela (TUI-08; cap. 4 §4.10.4; `tools/capturar_telas.py` + `tools/roteiro_capturas.json`): ferramenta de
+evidência, com Chrome ou Edge headless por CDP (`websockets==17.4`, DEC-027; nenhum módulo de `src/` a usa), sobre a
+pilha local real num schema próprio, `aquagraph_capturas` do `aquagraph_dev`. `& $py -B tools\capturar_telas.py
+--preparar --saida reports\evidencias\M2\ui` recria esse schema (migrações, preparação `reference-v1`), sobe worker,
+agendador e Web App com `AQUAGRAPH_DB_SCHEMA=aquagraph_capturas` (mesmos usuários e papéis do lançador; app numa porta
+livre), executa `replay_ctl iniciar` e, para cada cursor-alvo do roteiro, espera o cursor, pausa, captura e retoma;
+grava `<id>.png` e `capturas.json` (URL, commit, versões, resolução, cursor e verificações da faixa contra o banco;
+também numa falha, com `"resultado": "erro"`) e encerra os processos, deixando a reprodução de capturas pausada.
+Antes, confere que app, worker e agendador do schema `aquagraph` estão parados (orçamento de conexões, DEC-026, item
+6). Sem navegador, ou com a outra pilha ativa, termina com aviso (saída 3) sem alterar nada; `--validar-roteiro` só
+confere o roteiro. Teste sem navegador nem banco: `tests/test_capturar_telas.py`.
+
 Regras: sempre `python -m …` a partir de `implement/`; `-B` em todo comando (sem `__pycache__` no
 OneDrive); a interface escuta só em `127.0.0.1`; no PowerShell 5.1, nada de `python -c` com aspas nem
 de arquivos gerados com `>`.

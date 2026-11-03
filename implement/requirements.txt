@@ -40,3 +40,8 @@ alembic==1.20.1
 # (BlockingScheduler, max_instances=1, coalesce=True; instância única por schema pelo lock consultivo);
 # traz o tzlocal 5.4.5 (o tzdata já está no lock)
 APScheduler==3.11.3
+
+# Capturas de tela por CDP (DEC-027, M2/TUI-08): só a ferramenta de evidência tools/capturar_telas.py
+# (websockets.sync.client; cap. 4 §4.10.4); nenhum módulo de src/ a importa. Já era transitiva do Streamlit
+# (websockets<18,>=12.0.0): nenhum download novo
+websockets==17.4

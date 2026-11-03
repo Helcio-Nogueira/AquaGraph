@@ -1,0 +1,56 @@
+{
+  "versao": 1,
+  "descricao": "M2 (TUI-08): casca e faixa mínima da TUI-02 sobre a pilha local real (schema aquagraph_capturas). Alvo 1, pausado: Tela 1 em 1600x1250, 1366x768 e 1536x864, Tela 2 e o popover Proveniência. Alvo 2, em andamento: a faixa avançando no navegador sem recarregar a página (fragmento de 1 s). Os alvos do M5 em diante (CA-003 no cursor 4, N-10 no 23, tela de referência no 47) entram com as fatias que os desenham.",
+  "cenario": "net3-reference-v1",
+  "preparacao": "data/prepared/net3/reference-v1",
+  "alvos": [
+    {
+      "cursor": 1,
+      "pausar": true,
+      "passos": [
+        {
+          "id": "m2-tela1-pausada",
+          "descricao": "Tela 1 com a faixa mínima pausada no cursor-alvo: estado, amostra, instante simulado, processamento e selo; popover fechado.",
+          "rota": "/",
+          "resolucoes": ["1600x1250", "1366x768", "1536x864"],
+          "contem": ["textos:TELA_1", "textos:SETOR", "textos:FAIXA_MODO", "textos:SELO_SIMULADO", "textos:FONTES_DE_DADOS"],
+          "nao_contem": ["textos:VELOCIDADE", "textos:FALHA_DADOS", "textos:PROCESSAMENTO_INDISPONIVEL", "Amostra 0 "]
+        },
+        {
+          "id": "m2-tela2-pausada",
+          "descricao": "Tela 2 abre com a mesma faixa (cap. 4 §4.6.1) e o aviso honesto de que nada é simulado nesta versão.",
+          "rota": "/simulacao",
+          "resolucoes": ["1600x1250"],
+          "contem": ["textos:TELA_2", "textos:CABECALHO_TELA_2", "textos:TELA_2_EM_CONSTRUCAO", "textos:FAIXA_MODO"],
+          "nao_contem": ["textos:FALHA_DADOS"]
+        },
+        {
+          "id": "m2-proveniencia",
+          "descricao": "Popover Proveniência aberto: velocidade, cenário, preparação, reprodução e instante ISO (IDs técnicos só aqui).",
+          "rota": "/",
+          "resolucoes": ["1600x1250"],
+          "acoes": [{"tipo": "clicar", "texto": "textos:PROVENIENCIA"}],
+          "contem": ["textos:VELOCIDADE", "textos:DETALHE_PREPARACAO", "textos:DETALHE_INSTANTE"]
+        }
+      ]
+    },
+    {
+      "cursor": 2,
+      "pausar": false,
+      "passos": [
+        {
+          "id": "m2-faixa-avancando",
+          "descricao": "Reprodução em andamento: captura 'antes', espera a próxima liberação na mesma página (sem recarregar) e captura de novo; a amostra exibida avança uma posição.",
+          "rota": "/",
+          "resolucoes": ["1600x1250"],
+          "acoes": [
+            {"tipo": "capturar", "sufixo": "antes"},
+            {"tipo": "esperar_avanco", "prazo_s": 100}
+          ],
+          "contem": ["textos:FAIXA_MODO", "textos:SELO_SIMULADO"],
+          "nao_contem": ["textos:FALHA_DADOS", "textos:PROCESSAMENTO_INDISPONIVEL"]
+        }
+      ]
+    }
+  ]
+}
