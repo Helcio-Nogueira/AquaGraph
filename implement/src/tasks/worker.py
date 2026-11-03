@@ -1,5 +1,5 @@
-"""TOP-06.a (cap. 2 §2.5.6, §2.1 e §2.6.7; `contracts/README.md` §5.4 v2; DEC-041, item 3; DEC-042; CA-019, CA-037):
-o worker da fila `AnalyticalTask`.
+"""TOP-06.a e TOP-06.b (cap. 2 §2.5.6, §2.1 e §2.6.7; `contracts/README.md` §5.4 v2; DEC-041, item 3; DEC-042;
+CA-019, CA-037, CA-041): o worker da fila `AnalyticalTask`.
 
 `Worker.run_once()` é um ciclo do laço de 1 s (cap. 2 §2.5.6):
 1. heartbeat do processo — entra com a TOP-15 (`process_heartbeats`);
@@ -8,18 +8,21 @@ o worker da fila `AnalyticalTask`.
    executadas **inline**, no processo principal, uma depois da outra, até a fila de leves esvaziar (no máximo
    `limite_leves_por_ciclo`). Cada uma termina em `complete` ou em `fail` — com nova tentativa
    (`atraso_nova_tentativa`: 10 s × 2ⁿ⁻¹) para erro temporário, sem nova tentativa para `ErroDefinitivo`;
-3. tarefa **pesada** em curso no executor: heartbeat da tarefa (a cada `heartbeat_s`; recusado = a tarefa foi
-   reconciliada como abandonada e o executor é interrompido), conclusão ou falha com backoff. O limite de execução
-   (`limite_execucao_s`) e o kill do filho são da TOP-06.b (`SubprocessExecutor`);
+3. tarefa **pesada** em curso no executor: limite de execução (TOP-06.b: `TaskRepository.limite_execucao_s`,
+   lido ao iniciar e medido com o relógio do worker; estourado -> `executor.interromper()` — no
+   `SubprocessExecutor`, `terminate()`/`kill()` do filho e filho novo — e falha temporária, com backoff),
+   heartbeat da tarefa (a cada `heartbeat_s`; recusado = a tarefa foi reconciliada como abandonada e o executor é
+   interrompido), conclusão ou falha com backoff (inclusive a queda do filho, que o executor informa como falha);
 4. se não há pesada em curso: reivindica uma (só dos tipos com handler que não são leves) e a inicia no executor.
 
 Garantia: pelo menos uma vez. Se a tarefa foi reconciliada como abandonada enquanto rodava, `complete`/`fail` são
 recusados (`TransicaoTarefaInvalida`): o worker registra a posse perdida e segue; os efeitos do replay são
 idempotentes (nova execução do mesmo tick ou comando não grava nada de novo).
 
-`run_forever` e o ponto de entrada (`python -m src.tasks.worker`, com o contexto da raiz de composição) ficam para os
-passos seguintes do M2 (TOP-06.b–d, TOP-15). Instantes da fila vêm do relógio injetado (`relogio`); o do replay, do
-`ReplayService` em `recursos` (`relogio_replay=None`: relógio único do repositório, DEC-041, item 2).
+`run_forever` e o ponto de entrada (`python -m src.tasks.worker`, com o contexto da raiz de composição e o
+`SubprocessExecutor`) ficam para os passos seguintes do M2 (TOP-06.d, TOP-15). Instantes da fila vêm do relógio
+injetado (`relogio`); o do replay, do `ReplayService` em `recursos` (`relogio_replay=None`: relógio único do
+repositório, DEC-041, item 2).
 """
 
 from collections.abc import Mapping
@@ -98,6 +101,8 @@ class Worker:
         self._heartbeat = timedelta(seconds=getattr(worker, "heartbeat_s", HEARTBEAT_PADRAO_S))
         self._pesada: AnalyticalTask | None = None
         self._ultimo_heartbeat: datetime | None = None
+        self._inicio_pesada: datetime | None = None
+        self._limite_pesada: timedelta | None = None
 
     @property
     def executor_id(self) -> str:
@@ -138,6 +143,8 @@ class Worker:
         estado = self._executor.consultar()
         if estado.situacao == "executando":
             agora = self._agora()
+            if self._limite_pesada is not None and agora - self._inicio_pesada > self._limite_pesada:
+                return self._limite_excedido(tarefa)
             if agora - self._ultimo_heartbeat < self._heartbeat:
                 return None
             if self._fila.heartbeat(tarefa.id, self._executor_id, agora):
@@ -156,8 +163,10 @@ class Worker:
         tarefa = self._fila.claim(self._executor_id, agora, self._pesados)
         if tarefa is None:
             return None
-        self._pesada, self._ultimo_heartbeat = tarefa, agora
+        self._pesada, self._ultimo_heartbeat, self._inicio_pesada = tarefa, agora, agora
         try:
+            limite = self._fila.limite_execucao_s(tarefa.id)      # [tarefas] limite_s, gravado no registro
+            self._limite_pesada = None if limite is None else timedelta(seconds=limite)
             self._executor.iniciar(tarefa)
         except Exception as erro:                            # não iniciou: falha temporária, com backoff
             self._gravar(tarefa, EstadoExecucao(situacao="falhou", tarefa_id=tarefa.id,
@@ -166,6 +175,16 @@ class Worker:
         log.info("tarefa pesada iniciada", extra={"evento": "tarefa.iniciada", "tarefa_id": tarefa.id,
                                                   "tipo": tarefa.tipo, "executor_id": self._executor_id})
         return tarefa.id
+
+    def _limite_excedido(self, tarefa: AnalyticalTask) -> TarefaProcessada:
+        """Limite de execução estourado: interrompe o executor (kill do filho e filho novo) e grava falha temporária
+        — nova tentativa com backoff enquanto houver tentativas (cap. 2 §2.5.6)."""
+        segundos = int(self._limite_pesada.total_seconds())
+        self._executor.interromper()
+        log.warning("limite de execução excedido", extra={"evento": "tarefa.limite_excedido", "tarefa_id": tarefa.id,
+                                                          "tipo": tarefa.tipo, "limite_s": segundos})
+        return self._gravar(tarefa, EstadoExecucao(situacao="falhou", tarefa_id=tarefa.id,
+                                                   erro=f"limite de execução excedido ({segundos} s)"))
 
     # -- gravação do desfecho ---------------------------------------------------------------------
 

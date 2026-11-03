@@ -1,5 +1,6 @@
-"""TOP-06.a (cap. 2 §2.5.6, §2.5.3 e §2.6.7; `contracts/README.md` §5.4 v2; DEC-041, itens 3 e 4; DEC-042; CA-019,
-CA-037, CA-041): handlers, `InlineExecutor` e `Worker.run_once` com as tarefas leves do replay.
+"""TOP-06.a e TOP-06.b (cap. 2 §2.5.6, §2.5.3, §2.6.7 e §2.7.3; `contracts/README.md` §5.4 v2; DEC-041, itens 3 e
+4; DEC-042; CA-019, CA-037, CA-041): handlers, `InlineExecutor` e `Worker.run_once` com as tarefas leves do replay
+(TOP-06.a); `SubprocessExecutor` e o limite de execução da tarefa pesada (TOP-06.b).
 
 `ContratoWorker` é o mixin do ciclo do worker sobre as portas (`TaskRepository`, `ReplayRepository`): roda aqui
 contra a memória (`RepositoriosMemoria`, `InlineExecutor` e relógio injetado, cap. 2 §2.6.7) e foi escrito para
@@ -17,15 +18,30 @@ Cobre:
 - posse perdida (tarefa reconciliada como abandonada enquanto rodava): o worker registra e segue, e a tarefa é
   reexecutada sem efeito duplicado (pelo menos uma vez);
 - a tarefa pesada: sem handler, não é reivindicada; com handler, roda no executor depois das leves, com heartbeat,
-  conclusão e falha com backoff; heartbeat recusado interrompe o executor.
+  conclusão e falha com backoff; heartbeat recusado interrompe o executor; limite de execução estourado
+  (`limite_execucao_s`, relógio do worker) interrompe o executor e falha com backoff (TOP-06.b).
+
+`WorkerSubprocessoTests` (TOP-06.b) roda o `Worker` com o `SubprocessExecutor` **real** (filho `spawn`): a tarefa
+pesada executada no filho reutilizado, que lê a tarefa pela porta a partir do `tarefa_id` e grava log no próprio
+arquivo; o limite estourado mata o filho e sobe outro; o filho que cai vira falha temporária e é substituído. A fila
+do pai fica na memória; o filho lê as tarefas de arquivos `pickle` gravados pelo teste (`TarefasEmArquivo`), porque
+a memória do pai não é visível em outro processo.
 
 Mais, só aqui: `InlineExecutor`, `EstadoExecucao`, a tabela `HANDLERS` e a validação dos argumentos.
 A preparação é o recorte de 4 amostras de `test_replay_service.py` (dado de teste, não mock do produto).
 """
 
+from dataclasses import replace
 from datetime import timedelta
+import functools
+import json
 import logging
+import os
+from pathlib import Path
+import pickle
+import tempfile
 import threading
+import time
 from types import SimpleNamespace
 import unittest
 import uuid
@@ -36,13 +52,16 @@ from src.domain import tarefas as fila
 from src.domain.tarefas import AnalyticalTask, nova_tarefa
 from src.persistence.memory import RepositoriosMemoria
 from src.services.replay_service import MOTIVO_LIBERACAO, chave_liberacao
-from src.tasks.executor import EstadoExecucao, Executor, InlineExecutor, LIMITE_ERRO, resumo_erro
+from src.tasks.executor import (
+    EstadoExecucao, Executor, InlineExecutor, LIMITE_ERRO, SubprocessExecutor, arquivo_log_do_filho,
+    recursos_do_filho, resumo_erro,
+)
 from src.tasks.handlers import (
     HANDLERS, ErroDefinitivo, RecursosTarefas, ResultadoTarefa, conferir_handlers, montar_recursos,
     referencia_replay,
 )
 from src.tasks.worker import CicloWorker, Worker
-from test_replay_service import OPERADOR, ApoioReplay, preparacao_de_teste
+from test_replay_service import INICIO, OPERADOR, ApoioReplay, RelogioFalso, preparacao_de_teste
 
 
 PRAZO_ABANDONO = timedelta(seconds=30)            # cap. 2 §2.5.6
@@ -98,6 +117,49 @@ class ExecutorManual:
     def interromper(self):
         self.interrompido = True
         self.estado = EstadoExecucao(situacao="ocioso")
+
+
+# --------------------------------------------------------------------------------------------------
+# Lado do processo filho (TOP-06.b): funções de módulo, porque o filho nasce por `spawn` e as recebe por `pickle`
+
+
+class TarefasEmArquivo:
+    """`TaskRepository.get` do filho sobre arquivos `pickle` gravados pelo teste (`<tarefa_id>.pickle`): a fila em
+    memória do pai não é visível em outro processo (no PostgreSQL, o filho lê a mesma fila do pai)."""
+
+    def __init__(self, diretorio) -> None:
+        self._diretorio = Path(diretorio)
+
+    def get(self, tarefa_id):
+        caminho = self._diretorio / f"{tarefa_id}.pickle"
+        if not caminho.is_file():
+            raise fila.TarefaInexistente(tarefa_id)
+        return pickle.loads(caminho.read_bytes())
+
+
+def simulacao_no_filho(recursos, tarefa):
+    """Handler `simulacao` de teste, executado no filho conforme `parametros["modo"]`."""
+    modo = tarefa.parametros.get("modo", "ok")
+    if modo == "dormir":
+        time.sleep(tarefa.parametros.get("segundos", 60))
+    elif modo == "cair":
+        os._exit(3)                                                       # queda do filho, sem resposta
+    elif modo == "erro":
+        raise OSError("disco cheio (simulado no filho)")
+    elif modo == "definitivo":
+        raise ErroDefinitivo("cenário inválido (no filho)")
+    marca = tarefa.parametros.get("marca", "-")
+    return ResultadoTarefa(resultado_ref=f"filho:{os.getpid()}:{marca}")
+
+
+def fabrica_de_teste(diretorio_tarefas):
+    """Fábrica do filho nos testes: tarefas lidas de `diretorio_tarefas` e `simulacao_no_filho` na tabela."""
+    contexto = SimpleNamespace(repos=SimpleNamespace(tarefas=TarefasEmArquivo(diretorio_tarefas)))
+    return RecursosTarefas(contexto=contexto, replay=None), {**HANDLERS, "simulacao": simulacao_no_filho}
+
+
+def fabrica_que_falha():
+    raise RuntimeError("banco indisponível (simulado)")
 
 
 # --------------------------------------------------------------------------------------------------
@@ -163,10 +225,10 @@ class ContratoWorker(ApoioReplay):
         [tarefa] = self.servico.registrar_liberacoes_devidas()
         return tarefa
 
-    def registrar_pesada(self, tipo="simulacao", **parametros) -> AnalyticalTask:
+    def registrar_pesada(self, tipo="simulacao", limite_execucao_s=None, **parametros) -> AnalyticalTask:
         tarefa = nova_tarefa(tipo, "interface", parametros or {"cenario_id": "CEN-001"},
                              chave_idempotencia=f"{tipo}:teste:{uuid.uuid4().hex}", agora=self.relogio())
-        registrada, criada = self.repos.tarefas.enqueue(tarefa)
+        registrada, criada = self.repos.tarefas.enqueue(tarefa, limite_execucao_s=limite_execucao_s)
         self.assertTrue(criada)
         return registrada
 
@@ -498,6 +560,45 @@ class ContratoWorker(ApoioReplay):
         self.assertEqual(executor.iniciadas, [pesada.id, pesada.id])
         self.assertEqual(self.tarefa(pesada.id).tentativas, 2)
 
+    # -- limite de execução da pesada (TOP-06.b) ------------------------------------------------
+
+    def test_worker_pesada_excede_limite_interrompe_executor_e_falha_com_backoff(self):
+        pesada = self.registrar_pesada(limite_execucao_s=120)
+        executor = ExecutorManual()
+        worker = self.novo_worker(executor=executor, handlers={**HANDLERS, "simulacao": lambda r, t: None})
+        self.assertEqual(worker.run_once().pesada_iniciada, pesada.id)
+        self.relogio.avancar(seconds=120)                                    # no limite: ainda não excedido
+        self.assertIsNone(worker.run_once().pesada)
+        self.assertFalse(executor.interrompido)
+        self.assertEqual(self.tarefa(pesada.id).heartbeat_em, self.relogio())
+        self.relogio.avancar(seconds=1)
+        ciclo = worker.run_once()
+        self.assertTrue(executor.interrompido)                              # kill do filho no SubprocessExecutor
+        self.assertEqual((ciclo.pesada.tarefa_id, ciclo.pesada.estado, ciclo.pesada.erro),
+                         (pesada.id, "aguardando_nova_tentativa", "limite de execução excedido (120 s)"))
+        self.assertIsNone(ciclo.pesada_iniciada)                            # backoff: só depois de 10 s
+        self.assertEqual(self.tarefa(pesada.id).proxima_tentativa_em, self.relogio() + timedelta(seconds=10))
+        self.assertIn("tarefa.limite_excedido", self.log.eventos())
+        self.relogio.avancar(seconds=10)
+        self.assertEqual(worker.run_once().pesada_iniciada, pesada.id)      # nova tentativa, limite contado de novo
+        self.assertEqual(self.tarefa(pesada.id).tentativas, 2)
+        self.relogio.avancar(seconds=120)
+        self.assertIsNone(worker.run_once().pesada)
+
+    def test_worker_pesada_sem_limite_nao_e_interrompida(self):
+        pesada = self.registrar_pesada()                                     # limite_execucao_s = None
+        executor = ExecutorManual()
+        worker = self.novo_worker(executor=executor, handlers={**HANDLERS, "simulacao": lambda r, t: None})
+        self.assertEqual(worker.run_once().pesada_iniciada, pesada.id)
+        for _ in range(3):
+            self.relogio.avancar(hours=1)
+            self.assertIsNone(worker.run_once().pesada)
+        self.assertFalse(executor.interrompido)
+        self.assertEqual(self.tarefa(pesada.id).estado, "executando")
+        executor.estado = EstadoExecucao(situacao="concluida", tarefa_id=pesada.id,
+                                         resultado=ResultadoTarefa(resultado_ref="cenario:longo"))
+        self.assertEqual(worker.run_once().pesada.estado, "concluida")
+
 
 # --------------------------------------------------------------------------------------------------
 # Memória
@@ -531,6 +632,208 @@ class WorkerMemoriaTests(ContratoWorker, unittest.TestCase):
         [processada] = worker.run_once().leves
         self.assertEqual(processada.estado, "concluida")
         self.assertEqual(self.estado(replay_id).started_at, self.relogio())
+
+
+# --------------------------------------------------------------------------------------------------
+# SubprocessExecutor real (TOP-06.b)
+
+
+class WorkerSubprocessoTests(unittest.TestCase):
+    """`Worker` com o `SubprocessExecutor` real: filho `spawn`, `Pipe`, limite, kill e filho reiniciado."""
+
+    PRAZO_S = 60.0                     # espera máxima por um filho real (spawn e imports no Windows)
+
+    def setUp(self):
+        self.relogio = RelogioFalso(INICIO)
+        temporario = tempfile.TemporaryDirectory(prefix="aquagraph-top06b-")
+        self.addCleanup(temporario.cleanup)
+        base = Path(temporario.name)
+        self.dir_tarefas, self.dir_logs = base / "tarefas", base / "logs"
+        self.dir_tarefas.mkdir()
+        self.contexto = contexto_memoria(relogio=self.relogio)
+        self.log = CapturaLog()
+        logger = logging.getLogger("aquagraph")
+        antes = (logger.level, logger.propagate)
+        logger.addHandler(self.log)
+        logger.setLevel(logging.DEBUG)
+        logger.propagate = False
+
+        def restaurar():
+            logger.removeHandler(self.log)
+            logger.level, logger.propagate = antes
+
+        self.addCleanup(restaurar)
+
+    # -- auxiliares ----------------------------------------------------------------------------
+
+    def novo_executor(self, fabrica=None) -> SubprocessExecutor:
+        executor = SubprocessExecutor(diretorio_logs=self.dir_logs,
+                                      fabrica=fabrica or functools.partial(fabrica_de_teste, str(self.dir_tarefas)))
+        self.addCleanup(executor.encerrar)              # antes da limpeza do diretório (ordem inversa)
+        return executor
+
+    def novo_worker(self, executor) -> Worker:
+        return Worker(self.contexto, executor, executor_id="worker-1", relogio=self.relogio,
+                      handlers={**HANDLERS, "simulacao": simulacao_no_filho})
+
+    def publicar(self, tarefa) -> None:
+        """O que o filho lê pela porta (`get`) para este `tarefa_id`."""
+        (self.dir_tarefas / f"{tarefa.id}.pickle").write_bytes(pickle.dumps(tarefa))
+
+    def registrar(self, modo, *, limite_execucao_s=None, **parametros) -> AnalyticalTask:
+        tarefa = nova_tarefa("simulacao", "interface", {"modo": modo, **parametros}, agora=self.relogio(),
+                             chave_idempotencia=f"simulacao:teste:{uuid.uuid4().hex}")
+        registrada, criada = self.contexto.repos.tarefas.enqueue(tarefa, limite_execucao_s=limite_execucao_s)
+        self.assertTrue(criada)
+        self.publicar(registrada)
+        return registrada
+
+    def ate_desfecho(self, worker, tarefa_id) -> CicloWorker:
+        """Ciclos do worker (tempo real; o relógio injetado parado) até a pesada `tarefa_id` ter desfecho."""
+        prazo = time.monotonic() + self.PRAZO_S
+        while time.monotonic() < prazo:
+            ciclo = worker.run_once()
+            if ciclo.pesada is not None and ciclo.pesada.tarefa_id == tarefa_id:
+                return ciclo
+            time.sleep(0.05)
+        self.fail(f"sem desfecho da tarefa {tarefa_id} em {self.PRAZO_S} s")
+
+    def linhas_do_log(self, pid) -> list[dict]:
+        arquivo = arquivo_log_do_filho(self.dir_logs, pid)
+        if not arquivo.is_file():
+            return []
+        return [json.loads(linha) for linha in arquivo.read_text(encoding="utf-8").splitlines() if linha.strip()]
+
+    def ate_o_filho_receber(self, pid, tarefa_id) -> None:
+        prazo = time.monotonic() + self.PRAZO_S
+        while time.monotonic() < prazo:
+            if any(linha.get("evento") == "tarefa.iniciada" and linha.get("tarefa_id") == tarefa_id
+                   for linha in self.linhas_do_log(pid)):
+                return
+            time.sleep(0.05)
+        self.fail(f"o filho {pid} não recebeu a tarefa {tarefa_id} em {self.PRAZO_S} s")
+
+    # -- testes --------------------------------------------------------------------------------
+
+    def test_subprocesso_pesada_executada_no_filho_reutilizado_com_log_proprio(self):
+        executor = self.novo_executor()
+        self.assertIsInstance(executor, Executor)
+        pid_filho = executor.pid
+        self.assertNotEqual(pid_filho, os.getpid())
+        worker = self.novo_worker(executor)
+        primeira = self.registrar("ok", marca="da-fila")
+        # Pelo Pipe vai só o ID: o filho lê a tarefa pela porta e vê o que está lá, não o que o pai reivindicou.
+        self.publicar(replace(primeira, parametros={"modo": "ok", "marca": "lida-pelo-filho"}))
+        self.assertEqual(worker.run_once().pesada_iniciada, primeira.id)
+        ciclo = self.ate_desfecho(worker, primeira.id)
+        self.assertEqual((ciclo.pesada.estado, ciclo.pesada.resultado_ref),
+                         ("concluida", f"filho:{pid_filho}:lida-pelo-filho"))
+        segunda = self.registrar("ok", marca="segunda")
+        ciclo = self.ate_desfecho(worker, segunda.id)
+        self.assertEqual(ciclo.pesada.resultado_ref, f"filho:{pid_filho}:segunda")   # o mesmo filho, reutilizado
+        self.assertEqual((executor.pid, executor.reinicios), (pid_filho, 0))
+        for tarefa in (primeira, segunda):
+            self.assertEqual(self.contexto.repos.tarefas.get(tarefa.id).estado, "concluida")
+        # Log próprio do filho: um arquivo com o pid dele, com as duas tarefas; nenhum arquivo do pai.
+        self.assertEqual(sorted(p.name for p in self.dir_logs.iterdir()), [f"worker-filho-{pid_filho}.log"])
+        executadas = [(linha["tarefa_id"], linha["situacao"]) for linha in self.linhas_do_log(pid_filho)
+                      if linha.get("evento") == "tarefa.executada"]
+        self.assertEqual(executadas, [(primeira.id, "concluida"), (segunda.id, "concluida")])
+        self.assertTrue(all(linha["pid"] == pid_filho and linha["componente"] == "worker-filho"
+                            for linha in self.linhas_do_log(pid_filho)))
+
+    def test_subprocesso_pesada_excede_limite_filho_morto_e_reiniciado(self):
+        executor = self.novo_executor()
+        worker = self.novo_worker(executor)
+        longa = self.registrar("dormir", segundos=300, limite_execucao_s=120)
+        self.assertEqual(worker.run_once().pesada_iniciada, longa.id)
+        antigo, pid_antigo = executor.processo, executor.pid
+        self.ate_o_filho_receber(pid_antigo, longa.id)                     # o filho está executando a tarefa
+        self.relogio.avancar(seconds=120)
+        self.assertIsNone(worker.run_once().pesada)                        # no limite: segue
+        self.assertTrue(antigo.is_alive())
+        self.relogio.avancar(seconds=1)
+        ciclo = worker.run_once()
+        self.assertEqual((ciclo.pesada.tarefa_id, ciclo.pesada.estado, ciclo.pesada.erro),
+                         (longa.id, "aguardando_nova_tentativa", "limite de execução excedido (120 s)"))
+        self.assertFalse(antigo.is_alive())                                 # terminate()/kill do filho
+        self.assertIsNotNone(antigo.exitcode)
+        self.assertNotEqual(antigo.exitcode, 0)
+        self.assertNotEqual(executor.pid, pid_antigo)                       # filho novo
+        self.assertTrue(executor.processo.is_alive())
+        self.assertEqual(executor.reinicios, 1)
+        self.assertEqual(self.contexto.repos.tarefas.get(longa.id).proxima_tentativa_em,
+                         self.relogio() + timedelta(seconds=10))
+        eventos = self.log.eventos()
+        self.assertIn("tarefa.limite_excedido", eventos)
+        self.assertIn("executor.filho_reiniciado", eventos)
+        self.assertNotIn(longa.id, [linha.get("tarefa_id") for linha in self.linhas_do_log(pid_antigo)
+                                    if linha.get("evento") == "tarefa.executada"])   # não terminou no filho
+        depois = self.registrar("ok", marca="depois-do-kill")
+        ciclo = self.ate_desfecho(worker, depois.id)
+        self.assertEqual(ciclo.pesada.resultado_ref, f"filho:{executor.pid}:depois-do-kill")
+
+    @rastreia("CA-041", "TOP-06.b")
+    def test_subprocesso_filho_que_cai_falha_com_backoff_e_e_reiniciado(self):
+        executor = self.novo_executor()
+        worker = self.novo_worker(executor)
+        pid_antigo = executor.pid
+        tarefa = self.registrar("cair")
+        ciclo = self.ate_desfecho(worker, tarefa.id)
+        self.assertEqual((ciclo.pesada.estado, ciclo.pesada.tentativas), ("aguardando_nova_tentativa", 1))
+        self.assertEqual(ciclo.pesada.erro, "processo filho terminou inesperadamente (exitcode 3)")
+        self.assertNotEqual(executor.pid, pid_antigo)
+        self.assertEqual(executor.reinicios, 1)
+        self.assertIn("executor.filho_reiniciado", self.log.eventos())
+        # Corrigida a causa, a nova tentativa (depois do backoff) roda no filho novo.
+        self.publicar(replace(tarefa, parametros={"modo": "ok", "marca": "nova-tentativa"}))
+        self.relogio.avancar(seconds=10)
+        ciclo = self.ate_desfecho(worker, tarefa.id)
+        self.assertEqual((ciclo.pesada.estado, ciclo.pesada.tentativas, ciclo.pesada.resultado_ref),
+                         ("concluida", 2, f"filho:{executor.pid}:nova-tentativa"))
+
+    def test_subprocesso_erros_do_handler_no_filho_temporario_e_definitivo_sem_reiniciar(self):
+        executor = self.novo_executor()
+        worker = self.novo_worker(executor)
+        temporaria = self.registrar("erro")
+        self.relogio.avancar(seconds=1)
+        definitiva = self.registrar("definitivo")
+        ciclo = self.ate_desfecho(worker, temporaria.id)
+        self.assertEqual((ciclo.pesada.estado, ciclo.pesada.erro),
+                         ("aguardando_nova_tentativa", "OSError: disco cheio (simulado no filho)"))
+        ciclo = self.ate_desfecho(worker, definitiva.id)
+        self.assertEqual((ciclo.pesada.estado, ciclo.pesada.erro),
+                         ("falhou", "ErroDefinitivo: cenário inválido (no filho)"))
+        self.assertIsNone(self.contexto.repos.tarefas.get(definitiva.id).proxima_tentativa_em)
+        self.assertEqual(executor.reinicios, 0)                             # exceção do handler não derruba o filho
+
+    def test_subprocesso_fabrica_que_falha_vira_falha_temporaria_e_o_filho_sai(self):
+        executor = self.novo_executor(fabrica=fabrica_que_falha)
+        worker = self.novo_worker(executor)
+        antigo = executor.processo
+        tarefa = self.registrar("ok")
+        ciclo = self.ate_desfecho(worker, tarefa.id)
+        self.assertEqual(ciclo.pesada.estado, "aguardando_nova_tentativa")
+        self.assertEqual(ciclo.pesada.erro,
+                         "contexto do filho indisponível: RuntimeError: banco indisponível (simulado)")
+        antigo.join(self.PRAZO_S)
+        self.assertEqual(antigo.exitcode, 0)                                # sai para o pai subir outro
+        self.relogio.avancar(seconds=10)
+        ciclo = self.ate_desfecho(worker, tarefa.id)                        # nova tentativa: filho novo
+        self.assertEqual(ciclo.pesada.estado, "aguardando_nova_tentativa")
+        self.assertGreaterEqual(executor.reinicios, 1)
+        self.assertNotEqual(executor.processo, antigo)
+
+    def test_subprocesso_encerrar_para_o_filho_e_recusa_novas_tarefas(self):
+        executor = self.novo_executor()
+        processo = executor.processo
+        executor.encerrar()
+        self.assertFalse(processo.is_alive())
+        self.assertEqual(processo.exitcode, 0)                              # pedido de parada, sem kill
+        tarefa = nova_tarefa("simulacao", "interface", {}, chave_idempotencia="k", agora=self.relogio())
+        with self.assertRaisesRegex(RuntimeError, "encerrado"):
+            executor.iniciar(tarefa)
+        executor.encerrar()                                                 # idempotente
 
 
 # --------------------------------------------------------------------------------------------------
@@ -606,6 +909,21 @@ class PecasWorkerTests(unittest.TestCase):
         self.assertTrue(resumo.startswith("RuntimeError: linha 1 linha 2 x"))
         self.assertEqual(len(resumo), LIMITE_ERRO)
         self.assertNotIn("\n", resumo)
+
+    def test_executor_subprocesso_construcao_recusa_argumentos_invalidos_sem_subir_filho(self):
+        with self.assertRaises(ValueError):
+            SubprocessExecutor(diretorio_logs=" ")
+        with self.assertRaises(TypeError):
+            SubprocessExecutor(diretorio_logs=tempfile.gettempdir(), fabrica="não chamável")
+        with self.assertRaises(ValueError):
+            SubprocessExecutor(diretorio_logs=tempfile.gettempdir(), prazo_encerramento_s=0)
+
+    def test_executor_subprocesso_fabrica_padrao_recusa_perfil_memoria(self):
+        ambiente = {"AQUAGRAPH_PERFIL": "teste", "AQUAGRAPH_PERSISTENCIA": "memoria",
+                    "AQUAGRAPH_DIR_DADOS": str(Path(tempfile.gettempdir()) / "aquagraph-testes")}
+        sem_env = Path(tempfile.gettempdir()) / "aquagraph-testes-sem-env" / ".env"
+        with self.assertRaisesRegex(RuntimeError, "InlineExecutor"):
+            recursos_do_filho(ambiente, sem_env)
 
     def test_worker_construcao_recusa_argumentos_invalidos(self):
         contexto = contexto_memoria()
