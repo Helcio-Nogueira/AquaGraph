@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="168" height="36" viewBox="0 0 168 36" role="img" aria-label="AquaGraph">
+  <title>AquaGraph</title>
+  <path d="M16 3 C16 3 6 14.5 6 22 A10 10 0 0 0 26 22 C26 14.5 16 3 16 3 Z" fill="#22D3EE"/>
+  <g stroke="#04212B" stroke-width="1.6" stroke-linecap="round">
+    <line x1="11.5" y1="21" x2="20.5" y2="18.5"/>
+    <line x1="11.5" y1="21" x2="16" y2="27.5"/>
+    <line x1="20.5" y1="18.5" x2="16" y2="27.5"/>
+  </g>
+  <g fill="#04212B">
+    <circle cx="11.5" cy="21" r="2.2"/>
+    <circle cx="20.5" cy="18.5" r="2.2"/>
+    <circle cx="16" cy="27.5" r="2.2"/>
+  </g>
+  <text x="34" y="25" font-family="'Segoe UI', 'Source Sans Pro', 'Helvetica Neue', Arial, sans-serif" font-size="20" font-weight="700" letter-spacing="0.2"><tspan fill="#E6EDF5">Aqua</tspan><tspan fill="#22D3EE">Graph</tspan></text>
+</svg>

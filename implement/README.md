@@ -88,6 +88,16 @@ cada processo apaga os arquivos do seu componente com mais de 7 dias); o filho d
 vida a cada 5 s em `process_heartbeats`; `ReplayService.estado_operacional()` diz `processamento = "indisponivel"`
 quando o worker está há mais de `[operacao] worker_sem_sinal_s` (10 s) sem sinal (CA-042).
 
+Web App (TUI-02; cap. 4 §4.6.1 e §4.6.7; `src/ui/`): `python -B -m streamlit run src/ui/app.py --server.address
+127.0.0.1` a partir de `implement/` (o Streamlit só lê o tema de `<cwd>/.streamlit/config.toml`; fora de `implement/`,
+ou no perfil `dev` fora do loopback, a página para com a mensagem do motivo), ou `.\tools\aquagraph_dev.ps1 -Componente
+app` (login `aquagraph_app_login`, que só lê as views). Duas telas: "Monitoramento Operacional" (`/`) e "Simulação e
+Testes" (`/simulacao`, ainda placeholder). A faixa "Modo demonstração — telemetria simulada" mostra o estado da
+reprodução, `Amostra k de N`, `Dia N · HH:MM UTC` e o processamento, lidos de `ReplayService.estado_operacional()` num
+fragmento de 1 s; a interface monta o serviço só com a leitura restrita ao cursor e os sinais de vida, não tem controle
+algum para avaliadores (DEC-042) e recarregar a página (F5) não altera o cursor. Sem banco ou com o worker parado, a
+faixa mostra "Falha ao obter os dados da reprodução." ou "Processamento indisponível" (CA-042), nunca um zero.
+
 Regras: sempre `python -m …` a partir de `implement/`; `-B` em todo comando (sem `__pycache__` no
 OneDrive); a interface escuta só em `127.0.0.1`; no PowerShell 5.1, nada de `python -c` com aspas nem
 de arquivos gerados com `>`.

@@ -5,8 +5,11 @@ um arquivo único roda com `-p`. Este arquivo não é um teste (o `discover` só
 
 Conteúdo:
 - `rastreia` — decorador de rastreio (cap. 2 §2.8.3; `docs/testing.md` §7.1) [T00-12];
-- `contexto_memoria()` — `ContextoAplicacao` do perfil `memoria`, isolado do ambiente [T00-18];
+- `contexto_memoria()` — `ContextoAplicacao` do perfil `memoria`, isolado do ambiente [T00-18]; com `cursor=`,
+  já com a `reference-v1` importada e uma reprodução nesse cursor, sob o `RelogioAjustavel` [TUI-02];
 - `fixture()` — resolve uma fixture do catálogo pelo papel `FX-nn` (DEC-037) [T00-18];
+- `CasoUI` — base dos testes de UI com `AppTest`: limpa `st.cache_data`/`st.cache_resource` no `setUp` e abre o
+  `src/ui/app.py` por caminho absoluto, com o contexto injetado em `session_state` (cap. 2 §2.8.2) [TUI-02];
 - `CasoPostgres` e auxiliares do PostgreSQL local (`banco_pg`, `motivo_pg_indisponivel`, `pg_disponivel`,
   `migrar`, `remover_schema`, `contar_conexoes`) — banco `aquagraph_test`, schema temporário por classe,
   `NullPool` e `dispose()` (cap. 2 §2.6.7; DEC-026, itens 3, 4 e 6) [TOP-05].
@@ -103,14 +106,56 @@ CATALOGO_FIXTURES = REPOSITORIO / "mocks" / "catalogo_fixtures.json"   # criado 
 PADRAO_FIXTURE = re.compile(r"FX-\d{2}")
 
 
-def contexto_memoria(*, relogio=None, ambiente=None):
+class RelogioAjustavel:
+    """Relógio injetado (com timezone): devolve `agora` até o teste avançá-lo com `avancar(**timedelta)`."""
+
+    def __init__(self, inicio) -> None:
+        self.agora = inicio
+
+    def __call__(self):
+        return self.agora
+
+    def avancar(self, **intervalo):
+        from datetime import timedelta
+
+        self.agora += timedelta(**intervalo)
+        return self.agora
+
+
+SOLICITANTE_TESTE = "operador-teste"
+INSTANCIA_WORKER_TESTE = "worker-teste-1"
+_PREPARACOES: dict = {}                                    # preparação versionada carregada uma vez por processo
+
+
+def preparacao_versionada(caminho):
+    """`PreparacaoValidada` de `caminho` (a `reference-v1` versionada), carregada e validada uma vez por processo."""
+    from src.replay.preparacao import carregar_preparacao
+
+    chave = str(Path(caminho).resolve())
+    if chave not in _PREPARACOES:
+        _PREPARACOES[chave] = carregar_preparacao(Path(caminho))
+    return _PREPARACOES[chave]
+
+
+def sinal_do_worker(contexto, *, instancia=INSTANCIA_WORKER_TESTE):
+    """Grava um sinal de vida de worker no instante do relógio do contexto (processamento `ativo`; TOP-15)."""
+    agora = contexto.relogio()
+    contexto.repos.heartbeats.beat("worker", instancia, agora, pid=1, host="teste", iniciado_em=agora)
+
+
+def contexto_memoria(*, relogio=None, ambiente=None, cursor=None, worker_ativo=True):
     """`ContextoAplicacao` do perfil `memoria` (cap. 2 §2.6.7), sem banco e sem depender da máquina.
 
     A configuração vem só de `ambiente` (sobre os padrões abaixo), nunca de `os.environ` nem do
     `implement/.env`: `AQUAGRAPH_PERFIL=teste`, `AQUAGRAPH_PERSISTENCIA=memoria` e
     `AQUAGRAPH_DIR_DADOS` num diretório temporário (não é criado). `relogio` (padrão: UTC atual)
-    é injetado nos repositórios. Os repositórios nascem vazios; cada fatia que precisar de estado
-    inicial (ex.: `cursor=` do replay, TNET3-09/TUI-02) amplia esta função.
+    é injetado nos repositórios. Sem `cursor`, os repositórios nascem vazios.
+
+    `cursor=k` (TUI-02; cap. 2 §2.8.2: `contexto_memoria(cursor=24)`): importa a `reference-v1` versionada
+    (`config.preparacao`, 169 amostras) e cria uma reprodução pelo `ReplayService`, com relógio injetado
+    (`RelogioAjustavel` em 2026-11-03T12:00Z, se `relogio` não vier): `k = -1` deixa a execução `pendente`;
+    `k >= 0` a inicia e libera até a amostra `k` (uma por minuto de relógio, como o tick do worker). O relógio fica
+    parado em `início + k min`. `worker_ativo` grava um sinal de worker nesse instante (processamento `ativo`).
     """
     from src.bootstrap import agora_utc, criar_contexto
     from src.config import carregar_configuracao
@@ -123,7 +168,33 @@ def contexto_memoria(*, relogio=None, ambiente=None):
     }
     sem_env = Path(tempfile.gettempdir()) / "aquagraph-testes-sem-env" / ".env"   # nunca existe
     config = carregar_configuracao(variaveis, sem_env)
-    return criar_contexto(config, relogio=relogio or agora_utc)
+    if cursor is None:
+        return criar_contexto(config, relogio=relogio or agora_utc)
+
+    from datetime import datetime, timezone
+    from src.services.replay_service import ReplayService
+
+    relogio = relogio or RelogioAjustavel(datetime(2026, 11, 3, 12, 0, tzinfo=timezone.utc))
+    if not hasattr(relogio, "avancar"):
+        raise TypeError("contexto_memoria(cursor=…) exige um relógio com avancar(**timedelta)")
+    contexto = criar_contexto(config, relogio=relogio)
+    preparacao = preparacao_versionada(config.preparacao)
+    if not isinstance(cursor, int) or isinstance(cursor, bool) or not -1 <= cursor < preparacao.sample_count:
+        raise ValueError(f"cursor deve estar entre -1 e {preparacao.sample_count - 1}")
+    contexto.repos.preparacoes.importar(preparacao)
+    servico = ReplayService(contexto.repos, relogio=relogio, regras=contexto.regras)
+    replay_id = servico.criar(preparacao.id, solicitado_por=SOLICITANTE_TESTE)
+    if cursor >= 0:
+        servico.aplicar_controle(replay_id, "iniciar", solicitado_por=SOLICITANTE_TESTE)
+        if cursor > 0:
+            relogio.avancar(minutes=cursor)
+            servico.liberar(replay_id)
+        obtido = contexto.repos.replay.obter(replay_id).cursor
+        if obtido != cursor:
+            raise AssertionError(f"contexto_memoria: cursor {obtido}, esperado {cursor}")
+    if worker_ativo:
+        sinal_do_worker(contexto)
+    return contexto
 
 
 def fixture(papel, *, catalogo=None):
@@ -406,3 +477,34 @@ class CasoPostgres(unittest.TestCase):
         engine = criar_engine(dataclasses.replace(self.banco, **ajustes))
         self.engines.append(engine)
         return engine
+
+
+# --------------------------------------------------------------------------------------------------
+# Testes de UI com AppTest (TUI-02; cap. 2 §2.8.2; cap. 4 §4.10; docs/testing.md §5.1)
+
+APP_UI = IMPLEMENT / "src" / "ui" / "app.py"
+PRAZO_APPTEST_S = 30
+
+
+class CasoUI(unittest.TestCase):
+    """Base dos testes de UI (perfil `memoria`, sem PostgreSQL).
+
+    `setUp` limpa `st.cache_data` e `st.cache_resource`: o cache é global ao processo, e o AppTest roda todos os
+    testes no mesmo processo. `app(contexto)` abre `src/ui/app.py` por caminho absoluto (caminhos relativos seriam
+    resolvidos contra o arquivo de teste) e injeta o contexto em `session_state["_aquagraph_contexto"]`.
+    """
+
+    def setUp(self):
+        super().setUp()
+        import streamlit as st
+
+        st.cache_data.clear()
+        st.cache_resource.clear()
+
+    def app(self, contexto=None):
+        from streamlit.testing.v1 import AppTest
+
+        at = AppTest.from_file(str(APP_UI), default_timeout=PRAZO_APPTEST_S)
+        if contexto is not None:
+            at.session_state["_aquagraph_contexto"] = contexto
+        return at

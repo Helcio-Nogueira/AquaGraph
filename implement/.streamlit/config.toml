@@ -1,0 +1,57 @@
+# implement/.streamlit/config.toml — tema e execução do AquaGraph (Streamlit 1.66.1)
+[server]
+address = "127.0.0.1"          # só local; sem isso o servidor escuta em todas as interfaces (verificado). Container: flag na partida
+headless = true
+runOnSave = false
+
+[client]
+toolbarMode = "viewer"         # esconde opções de desenvolvedor para avaliadores
+showErrorDetails = "none"      # desenvolvimento: --client.showErrorDetails=full
+
+[browser]
+gatherUsageStats = false
+
+[theme]
+base = "dark"
+primaryColor = "#22D3EE"
+backgroundColor = "#0B1424"
+secondaryBackgroundColor = "#101C2E"
+textColor = "#E6EDF5"
+linkColor = "#7DD3FC"
+borderColor = "#4A6A8A"
+dataframeBorderColor = "#1F3045"
+dataframeHeaderBackgroundColor = "#152438"
+showWidgetBorder = true
+showSidebarBorder = true
+baseRadius = "medium"
+font = "sans-serif"
+baseFontSize = 15
+headingFontSizes = ["1.6rem", "1.25rem", "1.05rem"]
+metricValueFontSize = "1.75rem"
+redColor = "#EF4444"
+redBackgroundColor = "#382332"
+redTextColor = "#FCA5A5"
+orangeColor = "#F97316"
+orangeBackgroundColor = "#3A2C2A"
+orangeTextColor = "#FDBA74"
+yellowColor = "#EAB308"
+yellowBackgroundColor = "#373727"
+yellowTextColor = "#FDE047"
+greenColor = "#22C55E"
+greenBackgroundColor = "#133A37"
+greenTextColor = "#86EFAC"
+blueColor = "#38BDF8"
+blueBackgroundColor = "#173952"
+blueTextColor = "#7DD3FC"
+violetColor = "#A78BFA"
+violetBackgroundColor = "#2B3053"
+violetTextColor = "#C4B5FD"
+grayColor = "#64748B"
+grayBackgroundColor = "#1F2C3F"
+grayTextColor = "#CBD5E1"
+chartCategoricalColors = ["#38BDF8", "#CBD5E1", "#A78BFA", "#2DD4BF", "#F472B6", "#818CF8"]
+chartSequentialColors = ["#1D4ED8", "#2563EB", "#3B82F6", "#0EA5E9", "#38BDF8", "#22D3EE", "#67E8F9", "#A5F3FC", "#CFFAFE", "#ECFEFF"]
+
+[theme.sidebar]
+backgroundColor = "#08101D"
+secondaryBackgroundColor = "#101C2E"
