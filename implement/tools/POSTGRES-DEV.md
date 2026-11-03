@@ -38,20 +38,29 @@ cluster e credenciais existentes. Não executa initdb nem troca senhas.
 ```powershell
 .\tools\postgres_dev.ps1 -Action Status
 .\tools\postgres_dev.ps1 -Action Check
-.\tools\verify_postgres_dev.ps1
+# -Output é obrigatório e não tem padrão (DEC-026); ver "Segunda máquina":
+.\tools\verify_postgres_dev.ps1 -Output data\environment\postgres-dev-validation-<maquina>.json
 .\tools\postgres_dev.ps1 -Action Stop
 .\tools\postgres_dev.ps1 -Action Start
-# Executar somente SQL revisado para este banco de desenvolvimento:
+# Executar somente SQL revisado para este banco de desenvolvimento (como aquagraph_dev):
 .\tools\postgres_dev.ps1 -Action Sql -SqlFile caminho\arquivo.sql
+# SQL administrativo revisado como superusuário local (aquagraph_admin), só com o interruptor:
+.\tools\postgres_dev.ps1 -Action Sql -SqlFile caminho\arquivo.sql -AsAdmin
 ```
 
+Check e Sql conectam como `aquagraph_dev`, sem superusuário. O superusuário
+`aquagraph_admin` só é usado com `-Action Sql -AsAdmin`, que emite um aviso;
+`-AsAdmin` com qualquer outra ação é recusado (DEC-026, item 4).
+
 Check verifica conexão, versão, restrição de escuta, UTF-8, UTC e privilégios.
+Falha (saída 1) se a versão não for 17.11, a escuta não for `127.0.0.1`, a porta
+não for a do `runtime.json` ou o usuário tiver superuser, createdb ou createrole.
 Cria uma tabela temporária, grava, lê e faz rollback; não modifica tabelas de produto.
 Não há driver Python configurado, tabelas de replay, worker ou agendador ainda.
 O contrato de preparo/relógio registrado em `contracts/replay-temporal.md` continua
 distinto da comprovação da persistência e das consultas operacionais restritas.
 
-## Resultado observado em 2026-11-01
+## Resultado observado em 2026-11-01 (máquina do PO)
 
 PostgreSQL 17.11 em 127.0.0.1:55432, UTF8, UTC e SCRAM-SHA-256 confirmados.
 Usuário sem superuser/createdb/createrole. Conexão, gravação/leitura, rollback,
@@ -66,3 +75,38 @@ Nenhuma credencial foi copiada para o projeto.
 Durante o setup foi corrigida a espera do lançador PowerShell: agora aguarda
 somente pg_ctl e confirma o status do servidor. A retomada preservou o cluster.
 O teste de senha inválida trata a falha esperada e retorna sucesso ao verificá-la.
+
+## Segunda máquina
+
+Cada máquina de desenvolvimento tem a própria instância e a própria evidência
+(DEC-026). `data/environment/postgres-dev-validation.json` é a evidência da
+máquina do PO e **nunca** é sobrescrito: `verify_postgres_dev.ps1` recusa esse
+nome sempre, mesmo com `-Force`, antes de qualquer conexão.
+
+1. Instalar com `.\tools\setup_postgres_dev.ps1` (mesmos parâmetros da DEC-018;
+   recusa reinicializar uma instância existente).
+2. Ligar com `.\tools\postgres_dev.ps1 -Action Start` (não inicia com o Windows)
+   e conferir com `-Action Check`.
+3. Gerar a evidência da máquina num arquivo próprio, a partir de `implement/`:
+
+   ```powershell
+   .\tools\verify_postgres_dev.ps1 -Output data\environment\postgres-dev-validation-<maquina>.json
+   ```
+
+   `-Output` não tem padrão e precisa ficar dentro do diretório atual. Um destino
+   que já existe é recusado (saída 1, nada escrito); `-Force` só serve para
+   regenerar a evidência da própria máquina. A gravação sem `-Force` usa
+   criação exclusiva, de modo que nenhum arquivo existente é sobrescrito.
+4. A evidência registra a configuração do servidor, os sockets em escuta na
+   porta 55432 (todos em `127.0.0.1`; CA-048 local), o smoke test com rollback e
+   a rejeição de senha inválida. Não contém senhas, pgpass, DPAPI nem caminhos
+   locais das credenciais.
+
+### Máquina `lucas` (2026-11-02)
+
+Instância 17.11 instalada em 2026-11-02 por `setup_postgres_dev.ps1`
+(`runtime.json`: `installed_at_utc` 2026-11-02T16:04:16Z, loopback, sem serviço
+Windows, smoke test aprovado; SHA-256 do ZIP igual ao acima). Verificada na
+TOP-03: `postgres_dev.ps1 -Action Check` aprovado (17.11 em 127.0.0.1:55432,
+`aquagraph_dev` sem superuser, createdb ou createrole) e evidência sanitizada
+em `data/environment/postgres-dev-validation-lucas.json`.
