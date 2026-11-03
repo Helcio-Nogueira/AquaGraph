@@ -4,12 +4,12 @@
 |---|---|
 | **Identificador** | F11 (trilha transversal; prefixo de tarefa **TNET3**, mantido — DEC-041, item 8) |
 | **Nome** | Preparação, persistência e reprodução temporal determinística da Net3 |
-| **Status** | Especificada (TNET3-05, 2026-11-02). Feitas: TNET3-01 (registro retroativo), TNET3-03 e TNET3-06. Parciais: TNET3-02 e TNET3-04. Planejadas: TNET3-07…TNET3-12 (`tasks.md`) |
+| **Status** | Especificada (TNET3-05, 2026-11-02). Feitas: TNET3-01 (registro retroativo), TNET3-03, TNET3-06 e TNET3-07. Parciais: TNET3-02 e TNET3-04. Planejadas: TNET3-08…TNET3-12 (`tasks.md`) |
 | **Responsável** | Simulação e Análise + Dados e Integração (por tarefa, em `tasks.md`) |
 | **Requisitos Relacionados** | **RF-016** (reprodução no tempo simulado), **RF-012** (preparação e experimentos Net3 sem alterar a referência); também RF-014 (CA-040, CA-041), RNF-007, RNF-009, RNF-010, RNF-013, RNF-014 |
 | **Critérios Canônicos** | **CA-019**, **CA-021**; também CA-017 (parte TNET3-02), CA-040 (preparação), CA-041 (parte do replay), CA-051, CA-052 |
 | **Decisões** | DEC-015, DEC-016, DEC-017 (aceitas); DEC-030, DEC-035, DEC-040, DEC-041, DEC-042, DEC-043 (provisórias — aguardam ratificação do PO, PND-020); DEC-026 (PostgreSQL local) |
-| **Fonte normativa** | `contracts/replay-temporal.md` (v1, 2026-11-01; a v2 entra na TNET3-07, DEC-041) e `docs/implantacao.md` §5.1–§5.2; desenho em `docs/plano/02-arquitetura.md` §2.5.3, §2.5.6 e §2.6 |
+| **Fonte normativa** | `contracts/replay-temporal.md` (v2, 2026-11-02, TNET3-07, DEC-041; v1 de 2026-11-01) e `docs/implantacao.md` §5.1–§5.2; desenho em `docs/plano/02-arquitetura.md` §2.5.3, §2.5.6 e §2.6 |
 
 > Os caminhos `src/…`, `tests/…` e `tools/…` desta spec são relativos a `implement/` (DEC-024).
 
@@ -45,7 +45,7 @@ e as análises enxergam é limitado ao **cursor** da reprodução: nenhuma amost
 | Núcleo determinístico do relógio | TNET3-04 | **Parcial** (`src/replay/clock.py`, `test_replay_clock.py`, 6 testes); falta reidratação, `falhar`, `encerrar` e parâmetros explícitos (M2) |
 | Esta spec, plano e tarefas | TNET3-05 | Esta tarefa (M1) |
 | Padrões seguros dos utilitários Net3 | TNET3-06 | Concluída (M1) |
-| Esquema PostgreSQL do replay | TNET3-07 | Planejada (M1) |
+| Esquema PostgreSQL do replay | TNET3-07 | Concluída (M1; revisão `0001_replay_temporal`) |
 | Importação transacional e append-only | TNET3-08 | Planejada (M1) |
 | Serviço transacional do replay | TNET3-09 | Planejada (M2) |
 | Consultas restritas ao cursor | TNET3-10 | Planejada (M2) |

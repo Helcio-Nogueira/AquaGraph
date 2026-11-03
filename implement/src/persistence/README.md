@@ -52,7 +52,7 @@ $env:AQUAGRAPH_EXIGIR_PG = "1"; python -B -m unittest discover -s tests -p test_
   `env.py` conecta pelo `criar_engine` como o dono `aquagraph_dev`, sem `SET ROLE`, cria o schema
   antes da tabela de versão e aceita `-x schema=<nome>`.
 - `postgres/tabelas.py`: `metadata` com as `sa.Table` que espelham as revisões, sem `schema=` (o
-  schema vem do `search_path`). Vazio na TOP-05; cada revisão que cria ou altera tabela o atualiza
+  schema vem do `search_path`). Vazio na TOP-05; desde a TNET3-07, as 7 tabelas da 0001; cada revisão que cria ou altera tabela o atualiza
   no mesmo commit, e o `test_pg_migracoes` compara colunas e chave primária com o banco.
 - Papéis NOLOGIN (`aquagraph_app`, `aquagraph_worker`, `aquagraph_prep`) e o banco `aquagraph_test`
   vêm de `tools/db_bootstrap.py`; o login `aquagraph_app_login` e o `pgpass-processos.conf`, de
@@ -62,6 +62,27 @@ $env:AQUAGRAPH_EXIGIR_PG = "1"; python -B -m unittest discover -s tests -p test_
 
 ```powershell
 $env:AQUAGRAPH_EXIGIR_PG = "1"; python -B -m unittest discover -s tests -p test_pg_migracoes.py -v
+```
+
+## Esquema do replay — TNET3-07
+
+- Revisão `migrations/versions/0001_replay_temporal.py` (DDL de `docs/plano/02-arquitetura.md` §2.6.2;
+  `contracts/replay-temporal.md` v2; DEC-041): 7 tabelas (`hydraulic_preparations`, `hydraulic_samples`,
+  `hydraulic_node_results`, `hydraulic_link_results`, `replay_runs`, `replay_releases`,
+  `replay_transitions`), espelhadas em `postgres/tabelas.py`.
+- Função imutável `id_canonico(tipo, nativo)` (DEC-030) e 5 views com `security_barrier`
+  (`v_replay_estado`, `v_replay_ativo`, `v_amostras_liberadas`, `v_resultados_nos_liberados`,
+  `v_resultados_ligacoes_liberados`); as de resultados filtram `sample_index <= cursor` e expõem o ID
+  canônico ao lado do nativo.
+- Gatilhos append-only (`impedir_alteracao`) nas `hydraulic_*` e em `replay_transitions`.
+- Grants (cap. 2 §2.6.4): `aquagraph_app` só lê as views; `aquagraph_worker` lê as `hydraulic_*` e
+  escreve o replay (em `replay_releases`, UPDATE só de `ingested_at`/`analyzed_at`); `aquagraph_prep`
+  lê e insere nas `hydraulic_*`.
+- Ainda não há repositório que use essas tabelas: a importação é da TNET3-08 e as consultas, da
+  TNET3-09/TNET3-10.
+
+```powershell
+$env:AQUAGRAPH_EXIGIR_PG = "1"; python -B -m unittest discover -s tests -p test_pg_replay_views.py -v
 ```
 
 # DataStore — T01-09

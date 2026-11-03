@@ -9,7 +9,7 @@
   schema `t_<classe>_<uuid8>` do `aquagraph_test`; reaplicar não muda o catálogo (mesmos OIDs); a
   tabela de versão fica no próprio schema; no `--sql`, o `CREATE SCHEMA` sai antes dela.
 - **Espelho** (`src/persistence/postgres/tabelas.py`): colunas (nome, ordem, tipo, nulabilidade) e chave
-  primária do banco = `sa.Table`. Na TOP-05 ainda não há revisão (a 0001 vem na TNET3-07): uma revisão
+  primária do banco = `sa.Table`. Desde a TNET3-07, as 7 tabelas da `0001_replay_temporal`; uma revisão
   sintética, num diretório de scripts temporário com cópias do `env.py` e do `script.py.mako`, prova o
   ciclo completo e que a comparação acusa divergências plantadas.
 
@@ -20,6 +20,7 @@ import contextlib
 import importlib.util
 import io
 from pathlib import Path
+import re
 import shutil
 import tempfile
 import textwrap
@@ -98,7 +99,9 @@ def metadata_da_amostra(**trocas) -> sa.MetaData:
 
 
 def _tipo(texto: str) -> str:
-    return " ".join(texto.lower().replace("varchar", "character varying").split())
+    """Grafia única do tipo: `format_type` (banco) e o DDL compilado pelo SQLAlchemy (espelho)."""
+    texto = texto.lower().replace("varchar", "character varying")
+    return " ".join(re.sub(r"\bchar\(", "character(", texto).split())      # CHAR(64) = character(64)
 
 
 def divergencias_do_esquema(metadata: sa.MetaData, conexao, schema: str) -> list[str]:
@@ -267,7 +270,7 @@ class MigracoesTests(CasoPostgres):
         self.assertIsNotNone(versao)
         self.assertEqual(dono_versao, self.runtime["user"])
         self.assertIsNone(no_public)
-        self.assertEqual(gravadas, cabecas)                       # na TOP-05: nenhuma revisão (set())
+        self.assertEqual(gravadas, cabecas)                       # desde a TNET3-07: {'0001'}
         self.assertEqual(caminho, self.schema)
 
     @rastreia("RNF-009", "TOP-05")
