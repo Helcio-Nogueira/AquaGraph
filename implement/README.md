@@ -66,6 +66,17 @@ Web App: `aquagraph_app_login`, sem papel) e `--server.address 127.0.0.1` no app
 só sobe quando `src\ui\app.py` existir (TUI-02). Antes de subir os processos, o schema do `aquagraph_dev` precisa
 estar em head (`alembic upgrade head`; desde a TOP-15, `0002a`, com a view `v_status_sistema`).
 
+Controle do replay (TOP-07; DEC-042; `tools/replay_ctl.py`): só o operador da demonstração controla, e os comandos
+apenas registram tarefas `controle_replay` — quem aplica é o worker. `iniciar [--cenario net3-reference-v1 |
+--preparacao DIR]` cria uma execução nova (novo ID) sobre a preparação importada, depois de conferi-la com o artefato
+versionado (status `passed`, SHA-256 dos arquivos, hash da rede e do manifesto, linhas): se não conferir, a execução
+nasce em `falhou`, com o motivo, e nada é pedido (DEC-041, item 4a). `pausar`, `retomar` e `encerrar [--replay-id R]`
+valem para a execução ativa; comando incompatível com o estado é recusado sem registrar. `--aguardar S` espera a
+aplicação pelo worker e, se ele recusar, mostra o erro da tarefa e o estado atual. `status [--replay-id R]` mostra
+estado, cursor, instante simulado, liberações, processamento (heartbeat do worker) e o último pedido; `listar`, as
+execuções. Usuário `aquagraph_dev` com o papel `aquagraph_worker`; o superusuário e o login do Web App (que só lê) são
+recusados. Saída 0 = feito, 1 = recusado, 2 = erro de uso, configuração ou banco; a última linha é um JSON.
+
 Logs e sinais de vida (TOP-15; cap. 2 §2.7.3; `src/observabilidade.py`): worker e agendador gravam uma linha JSON por
 registro (`ts` UTC, `nivel`, `componente`, `pid`, `evento`, `tarefa_id`, `replay_id`, `cenario_id`, `duracao_ms`,
 `mensagem` e os demais campos do evento) no stdout — que o lançador anexa ao `lancador-<componente>.log` — e no
