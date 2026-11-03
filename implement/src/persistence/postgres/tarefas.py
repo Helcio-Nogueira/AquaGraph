@@ -6,15 +6,19 @@ Camada "persistência (implementações)" (cap. 2 §2.3.1): `sqlalchemy` Core e 
 
 `TarefasPostgres` — `TaskRepository` (`src/persistence/ports.py`). Cada operação é **uma** transação curta, sem
 transação aberta durante o processamento da tarefa:
-- `enqueue`: `INSERT … ON CONFLICT (chave_idempotencia) DO NOTHING RETURNING` + o evento de registro; sem linha
-  devolvida, a tarefa existente é lida pela chave (`(existente, False)`). Duas chamadas simultâneas com a mesma chave
-  se serializam no índice único: a segunda espera a primeira e devolve a existente. PK repetida com outra chave ->
-  `TarefaJaRegistrada`. Funciona com o papel do Web App (`aquagraph_app`: SELECT e INSERT em `analytical_tasks`,
-  INSERT em `analytical_task_events`).
+- `enqueue`: `INSERT … ON CONFLICT (chave_idempotencia) DO NOTHING RETURNING`; o evento de registro é gravado pelo
+  gatilho `analytical_tasks_evento_de_registro` da revisão `0002b` (REV-M2.a, achado A2: o Web App não tem INSERT em
+  `analytical_task_events`). Sem linha devolvida, a tarefa existente é lida pela chave (`(existente, False)`). Duas
+  chamadas simultâneas com a mesma chave se serializam no índice único: a segunda espera a primeira e devolve a
+  existente. PK repetida com outra chave -> `TarefaJaRegistrada`. Funciona com o login do Web App (`aquagraph_app`:
+  SELECT e INSERT em `analytical_tasks`), que pela RLS da `0002b` só registra o pedido `controle_replay` da UI.
 - `claim`: `SELECT … ORDER BY prioridade DESC, criada_em, id LIMIT 1 FOR UPDATE SKIP LOCKED` da próxima tarefa
   reivindicável, transição pura `reivindicar` (`src/domain/tarefas.py`) e `UPDATE` + evento, na mesma transação:
   duas reivindicações simultâneas nunca pegam a mesma tarefa, e uma linha bloqueada por outra transação é pulada,
-  sem espera (CA-037).
+  sem espera (CA-037). Uma linha que não vira `AnalyticalTask` ou que não pode ser reivindicada (REV-M2.a, achado A3:
+  "registro inválido") vai para `falhou` na própria transação, com um evento e o log `tarefa.registro_invalido`, e a
+  reivindicação segue para a próxima: a fila não fica envenenada.
+- `list_recent`: pula, com o mesmo log, a linha que não vira `AnalyticalTask`.
 - `complete`, `fail`, `cancel`: `SELECT … FOR UPDATE` da tarefa, transição pura e `UPDATE` + evento.
 - `heartbeat`: um `UPDATE … WHERE estado = 'executando' AND executor_id = :executor` (sem evento).
 - `recover_abandoned`: `SELECT … WHERE estado = 'executando' AND heartbeat_em <= agora - prazo FOR UPDATE SKIP
@@ -33,6 +37,7 @@ login do Web App também lê — a tabela-base fica fora do alcance dele (cap. 2
 
 from collections.abc import Mapping
 from datetime import datetime, timedelta
+import logging
 
 import psycopg
 import sqlalchemy as sa
@@ -42,6 +47,7 @@ from sqlalchemy.engine import Connection, Engine
 from src.domain import tarefas as fila
 from src.domain.tarefas import (
     AnalysisArtifact, AnalyticalTask, ArtefatoJaRegistrado, EventoTarefa, TarefaInexistente, TarefaJaRegistrada,
+    TransicaoTarefaInvalida,
 )
 from src.persistence.ports import SinalProcesso, conferir_limite_execucao, conferir_tipos
 from src.persistence.postgres import tabelas
@@ -49,12 +55,17 @@ from src.persistence.postgres import tabelas
 
 VIOLACAO_UNICIDADE = "23505"
 CHAVE_PRIMARIA_TAREFAS = "analytical_tasks_pkey"
+REGISTRO_INVALIDO = "registro inválido"
+"""Início do `erro_resumido` de uma linha que o claim leva a `falhou` sem executá-la (REV-M2.a, achado A3)."""
+LIMITE_ERRO_RESUMIDO = 500
 
 _T = tabelas.analytical_tasks
 _E = tabelas.analytical_task_events
 _A = tabelas.analysis_artifacts
 _H = tabelas.process_heartbeats
 _CAMPOS_TAREFA = tuple(campo for campo in _T.c.keys() if campo != "limite_execucao_s")
+
+log = logging.getLogger("aquagraph.fila")
 
 
 def _exigir_engine(engine: object) -> Engine:
@@ -85,13 +96,30 @@ class TarefasPostgres:
     # -- auxiliares ----------------------------------------------------------------------------
 
     @staticmethod
-    def _evento(conexao: Connection, antes: AnalyticalTask | None, depois: AnalyticalTask, em: datetime) -> None:
-        """Evento da transição, com `seq` = último + 1 (sob o bloqueio da linha da tarefa)."""
-        seq = 1 if antes is None else conexao.execute(
-            sa.select(sa.func.coalesce(sa.func.max(_E.c.seq), 0) + 1).where(_E.c.tarefa_id == depois.id)).scalar_one()
+    def _seq_seguinte(conexao: Connection, tarefa_id: str) -> int:
+        """`seq` do próximo evento da tarefa: o último + 1 (sob o bloqueio da linha da tarefa)."""
+        return conexao.execute(sa.select(sa.func.coalesce(sa.func.max(_E.c.seq), 0) + 1)
+                               .where(_E.c.tarefa_id == tarefa_id)).scalar_one()
+
+    def _evento(self, conexao: Connection, antes: AnalyticalTask, depois: AnalyticalTask, em: datetime) -> None:
+        """Evento de uma transição (o de registro é do gatilho da `0002b`)."""
         conexao.execute(sa.insert(_E).values(
-            tarefa_id=depois.id, seq=seq, de=None if antes is None else antes.estado, para=depois.estado, em=em,
-            executor_id=depois.executor_id, detalhe=fila.detalhe_do_evento(antes, depois)))
+            tarefa_id=depois.id, seq=self._seq_seguinte(conexao, depois.id), de=antes.estado, para=depois.estado,
+            em=em, executor_id=depois.executor_id, detalhe=fila.detalhe_do_evento(antes, depois)))
+
+    def _descartar_invalida(self, conexao: Connection, linha: Mapping, erro: Exception, agora: datetime) -> None:
+        """Linha reivindicável que não vira `AnalyticalTask` (ou não pode ser reivindicada): `falhou` sem execução,
+        com o motivo em `erro_resumido` e um evento, na transação do claim (REV-M2.a, achado A3). Os CHECKs da 0002 e
+        da 0002b aceitam o resultado: `falhou` com `concluida_em`, `erro_resumido` e sem `proxima_tentativa_em`."""
+        motivo = " ".join(f"{REGISTRO_INVALIDO}: {type(erro).__name__}: {erro}".split())[:LIMITE_ERRO_RESUMIDO]
+        tarefa_id = linha["id"]
+        conexao.execute(sa.update(_T).where(_T.c.id == tarefa_id).values(
+            estado="falhou", concluida_em=agora, proxima_tentativa_em=None, erro_resumido=motivo))
+        conexao.execute(sa.insert(_E).values(
+            tarefa_id=tarefa_id, seq=self._seq_seguinte(conexao, tarefa_id), de=linha["estado"], para="falhou",
+            em=agora, executor_id=None, detalhe=motivo))
+        log.warning("registro inválido na fila levado a falhou", extra={
+            "evento": "tarefa.registro_invalido", "tarefa_id": tarefa_id, "tipo": linha["tipo"], "erro": motivo})
 
     def _gravar(self, conexao: Connection, antes: AnalyticalTask, depois: AnalyticalTask,
                 em: datetime) -> AnalyticalTask:
@@ -133,8 +161,7 @@ class TarefasPostgres:
                         existente = conexao.execute(self._selecionar().where(
                             _T.c.chave_idempotencia == tarefa.chave_idempotencia)).mappings().one()
                         return _tarefa(existente), False
-                    registrada = _tarefa(linha)
-                    self._evento(conexao, None, registrada, registrada.criada_em)
+                    registrada = _tarefa(linha)                    # o evento de registro vem do gatilho (0002b)
             except sa.exc.IntegrityError as erro:
                 driver = _erro_do_driver(erro)
                 if (driver is not None and driver.sqlstate == VIOLACAO_UNICIDADE
@@ -154,12 +181,22 @@ class TarefasPostgres:
             consulta = consulta.where(_T.c.tipo.in_(sorted(tipos)))
         consulta = (consulta.order_by(_T.c.prioridade.desc(), _T.c.criada_em, _T.c.id).limit(1)
                     .with_for_update(skip_locked=True))
-        with self._engine.connect() as conexao, conexao.begin():
-            linha = conexao.execute(consulta).mappings().one_or_none()
-            if linha is None:
-                return None
-            atual = _tarefa(linha)
-            return self._gravar(conexao, atual, fila.reivindicar(atual, executor_id, agora), agora)
+        while True:              # cada volta leva uma linha inválida a `falhou` (sai da fila) ou devolve o resultado
+            with self._engine.connect() as conexao, conexao.begin():
+                linha = conexao.execute(consulta).mappings().one_or_none()
+                if linha is None:
+                    return None
+                try:
+                    atual = _tarefa(linha)
+                except (ValueError, TypeError) as erro:     # a linha não vira AnalyticalTask
+                    self._descartar_invalida(conexao, linha, erro, agora)
+                    continue
+                try:
+                    reivindicada = fila.reivindicar(atual, executor_id, agora)
+                except TransicaoTarefaInvalida as erro:     # ex.: aguardando sem tentativas restantes
+                    self._descartar_invalida(conexao, linha, erro, agora)
+                    continue
+                return self._gravar(conexao, atual, reivindicada, agora)
 
     def heartbeat(self, tarefa_id: str, executor_id: str, agora: datetime) -> bool:
         fila.exigir_agora(agora)
@@ -203,7 +240,16 @@ class TarefasPostgres:
         fila.exigir_limite(limite)
         consulta = self._selecionar().order_by(_T.c.criada_em.desc(), _T.c.id.desc()).limit(limite)
         with self._engine.connect() as conexao:
-            return [_tarefa(linha) for linha in conexao.execute(consulta).mappings()]
+            linhas = conexao.execute(consulta).mappings().all()
+        tarefas = []
+        for linha in linhas:
+            try:
+                tarefas.append(_tarefa(linha))
+            except (ValueError, TypeError) as erro:         # registro inválido (achado A3): pulado, com log
+                log.warning("registro inválido na fila ignorado na listagem", extra={
+                    "evento": "tarefa.registro_invalido", "tarefa_id": linha["id"], "tipo": linha["tipo"],
+                    "erro": " ".join(f"{type(erro).__name__}: {erro}".split())[:LIMITE_ERRO_RESUMIDO]})
+        return tarefas
 
     def eventos(self, tarefa_id: str) -> list[EventoTarefa]:
         consulta = sa.select(_E).where(_E.c.tarefa_id == tarefa_id).order_by(_E.c.seq)

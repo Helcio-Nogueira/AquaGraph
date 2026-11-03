@@ -569,7 +569,7 @@ Em cada marco, a lista de passos já está na ordem de execução, e **cada item
   - Parar o worker por 3 minutos e religar: o cursor alcança o devido de forma contígua, com `count(releases) = cursor + 1`.
   - `pausar`, esperar e `retomar`.
   - Mostrar que um segundo agendador sai sem registrar nada e que dois workers não duplicam efeitos.
-  - Terminal 4: `PY -B -m streamlit run src/ui/app.py --server.address 127.0.0.1`: a faixa avança uma amostra por minuto; F5 seguido de `replay_ctl status`: o cursor não muda.
+  - Terminal 4: `PY -B -m streamlit run src/ui/app.py --server.address 127.0.0.1` (ou `tools\aquagraph_dev.ps1 -Componente app`; nos dois, o Web App conecta como `aquagraph_app_login`, sem papel, e para com erro se a sessão do banco for outra — cap. 2 §2.7.1): a faixa avança uma amostra por minuto; F5 seguido de `replay_ctl status`: o cursor não muda.
 - **Riscos:** R07, R16, R20.
 
 #### M3 — Contrato v2 e dados demonstrativos coerentes

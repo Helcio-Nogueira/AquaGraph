@@ -5,7 +5,8 @@ Canal de linha de comando do operador (DEC-042, itens 1 e 2): os comandos **só 
 `controle_replay` (origem `interface`) pelo `ReplayService.pedir`; quem aplica é o worker, dentro da transação do
 replay (TOP-06.a). A ferramenta nunca libera amostras nem muda o estado de uma execução por conta própria; a única
 escrita direta é a criação da execução no `iniciar` (`ReplayService.criar`, como no diagrama do cap. 2 §2.1) e, se a
-preparação não passar na conferência, a falha na partida (abaixo). Avaliadores só leem (DEC-042, item 3): o login do
+preparação não passar na conferência, a falha na partida (abaixo) ou, se ela não gravar, o encerramento da execução
+que a própria ferramenta acabou de criar. Avaliadores só leem (DEC-042, item 3): o login do
 Web App não tem INSERT nem UPDATE em `replay_runs` e é recusado aqui.
 
 - `iniciar [--cenario C | --preparacao DIR | --replay-id R]`: sem `--replay-id`, cria uma execução nova (novo ID,
@@ -15,8 +16,11 @@ Web App não tem INSERT nem UPDATE em `replay_runs` e é recusado aqui.
   spec F11, "Partida com preparação inválida"): a preparação registrada precisa ter status `passed` e ser igual ao
   artefato versionado — `carregar_preparacao` (status, SHA-256 de cada arquivo, hash da rede), `network_sha256`,
   `manifest_sha256` (bytes LF) e as linhas. Divergência -> a execução **nasce em `falhou`**, com o motivo em `erro`, e
-  nenhum `iniciar` é registrado (saída 1). Preparação não importada, outra execução ativa (DEC-042, item 4) ou artefato
-  ausente -> recusado sem gravar nada. Com `--replay-id`, só pede o `iniciar` de uma execução `pendente` já criada.
+  nenhum `iniciar` é registrado (saída 1). Criar e falhar são duas transações (a porta `ReplayRepository.criar` só cria
+  em `pendente`): se o `falhar` não gravar (erro do banco), a ferramenta encerra a execução recém-criada, para que ela
+  não fique `pendente` e ativa bloqueando a próxima, e sai com 2, dizendo se o encerramento também falhou (REV-M2.a,
+  achado A6). Preparação não importada, outra execução ativa (DEC-042, item 4) ou artefato ausente -> recusado sem
+  gravar nada. Com `--replay-id`, só pede o `iniciar` de uma execução `pendente` já criada.
 - `pausar`, `retomar`, `encerrar [--replay-id R]`: pedem o comando para a execução indicada ou, sem `--replay-id`, para
   a ativa (`v_replay_ativo`). Comando incompatível com o estado atual (ex.: `retomar` numa execução `executando`) é
   recusado antes de registrar (saída 1), com o estado atual: a conferência só evita registrar uma tarefa que o worker
@@ -343,6 +347,28 @@ class ControleReplay:
                          "(tools/aquagraph_dev.ps1 -Componente worker)")
         return SAIDA_OK, {**dados, "resultado": "registrada"}, mensagem
 
+    def _partida_sem_falhou(self, novo_id: str, motivo: str, erro: Exception, extras: dict) -> tuple[int, dict, str]:
+        """A preparação não conferiu, mas `falhar` não gravou `falhou` (REV-M2.a, achado A6): a execução recém-criada
+        ficaria `pendente` e ativa, bloqueando novas reproduções (DEC-042, item 4). Tenta encerrá-la (compensação da
+        própria criação; nenhum `iniciar` foi pedido) e sai com 2, dizendo o que ficou gravado."""
+        dados = {**extras, "resultado": "erro", "acao": "iniciar", "replay_id": novo_id, "motivo": motivo,
+                 "erro_falhar": _erro_do_banco(erro)}
+        try:
+            self._servico.aplicar_controle(novo_id, "encerrar", solicitado_por=self._solicitado_por)
+            encerrada = True
+        except Exception:                                # noqa: BLE001 — o operador encerra à mão (mensagem)
+            encerrada = False
+        try:
+            dados["replay"] = estado_json(self._servico.estado(novo_id))
+        except Exception:                                # noqa: BLE001 — o banco pode estar fora
+            dados["replay"] = None
+        dados["encerrada"] = encerrada
+        situacao = ("ela foi encerrada e não bloqueia uma nova reprodução" if encerrada else
+                    f"ela pode ter ficado pendente e ativa: encerre-a com replay_ctl.py encerrar --replay-id {novo_id}")
+        return SAIDA_ERRO, dados, (
+            f"erro: a preparação não confere ({motivo}), mas a reprodução {novo_id} não pôde ser registrada em falhou "
+            f"({dados['erro_falhar']['tipo']}); {situacao}")
+
     def iniciar(self, *, cenario: str | None, preparacao: Path | None, replay_id: str | None,
                 aguardar_s: float = 0, raiz: Path = DIRETORIO_PREPARACOES) -> tuple[int, dict, str]:
         """Nova execução sobre a preparação importada (conferida) + `controle_replay` `iniciar`; ou, com `replay_id`,
@@ -376,7 +402,10 @@ class ControleReplay:
                            **extras) from None
         extras["criada"] = novo_id
         if motivo is not None:                           # DEC-041, item 4a: a execução nasce em `falhou`
-            self._servico.falhar(novo_id, f"preparação recusada na partida (DEC-041, item 4a): {motivo}")
+            try:
+                self._servico.falhar(novo_id, f"preparação recusada na partida (DEC-041, item 4a): {motivo}")
+            except Exception as erro:                    # noqa: BLE001 — não deixa a execução pendente e ativa
+                return self._partida_sem_falhou(novo_id, motivo, erro, extras)
             atual = self._estado(novo_id)
             return SAIDA_RECUSADA, {**extras, "resultado": "falhou", "acao": "iniciar", "replay_id": novo_id,
                                     "motivo": motivo, "replay": estado_json(atual)}, (

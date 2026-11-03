@@ -9,6 +9,9 @@ Cobre o "Pronto quando" da TUI-02:
   além da próxima liberação: só o tick do worker avança (CA-019, parte da Tela 1);
 - a interface só lê: nenhum controle da reprodução para avaliadores (DEC-042) e o serviço da UI não tem como comandar;
 - `app.py` para com mensagem clara fora de `implement/` e, no perfil `dev`, fora do loopback;
+- REV-M2.a, achado A1: no perfil `postgres`, o contexto do processo usa sempre o login `aquagraph_app_login`, sem
+  papel, seja qual for o `AQUAGRAPH_DB_USUARIO`/`AQUAGRAPH_DB_PAPEL`; e a página para com `st.error` se a sessão do
+  banco não for a desse login (`SessaoWebAppPostgresTests`, no `aquagraph_test`: falha com o dono e com `SET ROLE`);
 - tema escuro: as 47 chaves do `config.toml` válidas no Streamlit fixado, cores = tokens, CSS sem `<` e só com
   seletores permitidos; nada do conteúdo descartado da imagem de referência (DEC-052).
 
@@ -27,7 +30,10 @@ import unittest
 from unittest import mock
 import xml.etree.ElementTree as ET
 
-from apoio import CasoUI, IMPLEMENT, REPOSITORIO, contexto_memoria, rastreia, sinal_do_worker
+from apoio import (
+    SEM_ENV, CasoPostgres, CasoUI, IMPLEMENT, REPOSITORIO, contexto_memoria, rastreia, sinal_do_worker,
+)
+from src.config import carregar_configuracao
 from src.domain.replay import EstadoOperacionalDTO, EstadoReproducao
 from src.services.replay_service import ReplayService
 from src.ui import state
@@ -465,6 +471,116 @@ class CascaUITests(CasoUI):
             self.assertEqual([cabecalho.value for cabecalho in at.header], [textos.TELA_1])
         finally:
             config_streamlit.set_option("server.address", anterior)
+
+
+# --------------------------------------------------------------------------------------------------
+# Login do Web App (REV-M2.a, achado A1)
+
+
+def config_postgres(**variaveis):
+    """Configuração do perfil `postgres` só destas variáveis (nunca `os.environ` nem o `implement/.env`), com o
+    usuário e o papel do `.env.example` (o dono) como padrão."""
+    return carregar_configuracao({"AQUAGRAPH_PERFIL": "teste", "AQUAGRAPH_PERSISTENCIA": "postgres",
+                                  "AQUAGRAPH_DB_USUARIO": "aquagraph_dev",
+                                  "AQUAGRAPH_DIR_DADOS": str(Path(tempfile.gettempdir()) / "aquagraph-testes"),
+                                  **variaveis}, SEM_ENV)
+
+
+class LoginWebAppTests(unittest.TestCase):
+    def setUp(self):
+        import streamlit as st
+
+        st.cache_resource.clear()
+
+    def test_login_contexto_do_processo_usa_o_login_do_web_app_sem_papel_qualquer_que_seja_o_ambiente(self):
+        """O `.env` do `.env.example` traz `AQUAGRAPH_DB_USUARIO=aquagraph_dev` (o dono); o Web App não o usa."""
+        for papel in (None, "aquagraph_worker"):
+            with self.subTest(papel=papel):
+                config = config_postgres(**({"AQUAGRAPH_DB_PAPEL": papel} if papel else {}))
+                self.assertEqual((config.banco.usuario, config.banco.papel), ("aquagraph_dev", papel))
+                forcada = state.configuracao_do_web_app(config)
+                self.assertEqual((forcada.banco.usuario, forcada.banco.papel), (state.LOGIN_WEB_APP, None))
+                with mock.patch.object(state, "carregar_configuracao", return_value=config):
+                    contexto = state._contexto_do_processo()            # o engine não conecta ao nascer
+                try:
+                    self.assertEqual((contexto.config.banco.usuario, contexto.config.banco.papel),
+                                     (state.LOGIN_WEB_APP, None))
+                    self.assertEqual(contexto.repos.engine.url.username, state.LOGIN_WEB_APP)
+                finally:
+                    contexto.repos.fechar()
+                    import streamlit as st
+
+                    st.cache_resource.clear()
+        memoria = contexto_memoria().config
+        self.assertIs(state.configuracao_do_web_app(memoria), memoria)  # sem banco: nada a fixar
+
+    def test_login_sessao_recusada_com_o_dono_com_papel_ou_com_outro_usuario(self):
+        login = state.LOGIN_WEB_APP
+        self.assertIsNone(state.problema_da_sessao(login, login, "none", False))
+        for sessao in (("aquagraph_dev", "aquagraph_dev", "none", True), (login, "aquagraph_app", "aquagraph_app", False),
+                       (login, login, "none", True), ("aquagraph_admin", "aquagraph_admin", "none", True)):
+            with self.subTest(sessao=sessao):
+                self.assertEqual(state.problema_da_sessao(*sessao),
+                                 textos.LOGIN_WEB_APP_RECUSADO.format(usuario=sessao[0], papel=sessao[2]))
+        self.assertIsNone(state.problema_sessao_web_app(contexto_memoria()))   # memória: não há sessão a conferir
+
+
+class SessaoWebAppPostgresTests(CasoUI, CasoPostgres):
+    """A página contra o `aquagraph_test` (schema temporário migrado): com a sessão do dono — como saía do `.env` do
+    `.env.example` antes da correção — ou com `SET ROLE`, para com `st.error` antes da faixa; com o contexto do processo
+    (login do Web App forçado), abre e lê as views. Classe com PostgreSQL apesar do nome do arquivo sem o prefixo
+    `test_pg_` (`docs/testing.md` §2), como as do `test_scheduler.py` e do `test_worker.py`: verifica o `state.py`."""
+
+    def config_do_schema(self, **variaveis):
+        return config_postgres(AQUAGRAPH_DB_HOST=self.banco.host, AQUAGRAPH_DB_PORTA=str(self.banco.porta),
+                               AQUAGRAPH_DB_NOME=self.banco.nome, AQUAGRAPH_DB_SCHEMA=self.schema,
+                               PGPASSFILE=str(self.banco.pgpassfile), **variaveis)
+
+    def contexto(self, config):
+        from src.bootstrap import criar_contexto
+
+        contexto = criar_contexto(config, aplicacao=state.APLICACAO)
+        self.addCleanup(contexto.repos.fechar)
+        return contexto
+
+    def rodar(self, contexto):
+        at = self.app(contexto)
+        at.run()
+        self.assertEqual(len(at.exception), 0, [excecao.value for excecao in at.exception])
+        return at
+
+    @rastreia("RNF-008", "TUI-02")
+    def test_pg_sessao_do_dono_ou_com_papel_para_a_pagina_antes_da_faixa(self):
+        casos = {
+            "dono": (self.config_do_schema(), "aquagraph_dev", "none"),
+            "login com SET ROLE": (self.config_do_schema(AQUAGRAPH_DB_USUARIO=state.LOGIN_WEB_APP,
+                                                         AQUAGRAPH_DB_PAPEL="aquagraph_app"),
+                                   state.LOGIN_WEB_APP, "aquagraph_app"),
+        }
+        for nome, (config, usuario, papel) in casos.items():
+            with self.subTest(caso=nome):
+                contexto = self.contexto(config)
+                esperado = textos.LOGIN_WEB_APP_RECUSADO.format(usuario=usuario, papel=papel)
+                self.assertEqual(state.problema_sessao_web_app(contexto), esperado)
+                at = self.rodar(contexto)
+                self.assertEqual([erro.value for erro in at.error], [esperado])
+                self.assertEqual(list(at.header), [])
+                self.assertEqual([corpo for corpo in at.html if 'class="ag-replay"' in corpo.proto.body], [])
+
+    @rastreia("RNF-008", "TUI-02")
+    def test_pg_contexto_do_processo_entra_como_o_login_do_web_app_e_abre_a_pagina(self):
+        with mock.patch.object(state, "carregar_configuracao", return_value=self.config_do_schema(
+                AQUAGRAPH_DB_PAPEL="aquagraph_worker")):
+            contexto = state._contexto_do_processo()
+        self.addCleanup(contexto.repos.fechar)
+        self.assertIsNone(state.problema_sessao_web_app(contexto))
+        with contexto.repos.engine.connect() as conexao:
+            sessao = tuple(conexao.exec_driver_sql(state.CONSULTA_SESSAO).one())
+        self.assertEqual(sessao, (state.LOGIN_WEB_APP, state.LOGIN_WEB_APP, "none", False))
+        at = self.rodar(contexto)
+        self.assertEqual(list(at.error), [])
+        self.assertEqual([cabecalho.value for cabecalho in at.header], [textos.TELA_1])
+        self.assertIn(textos.REPRODUCAO_NAO_INICIADA, html_da_faixa(at))       # leu as views pelo login
 
 
 if __name__ == "__main__":

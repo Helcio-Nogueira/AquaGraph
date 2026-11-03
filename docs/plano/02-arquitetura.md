@@ -1428,7 +1428,7 @@ $env:PGPASSFILE = "$env:LOCALAPPDATA\AquaGraph\PostgreSQL-17.11-5\pgpass-process
 # Um terminal para cada processo (ou: .\tools\aquagraph_dev.ps1 -Componente app|worker|agendador|todos)
 & $py -B -m src.tasks.worker
 & $py -B -m src.tasks.scheduler
-& $py -B -m streamlit run src\ui\app.py --server.address 127.0.0.1 --server.port 8501
+& $py -B -m streamlit run src\ui\app.py --server.address 127.0.0.1 --server.port 8501   # sempre aquagraph_app_login, sem papel
 ```
 
 Git Bash:
@@ -1441,7 +1441,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/postgres_dev.ps1 -
 $PY -B -m alembic -c alembic.ini upgrade head
 $PY -B -m src.tasks.worker        # terminal 1
 $PY -B -m src.tasks.scheduler     # terminal 2
-$PY -B -m streamlit run src/ui/app.py --server.address 127.0.0.1 --server.port 8501   # terminal 3
+$PY -B -m streamlit run src/ui/app.py --server.address 127.0.0.1 --server.port 8501   # terminal 3 (aquagraph_app_login)
 ```
 
 Regras:
@@ -1449,6 +1449,11 @@ Regras:
 - Nunca use o `python` do PATH, que é 3.13 (DEC-025).
 - No PowerShell, não use `python -c` com aspas; prefira as ferramentas `.py`.
 - A interface escuta só em `127.0.0.1`.
+- O Web App conecta **sempre** como `aquagraph_app_login`, sem papel (§2.6.4; DEC-026), pelo comando acima ou pelo
+  lançador: no perfil `postgres`, `src/ui/state.py` ignora o `AQUAGRAPH_DB_USUARIO`/`AQUAGRAPH_DB_PAPEL` do ambiente e
+  do `.env` (o `.env.example` traz o dono, que worker, agendador e ferramentas usam). Ao abrir a página, confere a
+  sessão (`session_user` = o login, `current_setting('role') = 'none'` e `NOT pg_has_role(session_user,
+  'aquagraph_dev', 'MEMBER')`) e, se não for essa, para com `st.error` (REV-M2.a, achado A1; `test_ui_shell`).
 - `-B` evita `__pycache__` dentro do OneDrive.
 - `.\tools\postgres_dev.ps1` roda direto, porque a ExecutionPolicy CurrentUser é `RemoteSigned`.
 - O Streamlit lê `implement/.streamlit/config.toml` porque é executado a partir de `implement/`.

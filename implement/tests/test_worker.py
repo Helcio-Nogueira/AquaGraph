@@ -15,6 +15,9 @@ Cobre:
 - erro temporário -> nova tentativa com backoff (10 s, 20 s); o terceiro tick seguido com falha leva a execução a
   `falhou` (DEC-041, item 4b, contagem no `ReplayService` de instância única do worker); erro definitivo (comando
   incompatível, parâmetros inválidos, reprodução inexistente) -> `falhou` sem nova tentativa;
+- a última amostra nunca fica presa (REV-M2.a, achado A4): com dois workers alternando, a terceira tentativa gravada
+  na fila leva a execução a `falhou`; se o próprio `falhar` falha e a liberação esgota as tentativas, o agendador a
+  leva a `falhou`;
 - posse perdida (tarefa reconciliada como abandonada enquanto rodava): o worker registra e segue, e a tarefa é
   reexecutada sem efeito duplicado (pelo menos uma vez);
 - a tarefa pesada: sem handler, não é reivindicada; com handler, roda no executor depois das leves, com heartbeat,
@@ -72,16 +75,21 @@ PRAZO_ABANDONO = timedelta(seconds=30)            # cap. 2 §2.5.6
 
 class ReplayComFalhas:
     """Envolve um `ReplayRepository`: os próximos `falhas` ticks (`motivo = liberacao_replay`) levantam erro de
-    banco simulado antes de qualquer gravação; as demais operações (comandos, medição, `falhar`) passam."""
+    banco simulado antes de qualquer gravação; com `falhar_tambem`, as próximas gravações de `falhou` (`motivo`
+    "falhou: …") também; as demais operações (comandos, medição) passam."""
 
-    def __init__(self, replay, falhas: int) -> None:
+    def __init__(self, replay, falhas: int, *, falhar_tambem: int = 0) -> None:
         self._replay = replay
         self.falhas = falhas
+        self.falhar_tambem = falhar_tambem
 
     def aplicar(self, replay_id, transicao, *, agora=None, motivo, tarefa_id=None):
         if motivo == MOTIVO_LIBERACAO and self.falhas > 0:
             self.falhas -= 1
             raise RuntimeError("conexão perdida (simulada)")
+        if motivo.startswith("falhou:") and self.falhar_tambem > 0:
+            self.falhar_tambem -= 1
+            raise RuntimeError("conexão perdida ao gravar falhou (simulada)")
         return self._replay.aplicar(replay_id, transicao, agora=agora, motivo=motivo, tarefa_id=tarefa_id)
 
     def __getattr__(self, nome):
@@ -217,8 +225,8 @@ class ContratoWorker(ApoioReplay):
         return Worker(contexto, executor, executor_id=executor_id, relogio=self.relogio, recursos=recursos,
                       handlers=handlers)
 
-    def repos_com_falhas(self, falhas: int):
-        return SimpleNamespace(replay=ReplayComFalhas(self.repos.replay, falhas),
+    def repos_com_falhas(self, falhas: int, *, falhar_tambem: int = 0):
+        return SimpleNamespace(replay=ReplayComFalhas(self.repos.replay, falhas, falhar_tambem=falhar_tambem),
                                replay_leitura=self.repos.replay_leitura, tarefas=self.repos.tarefas)
 
     def tarefa(self, tarefa_id) -> AnalyticalTask:
@@ -401,6 +409,60 @@ class ContratoWorker(ApoioReplay):
         self.assertEqual(eventos.count("tarefa.nova_tentativa"), 2)
         self.assertEqual(eventos.count("replay.tick_falhou"), 3)
         self.assertLess(eventos.index("replay.falhou"), len(eventos) - 1 - eventos[::-1].index("tarefa.concluida"))
+
+    def ultima_amostra_devida(self) -> tuple[str, AnalyticalTask]:
+        """Execução com o cursor na penúltima amostra e a `liberacao_replay` da última (índice 3) registrada."""
+        replay_id = self.iniciado()
+        self.relogio.avancar(seconds=120)
+        self.assertEqual(self.servico.liberar(replay_id), (1, 2))
+        self.relogio.avancar(seconds=60)
+        tarefa = self.registrar_devida()
+        self.assertEqual(tarefa.parametros["indice_devido"], self.preparacao.sample_count - 1)
+        return replay_id, tarefa
+
+    @rastreia("CA-042", "TNET3-09")
+    def test_worker_ultima_amostra_com_dois_workers_terceira_tentativa_leva_a_execucao_a_falhou(self):
+        """REV-M2.a, achado A4: com dois workers alternando as tentativas da mesma liberação, nenhum chegava a 3 na
+        contagem do próprio processo e a execução ficava em `executando` para sempre na última amostra. A contagem
+        usa as tentativas gravadas na fila: a terceira, de qualquer worker, leva a execução a `falhou`."""
+        replay_id, tarefa = self.ultima_amostra_devida()
+        repos = self.repos_com_falhas(10)
+        primeiro = self.novo_worker(repos=repos, executor_id="worker-1")
+        segundo = self.novo_worker(repos=repos, executor_id="worker-2")
+        desfechos = []
+        for worker, espera in ((primeiro, 0), (segundo, 10), (primeiro, 20)):
+            self.relogio.avancar(seconds=espera)
+            [processada] = worker.run_once().leves
+            desfechos.append((processada.estado, processada.tentativas))
+        self.assertEqual(desfechos, [("aguardando_nova_tentativa", 1), ("aguardando_nova_tentativa", 2),
+                                     ("concluida", 3)])
+        estado = self.estado(replay_id)
+        self.assertEqual((estado.state, estado.cursor), ("falhou", 2))
+        self.assertIn("3 ticks seguidos com falha", estado.erro)
+        self.assertIn(f"(tarefa {tarefa.id})", self.motivos(replay_id)[-1])
+        self.assertEqual(self.servico.registrar_liberacoes_devidas(), [])  # terminal: nada mais a registrar
+
+    @rastreia("CA-042", "TNET3-09")
+    def test_worker_liberacao_esgotada_sem_falhou_o_agendador_leva_a_execucao_a_falhou(self):
+        """REV-M2.a, achado A4: se o próprio `falhar` também falha, a liberação da última amostra esgota as tentativas
+        e a chave devida não muda; o agendador, ao achar a tarefa dela em `falhou` com o índice ainda devido, leva a
+        execução a `falhou` (DEC-041, item 4b) em vez de deixá-la em `executando` para sempre."""
+        replay_id, tarefa = self.ultima_amostra_devida()
+        worker = self.novo_worker(repos=self.repos_com_falhas(10, falhar_tambem=10))
+        for espera in (0, 10, 20):
+            self.relogio.avancar(seconds=espera)
+            worker.run_once()
+        gravada = self.tarefa(tarefa.id)
+        self.assertEqual((gravada.estado, gravada.tentativas), ("falhou", 3))
+        self.assertEqual(self.estado(replay_id).state, "executando")         # o worker não conseguiu gravar falhou
+        self.relogio.avancar(seconds=60)
+        self.assertEqual(self.servico.registrar_liberacoes_devidas(), [])  # nenhuma tarefa nova: a chave é a mesma
+        estado = self.estado(replay_id)
+        self.assertEqual((estado.state, estado.cursor), ("falhou", 2))
+        self.assertIn(f"liberação da amostra 3 terminou em falhou sem liberá-la (tarefa {tarefa.id}", estado.erro)
+        self.assertIn(f"(tarefa {tarefa.id})", self.motivos(replay_id)[-1])
+        self.assertIn("replay.falhou", self.log.eventos())
+        self.assertEqual(self.servico.registrar_liberacoes_devidas(), [])  # terminal: nada mais
 
     def test_worker_comando_incompativel_falha_sem_nova_tentativa_e_sem_efeito(self):
         replay_id = self.iniciado()
@@ -1097,8 +1159,9 @@ class WorkerProcessoPostgresTests(CasoPostgres):
             remover_schema(cls.banco, cls.schema)
             raise
 
-    @rastreia("CA-039", "TOP-06.d")
     def test_pg_worker_main_pela_raiz_aplica_o_iniciar_e_libera_conexoes_ao_parar(self):
+        """Sem `@rastreia` (REV-M2.a, achado A7): não verifica o CA-039 (rotinas agendadas sem navegador e sem se
+        multiplicar), que fica com os testes do agendador; e o decorador exige um alvo, não aceita só a TOP-06.d."""
         import sqlalchemy as sa
 
         from src.persistence.postgres.replay import ReplayLeituraPostgres, ReplayPostgres
@@ -1136,13 +1199,19 @@ class WorkerProcessoPostgresTests(CasoPostgres):
                 nomes = conexao.execute(sa.text(
                     "SELECT count(*) FROM pg_stat_activity WHERE application_name = 'aquagraph-worker'")).scalar_one()
             self.assertGreaterEqual(nomes, 1)
+            # O filho do executor nasce com o worker e cria o próprio log ao subir; espera-se por ele ANTES de parar,
+            # para a conferência não depender do tempo de partida do processo filho (achado A7).
+            limite = time.monotonic() + 60
+            while not list((diretorio / "logs").glob("worker-filho-*.log")) and time.monotonic() < limite:
+                time.sleep(0.1)
+            self.assertTrue(list((diretorio / "logs").glob("worker-filho-*.log")),
+                            "o filho do executor não criou o log em DIR_DADOS/logs")
         finally:
             parar.set()
             fio.join(60)
             servico.aplicar_controle(replay_id, "encerrar", solicitado_por="limpeza-do-teste")
         self.assertFalse(fio.is_alive(), "o worker não parou")
         self.assertEqual(resultado.get("codigo"), SAIDA_OK)
-        self.assertTrue((diretorio / "logs").is_dir())                       # log do filho em DIR_DADOS/logs
 
 
 if __name__ == "__main__":

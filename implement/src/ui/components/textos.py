@@ -73,6 +73,9 @@ EXECUCAO_FORA_DE_IMPLEMENT = (
 ENDERECO_FORA_DO_LOOPBACK = (
     "No perfil dev, o AquaGraph só escuta em 127.0.0.1. Endereço configurado: {endereco}. "
     "Use --server.address 127.0.0.1.")
+LOGIN_WEB_APP_RECUSADO = (                                                           # (REV-M2.a)
+    "A interface só lê o banco pelo login aquagraph_app_login, sem papel e sem acesso de dono. Esta sessão entrou "
+    "como {usuario} (papel {papel}). Confira o PGPASSFILE e use tools/aquagraph_dev.ps1 -Componente app.")
 TELA_1_EM_CONSTRUCAO = "Mapa e painéis em construção"
 TELA_1_EM_CONSTRUCAO_DETALHE = ("Esta versão mostra a reprodução da Net3. O mapa da rede, os alertas e os detalhes "
                                 "entram nas próximas entregas.")

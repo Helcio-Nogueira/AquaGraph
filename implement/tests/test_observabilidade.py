@@ -408,6 +408,9 @@ class EventosObrigatoriosTests(unittest.TestCase):
                 def adquirir(self):
                     return False
 
+                def conferir(self):                     # REV-M2.a: o protocolo TravaInstancia confere a posse
+                    return False
+
                 def liberar(self):
                     pass
 
@@ -721,7 +724,10 @@ class SinaisDeVidaPostgresTests(ContratoSinaisDeVida, CasoPostgres):
         from alembic.script import ScriptDirectory
 
         scripts = ScriptDirectory.from_config(config_alembic(self.banco, self.schema))
-        self.assertEqual((scripts.get_heads(), scripts.get_revision("0002a").down_revision), (["0002a"], "0002"))
+        cabecas = scripts.get_heads()
+        self.assertEqual((len(cabecas), scripts.get_revision("0002a").down_revision), (1, "0002"))
+        # Desde a REV-M2.a a cabeça é a 0002b (fila endurecida), que revisa a 0002a.
+        self.assertIn("0002a", {r.revision for r in scripts.iterate_revisions(cabecas[0], "base")})
         with self.novo_engine().connect() as conexao:
             versao = conexao.execute(sa.text(f'SELECT version_num FROM "{self.schema}".alembic_version')).scalars().all()
             colunas = conexao.execute(sa.text(
@@ -733,7 +739,7 @@ class SinaisDeVidaPostgresTests(ContratoSinaisDeVida, CasoPostgres):
                 "has_table_privilege(p.papel, 'v_status_sistema', 'INSERT') "
                 "FROM unnest(CAST(ARRAY['aquagraph_app', 'aquagraph_worker', 'aquagraph_prep'] AS text[])) AS p(papel) "
                 "ORDER BY 1")).all()
-        self.assertEqual(versao, ["0002a"])
+        self.assertEqual(versao, cabecas)
         self.assertEqual(colunas, ["componente", "instancia", "pid", "host", "iniciado_em", "visto_em",
                                    "versao_codigo"])
         self.assertEqual([tuple(linha) for linha in privilegios], [

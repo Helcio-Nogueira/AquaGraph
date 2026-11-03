@@ -16,7 +16,8 @@ real do processo de teste — `Worker` + `InlineExecutor` + `HANDLERS` — aplic
   inexistente e nenhuma ativa recusados sem registrar;
 - pedido recusado pelo worker: a ferramenta mostra o erro da tarefa e o estado atual; o mesmo pedido de novo devolve a
   tarefa que falhou, sem registrar outra (pendência "Pedido de controle com falha definitiva", TOP-06.a);
-- preparação divergente: a execução nasce em `falhou` (DEC-041, item 4a); não importada ou outra ativa: recusado;
+- preparação divergente: a execução nasce em `falhou` (DEC-041, item 4a); se o `falhar` não gravar, a ferramenta a
+  encerra e sai com 2, sem deixá-la ativa (REV-M2.a, achado A6); não importada ou outra ativa: recusado;
 - novo início exige novo ID (CA-052) e `listar` mostra as execuções; `iniciar` sem argumentos usa a `reference-v1`
   importada; o login do Web App e o superusuário são recusados, e o login do Web App não grava em `replay_runs`
   (avaliadores só leem, DEC-042, item 3).
@@ -35,6 +36,7 @@ from pathlib import Path
 import tempfile
 from types import SimpleNamespace
 import unittest
+from unittest import mock
 import uuid
 
 from apoio import IMPLEMENT, SEM_ENV, CasoPostgres, banco_pg, contexto_memoria, rastreia, remover_schema
@@ -384,6 +386,36 @@ class ReplayCtlPostgresTests(CasoPostgres):
         codigo, _, erros, nova = self.executar("iniciar", "--preparacao", str(self.diretorio))   # não ficou ativa
         self.assertEqual((codigo, nova["resultado"]), (0, "registrada"), erros)
         self.assertNotEqual(nova["replay_id"], replay_id)
+
+    def test_replay_ctl_falha_na_partida_que_nao_grava_encerra_a_execucao_e_sai_com_2(self):
+        """REV-M2.a, achado A6: criar e falhar são duas transações. Se o `falhar` não grava (erro do banco), a execução
+        recém-criada não fica `pendente` e ativa bloqueando a próxima: a ferramenta a encerra e sai com 2; se nem o
+        encerramento grava, sai com 2 e diz como encerrá-la."""
+        from src.services.replay_service import ReplayService
+
+        diretorio = preparacao_sintetica(self.pasta / "net3" / f"sem-falhou-{uuid.uuid4().hex[:6]}", amostras=AMOSTRAS)
+        self.importar(carregar_preparacao(diretorio))
+        with open(diretorio / "links.csv", "ab") as arquivo:                         # a conferência vai recusar
+            arquivo.write(b"\r\n")
+        queda = RuntimeError("conexão perdida (simulada)")
+        with mock.patch.object(ReplayService, "falhar", side_effect=queda):
+            codigo, _, erros, resultado = self.executar("iniciar", "--preparacao", str(diretorio))
+        self.assertEqual((codigo, resultado["resultado"], resultado["encerrada"]), (2, "erro", True), erros)
+        self.assertEqual(resultado["erro_falhar"], {"tipo": "RuntimeError", "sqlstate": None})
+        replay_id = resultado["replay_id"]
+        self.assertEqual(self.repos.replay.obter(replay_id).state, "encerrada")
+        self.assertEqual(resultado["replay"]["state"], "encerrada")
+        self.assertEqual(self.pedidos(replay_id), [])                                  # nenhum iniciar pedido
+        self.assertIn("foi encerrada e não bloqueia uma nova reprodução", erros)
+        codigo, _, erros, nova = self.executar("iniciar", "--preparacao", str(self.diretorio))   # não ficou ativa
+        self.assertEqual((codigo, nova["resultado"]), (0, "registrada"), erros)
+        self.servico.aplicar_controle(nova["replay_id"], "encerrar", solicitado_por="limpeza-do-teste")
+        with mock.patch.object(ReplayService, "falhar", side_effect=queda), \
+                mock.patch.object(ReplayService, "aplicar_controle", side_effect=queda):
+            codigo, _, erros, resultado = self.executar("iniciar", "--preparacao", str(diretorio))
+        self.assertEqual((codigo, resultado["resultado"], resultado["encerrada"]), (2, "erro", False), erros)
+        self.assertEqual(resultado["replay"]["state"], "pendente")
+        self.assertIn(f"encerre-a com replay_ctl.py encerrar --replay-id {resultado['replay_id']}", erros)
 
     def test_replay_ctl_preparacao_nao_importada_e_outra_ativa_recusadas_sem_gravar(self):
         nao_importada = preparacao_sintetica(self.pasta / "net3" / f"nova-{uuid.uuid4().hex[:6]}", amostras=AMOSTRAS)

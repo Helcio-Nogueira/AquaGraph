@@ -17,7 +17,10 @@ na mesma transação. O serviço não conhece SQL nem a implementação (camada 
   mesmo tempo, não libera nada de novo (uma só gravação). Relógio real que **recua** (`agora < last_real_at`):
   o evento é registrado (log `replay.relogio_retrocedeu`, nível WARNING) e o tick é pulado sem gravar nada e
   **sem** contar como falha (DEC-041, item 4b). Exceção na transação (rollback): conta como tick com falha;
-  no terceiro seguido da mesma execução, ela vai para `falhou`, com o motivo em `erro` (DEC-041, item 4b).
+  no terceiro seguido da mesma execução, ela vai para `falhou`, com o motivo em `erro` (DEC-041, item 4b). A contagem
+  (REV-M2.a, achado A4) é a maior entre a sequência deste processo e as tentativas que a fila já gravou para a tarefa
+  `liberacao_replay` do tick (`tarefa_id`): as tentativas são persistentes, então valem entre workers e reinícios —
+  com dois workers alternando, a terceira tentativa da mesma liberação já conta 3.
 - `falhar(replay_id, motivo)`: `pendente`/`executando`/`pausada` -> `falhou` (log `replay.falhou`, ERROR).
 
 Relógio: `relogio=None` (padrão operacional) deixa o instante a cargo do repositório — `clock_timestamp()` do
@@ -36,7 +39,12 @@ Ponte com a fila (TOP-01; cap. 2 §2.5.3; DEC-041, item 3; DEC-042), pela porta 
   calcula o índice devido sob o bloqueio da execução (uma transição que **só mede**: nada é gravado, a `revision`
   não muda) e, se ele passou do cursor, registra uma `liberacao_replay` (origem `agendador`) com
   `chave_idempotencia = "replay:{replay_id}:{indice_devido}"`. Devolve só as tarefas **novas**: chamadas repetidas
-  (ou dois agendadores) não multiplicam tarefas. Relógio real que recua: nada é registrado.
+  (ou dois agendadores) não multiplicam tarefas. Relógio real que recua: nada é registrado. Se a tarefa da chave
+  devida já terminou em `falhou` ou `cancelada` e o índice continua devido (REV-M2.a, achado A4: a liberação esgotou as
+  tentativas sem que o tick levasse a execução a `falhou` — ex.: o próprio `falhar` falhou, ou as tentativas se
+  esgotaram por abandono), nenhuma outra tarefa pode liberar esse índice (a chave é a mesma; na última amostra ele
+  nunca muda): a execução vai para `falhou`, com a tarefa citada (DEC-041, item 4b), em vez de ficar em `executando`
+  para sempre.
 - O instante de registro (`criada_em`) vem do relógio injetado ou, com `relogio=None`, do relógio do sistema em
   UTC: só carimba o registro; o tempo do replay continua sendo o do repositório.
 
@@ -132,7 +140,8 @@ class ReplayService:
         self._repos = repos
         self._relogio = relogio
         self._regras = regras                       # [operacao] worker_sem_sinal_s: estado_operacional (TOP-15)
-        self._falhas_seguidas: dict[str, int] = {}  # ticks seguidos com falha, por execução (neste processo)
+        self._falhas_seguidas: dict[str, int] = {}  # ticks seguidos com falha, por execução (neste processo; a fila
+        #                                             guarda as tentativas de cada tarefa: _tentativas_gravadas)
 
     # -- auxiliares ----------------------------------------------------------------------------
 
@@ -199,8 +208,20 @@ class ReplayService:
                                                   "liberadas": list(liberadas), "cursor": relogio.cursor})
         return liberadas
 
+    def _tentativas_gravadas(self, tarefa_id: str | None) -> int:
+        """Tentativas que a fila já gravou para a tarefa do tick (a reivindicação conta a atual); 0 sem tarefa, sem a
+        fila ou se a leitura falhar (o banco pode ser a causa da falha do tick)."""
+        tarefas = getattr(self._repos, "tarefas", None)
+        if tarefa_id is None or tarefas is None:
+            return 0
+        try:
+            tarefa = tarefas.get(tarefa_id)
+        except Exception:                                          # noqa: BLE001 — vale a contagem do processo
+            return 0
+        return 0 if tarefa is None else tarefa.tentativas
+
     def _tick_com_falha(self, replay_id: str, erro: Exception, tarefa_id: str | None) -> tuple[int, ...]:
-        falhas = self._falhas_seguidas.get(replay_id, 0) + 1
+        falhas = max(self._falhas_seguidas.get(replay_id, 0) + 1, self._tentativas_gravadas(tarefa_id))
         self._falhas_seguidas[replay_id] = falhas
         log.warning("tick com falha", extra={"evento": "replay.tick_falhou", "replay_id": replay_id,
                                              "falhas_seguidas": falhas, "erro": f"{type(erro).__name__}: {erro}"})
@@ -289,7 +310,21 @@ class ReplayService:
                 log.info("liberação registrada", extra={"evento": "tarefa.enfileirada", "tipo": registrada.tipo,
                                                         "replay_id": replay_id, "indice_devido": devido,
                                                         "tarefa_id": registrada.id})
+            elif registrada.estado in ("falhou", "cancelada"):
+                self._liberacao_esgotada(replay_id, devido, registrada)
         return novas
+
+    def _liberacao_esgotada(self, replay_id: str, devido: int, tarefa: AnalyticalTask) -> None:
+        """A tarefa da chave devida terminou sem liberar o índice, que continua devido: nenhuma outra pode liberá-lo
+        (a chave é a mesma), então a execução vai para `falhou` (DEC-041, item 4b; REV-M2.a, achado A4)."""
+        erro = " ".join(str(tarefa.erro_resumido or "").split())[:200]
+        motivo = (f"liberação da amostra {devido} terminou em {tarefa.estado} sem liberá-la (tarefa {tarefa.id}, "
+                  f"{tarefa.tentativas} tentativa(s)); DEC-041, item 4b; último erro: {erro or 'não informado'}")
+        try:
+            self.falhar(replay_id, motivo, tarefa_id=tarefa.id)
+        except ValueError:                       # já terminal (outro processo a levou a falhou ou a encerrou)
+            log.info("liberação esgotada numa reprodução já terminal", extra={
+                "evento": "replay.liberacao_esgotada", "replay_id": replay_id, "tarefa_id": tarefa.id})
 
     # -- leitura do worker -------------------------------------------------------------------
 

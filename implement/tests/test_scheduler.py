@@ -13,6 +13,9 @@ o agendador `src/tasks/scheduler.py`.
   schema tem outra chave; quando o primeiro sai, o segundo assume e registra só o que falta, usando 2 conexões; uma
   conexão que cai solta o lock; montado pela raiz de composição (TOP-06.d), o agendador registra com o papel
   `aquagraph_worker` em 2 conexões e um segundo montado pela raiz sai com 2.
+- Lock perdido com o processo vivo (REV-M2.a, achado A5): a trava é conferida a cada 5 s (job `conferir_trava`); na
+  memória (`TravaMemoria.perder`) e no PostgreSQL (`pg_terminate_backend` da conexão do lock), o agendador registra
+  `agendador.trava_perdida`, para sozinho e sai com 3, e só então outro agendador do schema assume.
 
 Este arquivo tem uma classe com PostgreSQL apesar do nome sem o prefixo `test_pg_` (`docs/testing.md` §2): o nome
 `test_scheduler.py` é o do "Pronto quando" da TOP-06 .c (`docs/plano/05-marcos.md` §5.4.3) e do cap. 2 §2.2.5.
@@ -34,6 +37,7 @@ import threading
 import time
 from types import SimpleNamespace
 import unittest
+from unittest import mock
 import uuid
 
 from apoio import IMPLEMENT, SEM_ENV, CasoPostgres, contexto_memoria, rastreia, remover_schema
@@ -41,10 +45,12 @@ from src.bootstrap import ContextoAplicacao
 from src.domain.tarefas import nova_tarefa
 from src.persistence.memory import RepositoriosMemoria
 from src.services.replay_service import ReplayService, chave_liberacao
+from src.tasks import scheduler as modulo_agendador
 from src.tasks.scheduler import (
-    APLICACAO, APLICACAO_TRAVA, PAPEL_AGENDADOR, ROTINAS, SAIDA_ERRO, SAIDA_OUTRA_INSTANCIA, Rotina, TravaInstancia,
-    TravaConsultivaPostgres, banco_da_trava, banco_do_agendador, chave_trava, criar_agendador, executar,
-    executar_rotina, main, montar_pela_raiz, montar_recursos_agendador, reconciliar_tarefas,
+    APLICACAO, APLICACAO_TRAVA, INTERVALO_CONFERENCIA_TRAVA, JOB_CONFERIR_TRAVA, PAPEL_AGENDADOR, ROTINAS, SAIDA_ERRO,
+    SAIDA_OUTRA_INSTANCIA, SAIDA_TRAVA_PERDIDA, Rotina, TravaInstancia, TravaConsultivaPostgres, banco_da_trava,
+    banco_do_agendador, chave_trava, criar_agendador, executar, executar_rotina, main, montar_pela_raiz,
+    montar_recursos_agendador, reconciliar_tarefas,
 )
 from test_replay_service import INICIO, OPERADOR, RelogioFalso, preparacao_de_teste
 
@@ -99,10 +105,12 @@ def nao_montar():
 
 
 class TravaMemoria:
-    """`TravaInstancia` de teste: um conjunto de schemas ocupados compartilhado entre as travas."""
+    """`TravaInstancia` de teste: um conjunto de schemas ocupados compartilhado entre as travas. `perder()` simula a
+    conexão do lock que cai (o "servidor" solta o lock: o schema fica livre e `conferir()` passa a dar False)."""
 
     def __init__(self, ocupados: set, schema: str = SCHEMA) -> None:
         self.ocupados, self.schema, self.adquirida = ocupados, schema, False
+        self.conferencias = 0
 
     def adquirir(self) -> bool:
         if self.adquirida:
@@ -113,6 +121,15 @@ class TravaMemoria:
         self.adquirida = True
         return True
 
+    def conferir(self) -> bool:
+        self.conferencias += 1
+        return self.adquirida
+
+    def perder(self) -> None:
+        if self.adquirida:
+            self.ocupados.discard(self.schema)
+            self.adquirida = False
+
     def liberar(self) -> None:
         if self.adquirida:
             self.ocupados.discard(self.schema)
@@ -122,9 +139,10 @@ class TravaMemoria:
 class AgendadorEmThread:
     """Roda `executar(...)` (o `BlockingScheduler` real) numa thread; ao sair do `with`, para e confere a saída 0."""
 
-    def __init__(self, caso: unittest.TestCase, trava, montar_contexto, **opcoes) -> None:
+    def __init__(self, caso: unittest.TestCase, trava, montar_contexto, *, codigo_esperado: int = 0,
+                 **opcoes) -> None:
         self.caso, self.agendadores, self.codigo = caso, [], None
-        self.erro = None
+        self.erro, self.codigo_esperado = None, codigo_esperado
 
         def alvo():
             try:
@@ -152,7 +170,7 @@ class AgendadorEmThread:
         self.caso.assertFalse(self.thread.is_alive(), "o agendador não parou")
         if self.erro is not None:
             raise self.erro
-        self.caso.assertEqual(self.codigo, 0)
+        self.caso.assertEqual(self.codigo, self.codigo_esperado)
         return False
 
 
@@ -237,10 +255,13 @@ class AgendadorMemoriaTests(ApoioAgendador, unittest.TestCase):
                           ("sinal_de_vida", timedelta(seconds=5))])
         with self.em_thread() as rodando:
             jobs = {job.id: job for job in rodando.agendador.get_jobs()}
-            self.assertEqual(set(jobs), {"liberacao_replay", "reconciliar_tarefas", "sinal_de_vida"})
+            # REV-M2.a (achado A5): mais o job que confere a trava, no intervalo do sinal de vida.
+            self.assertEqual(set(jobs), {"liberacao_replay", "reconciliar_tarefas", "sinal_de_vida", JOB_CONFERIR_TRAVA})
             self.assertEqual(jobs["liberacao_replay"].trigger.interval, timedelta(seconds=1))
             self.assertEqual(jobs["reconciliar_tarefas"].trigger.interval, timedelta(seconds=30))
             self.assertEqual(jobs["sinal_de_vida"].trigger.interval, timedelta(seconds=5))
+            self.assertEqual(jobs[JOB_CONFERIR_TRAVA].trigger.interval, INTERVALO_CONFERENCIA_TRAVA)
+            self.assertEqual(INTERVALO_CONFERENCIA_TRAVA, timedelta(seconds=5))
             for job in jobs.values():
                 self.assertEqual((job.max_instances, job.coalesce, job.misfire_grace_time), (1, True, None))
             self.assertEqual(type(rodando.agendador).__name__, "BlockingScheduler")
@@ -346,6 +367,42 @@ class AgendadorMemoriaTests(ApoioAgendador, unittest.TestCase):
             aguardar(lambda: self.liberacoes_registradas(replay_id))
         self.assertEqual((ocupados, trava_livre.adquirida), (set(), False))   # o lock é solto ao parar
 
+    @rastreia("CA-039", "TOP-06.c")
+    def test_agendador_trava_perdida_para_o_agendador_e_sai_com_3(self):
+        """REV-M2.a, achado A5: o lock é conferido periodicamente; perdido (a conexão caiu e o servidor o soltou), o
+        agendador registra `agendador.trava_perdida`, para sozinho e sai com 3, e não registra mais nada — o segundo
+        agendador que assume o schema é o único a registrar."""
+        replay_id = self.iniciado()
+        self.relogio.avancar(seconds=60)
+        ocupados = set()
+        trava = TravaMemoria(ocupados)
+        with self.em_thread(trava=trava, intervalo_trava=timedelta(seconds=0.2),
+                            codigo_esperado=SAIDA_TRAVA_PERDIDA) as rodando:
+            aguardar(lambda: self.liberacoes_registradas(replay_id))
+            aguardar(lambda: trava.conferencias >= 1)                       # conferida enquanto roda
+            trava.perder()
+            rodando.thread.join(PRAZO_S)
+            self.assertFalse(rodando.thread.is_alive(), "o agendador não parou ao perder a trava")
+            self.assertFalse(rodando.agendador.running)
+        eventos = self.log.eventos()
+        self.assertEqual(eventos.count("agendador.trava_perdida"), 1)
+        self.assertEqual(eventos[-1], "agendador.parado")
+        rodadas = len(self.log.rodadas("liberacao_replay"))
+        self.relogio.avancar(seconds=60)                                    # amostra 2 devida
+        time.sleep(1.5)
+        self.assertEqual(len(self.log.rodadas("liberacao_replay")), rodadas)  # parado: nenhuma rodada nova
+        self.assertEqual(len(self.liberacoes_registradas(replay_id)), 1)
+        segundo = TravaMemoria(ocupados)                                    # o lock está livre: outro assume
+        with self.em_thread(trava=segundo):
+            aguardar(lambda: len(self.liberacoes_registradas(replay_id)) == 2)
+        with mock.patch.object(modulo_agendador, "executar", return_value=SAIDA_TRAVA_PERDIDA):
+            erros = io.StringIO()
+            with contextlib.redirect_stderr(erros):
+                codigo = main(ambiente=ambiente(AQUAGRAPH_PERSISTENCIA="memoria"), arquivo_env=SEM_ENV,
+                              montar=lambda config: (TravaMemoria(set()), nao_montar))
+        self.assertEqual(codigo, SAIDA_TRAVA_PERDIDA)
+        self.assertIn("lock consultivo do agendador no schema aquagraph foi perdido", erros.getvalue())
+
     def test_agendador_chave_da_trava_estavel_por_schema(self):
         chave = chave_trava(SCHEMA)
         self.assertEqual(chave, chave_trava(SCHEMA))
@@ -384,6 +441,7 @@ class AgendadorMemoriaTests(ApoioAgendador, unittest.TestCase):
             "class Trava:",
             "    schema = 'aquagraph'",
             "    def adquirir(self): return True",
+            "    def conferir(self): return True",
             "    def liberar(self): pass",
             "def parar_quando_registrar(agendador):",
             "    def vigiar():",
@@ -592,21 +650,54 @@ class AgendadorPostgresTests(ApoioAgendador, CasoPostgres):
             for contexto in contextos:
                 contexto.repos.fechar()
 
-    def test_pg_agendador_conexao_do_lock_que_cai_solta_o_lock(self):
+    def encerrar_conexao_da_trava(self) -> None:
+        """`pg_terminate_backend` da conexão do lock (a única com o `application_name` da trava)."""
         import sqlalchemy as sa
 
-        primeira = self.trava()
-        self.assertTrue(primeira.adquirir())
-        self.assertFalse(self.trava().adquirir())
         with self._engine(self.banco, "aquagraph-observador").connect() as conexao:
             [pid] = conexao.execute(sa.text("SELECT pid FROM pg_stat_activity WHERE application_name = :a"),
                                     {"a": APLICACAO_TRAVA}).scalars().all()
             self.assertTrue(conexao.execute(sa.text("SELECT pg_terminate_backend(:pid)"), {"pid": pid}).scalar_one())
+
+    def test_pg_agendador_conexao_do_lock_que_cai_solta_o_lock(self):
+        primeira = self.trava()
+        self.assertTrue(primeira.adquirir())
+        self.assertTrue(primeira.conferir())                                    # o lock é desta sessão
+        self.assertFalse(self.trava().adquirir())
+        self.encerrar_conexao_da_trava()
         segunda = self.trava()
         self.assertTrue(aguardar(segunda.adquirir))                             # o servidor soltou o lock
+        self.assertFalse(primeira.conferir())                                   # conexão morta: lock perdido
+        self.assertTrue(segunda.conferir())
         primeira.liberar()                                                      # conexão morta: só registra
         self.assertIn("agendador.trava_nao_liberada", self.log.eventos())
         segunda.liberar()
+        self.assertFalse(segunda.conferir())                                    # liberado: não confere mais
+
+    @rastreia("CA-039", "TOP-06.c")
+    def test_pg_agendador_lock_perdido_com_o_processo_vivo_para_e_outro_assume(self):
+        """REV-M2.a, achado A5: a conexão do lock encerrada com o agendador rodando (`pg_terminate_backend`) faz o
+        servidor soltar o lock; o agendador percebe na conferência periódica, registra `agendador.trava_perdida`, para
+        e sai com 3 — e só então um segundo agendador do schema assume. Nunca dois registram juntos por mais que o
+        intervalo da conferência."""
+        replay_id = self.iniciado()
+        self.relogio.avancar(seconds=60)                                        # amostra 1 devida
+        primeira = self.trava()
+        with AgendadorEmThread(self, primeira, self.contexto_do_agendador, relogio_replay=self.relogio,
+                               intervalo_trava=timedelta(seconds=0.3),
+                               codigo_esperado=SAIDA_TRAVA_PERDIDA) as rodando:
+            aguardar(lambda: self.liberacoes_registradas(replay_id))
+            self.encerrar_conexao_da_trava()
+            rodando.thread.join(PRAZO_S * 2)
+            self.assertFalse(rodando.thread.is_alive(), "o agendador não parou ao perder o lock")
+        self.assertEqual(self.log.eventos().count("agendador.trava_perdida"), 1)
+        self.relogio.avancar(seconds=60)                                        # amostra 2 devida
+        segunda = self.trava()
+        with AgendadorEmThread(self, segunda, self.contexto_do_agendador, relogio_replay=self.relogio):
+            aguardar(lambda: len(self.liberacoes_registradas(replay_id)) == 2)
+            self.assertTrue(segunda.conferir())
+        self.assertEqual([t.chave_idempotencia for t in self.liberacoes_registradas(replay_id)],
+                         [chave_liberacao(replay_id, 1), chave_liberacao(replay_id, 2)])
 
 
 if __name__ == "__main__":

@@ -1,13 +1,16 @@
 """TOP-06.c, TOP-06.d e TOP-15 (cap. 2 §2.5.6, §2.1 e §2.7.3; DEC-013; DEC-027, item 3; DEC-041, item 3; DEC-026, item 6; CA-039,
 CA-041): o agendador (`python -B -m src.tasks.scheduler`).
 
-O agendador **só registra tarefas** (idempotentes por `chave_idempotencia`); quem executa é o worker. Não abre
+O agendador **só registra tarefas** (idempotentes por `chave_idempotencia`; a exceção é a liberação esgotada, abaixo);
+quem executa é o worker. Não abre
 navegador, não depende da UI e não é iniciado por ela (CA-039). Rotinas (`ROTINAS`):
 - `liberacao_replay`, a cada 1 s: `ReplayService.registrar_liberacoes_devidas()` — para cada execução em
   `executando`, mede o índice devido sob o bloqueio da execução (sem gravar nada no replay) e, se ele passou do
   cursor, registra uma `liberacao_replay` (origem `agendador`, chave `replay:{id}:{indice_devido}`). O índice
   devido vem do banco: depois de um reinício, só o que falta é registrado; rodadas repetidas não multiplicam
-  tarefas (DEC-041, item 3).
+  tarefas (DEC-041, item 3). Única escrita do agendador no replay (REV-M2.a, achado A4): se a tarefa da chave devida
+  já terminou em `falhou`/`cancelada` sem liberar o índice, a execução vai para `falhou` (DEC-041, item 4b), porque
+  nenhuma outra tarefa pode liberá-lo (a chave é a mesma) e ela ficaria em `executando` para sempre.
 - `reconciliar_tarefas`, a cada 30 s: `TaskRepository.recover_abandoned(agora, prazo_abandono_s)` — tarefas
   `executando` sem heartbeat há `[worker] prazo_abandono_s` (30 s) voltam à fila ou, sem tentativas, `falhou`
   (CA-041). Cada uma vira um evento `tarefa.abandonada` no log (TOP-15).
@@ -26,7 +29,11 @@ Instância única **por schema** (DEC-027, item 3): antes de montar qualquer coi
 `pg_try_advisory_lock(chave_trava(schema))` numa conexão dedicada (`TravaConsultivaPostgres`), mantida enquanto o
 agendador roda. Outro agendador do mesmo schema ativo -> sai com **código 2 sem registrar nada** (nem monta os
 repositórios). Schemas diferentes têm chaves diferentes (ex.: `aquagraph_capturas`, da ferramenta de capturas). Se o
-processo cai, a conexão fecha e o servidor solta o lock.
+processo cai, a conexão fecha e o servidor solta o lock. Lock perdido com o processo vivo (REV-M2.a, achado A5: a
+conexão do lock caiu ou foi encerrada, e o servidor o soltou): a cada `INTERVALO_CONFERENCIA_TRAVA` (5 s, o do sinal de
+vida) o job `conferir_trava` confere, na conexão do lock, que o lock ainda é desta sessão (`pg_locks`); se não for,
+registra `agendador.trava_perdida`, para o agendador (`shutdown`) e `executar` sai com **3**, para que nunca haja dois
+agendadores registrando no mesmo schema por mais que esse intervalo.
 
 Orçamento de conexões (DEC-026, item 6; `ORCAMENTO_CONEXOES["agendador"] = 2`): o lock fica **dentro** das 2 —
 repositórios num engine com pool 1/0 (`banco_do_agendador`) e o lock numa conexão dedicada sem pool
@@ -42,7 +49,8 @@ recebe da raiz de composição um engine já criado (só `connect()`, `exec_driv
 
 Saída de `main()`: 0 = parado (Ctrl+C); 1 = configuração, montagem ou banco indisponível na partida (nada
 registrado; o erro vai para o stderr e para o log, `agendador.falhou`); 2 = outro
-agendador ativo no mesmo schema (nada registrado). Com `configurar_log=True` (o `python -m`), os logs do processo vão,
+agendador ativo no mesmo schema (nada registrado); 3 = lock consultivo perdido durante a execução (o agendador parou
+sozinho; `agendador.trava_perdida`). Com `configurar_log=True` (o `python -m`), os logs do processo vão,
 em JSON por linha, para o stdout e para `AQUAGRAPH_DIR_DADOS/logs/agendador-<pid>.log` (`src/observabilidade.py`,
 TOP-15); os do APScheduler, só a partir de WARNING.
 """
@@ -57,6 +65,7 @@ from pathlib import Path
 import re
 import socket
 import sys
+import threading
 import time
 from typing import Any, Protocol, runtime_checkable
 
@@ -76,8 +85,10 @@ APLICACAO_TRAVA = "aquagraph-agendador-trava"
 PRAZO_ABANDONO_PADRAO_S = 30.0                # cap. 2 §2.5.6; AQUAGRAPH_TAREFA_PRAZO_ABANDONO_S
 PREFIXO_CHAVE = "aquagraph:agendador:"
 _IDENTIFICADOR = re.compile(r"[a-z_][a-z0-9_]{0,62}")
+INTERVALO_CONFERENCIA_TRAVA = timedelta(seconds=5)   # o do sinal de vida (cap. 2 §2.7.3); REV-M2.a, achado A5
+JOB_CONFERIR_TRAVA = "conferir_trava"
 
-SAIDA_OK, SAIDA_ERRO, SAIDA_OUTRA_INSTANCIA = 0, 1, 2
+SAIDA_OK, SAIDA_ERRO, SAIDA_OUTRA_INSTANCIA, SAIDA_TRAVA_PERDIDA = 0, 1, 2, 3
 
 log = logging.getLogger("aquagraph.agendador")
 
@@ -237,9 +248,12 @@ def chave_trava(schema: str) -> int:
 
 @runtime_checkable
 class TravaInstancia(Protocol):
-    """Instância única do agendador: `adquirir()` sem esperar (True = esta é a única); `liberar()` idempotente."""
+    """Instância única do agendador: `adquirir()` sem esperar (True = esta é a única); `conferir()` (True = a trava
+    adquirida continua desta instância; chamada periodicamente enquanto o agendador roda); `liberar()` idempotente."""
 
     def adquirir(self) -> bool: ...
+
+    def conferir(self) -> bool: ...
 
     def liberar(self) -> None: ...
 
@@ -250,6 +264,10 @@ class TravaConsultivaPostgres:
     `engine`: engine SQLAlchemy criado pela raiz de composição (ou pelo teste) para esta trava, **sem pool**
     (`banco_da_trava`): fechar a conexão a fecha de verdade e o servidor solta o lock. Depois de adquirir, a
     transação é confirmada (a sessão não fica "idle in transaction"; o lock de sessão continua).
+
+    `conferir()` (REV-M2.a, achado A5): na mesma conexão, procura em `pg_locks` o lock consultivo desta chave
+    (`classid`/`objid` = metades alta e baixa da chave de 64 bits, `objsubid` 1) concedido ao próprio backend
+    (`pg_backend_pid()`). Conexão caída ou encerrada (`pg_terminate_backend`), ou lock ausente -> False.
     """
 
     def __init__(self, engine: Any, schema: str) -> None:
@@ -259,6 +277,11 @@ class TravaConsultivaPostgres:
         self.chave = chave_trava(schema)
         self._engine = engine
         self._conexao = None
+        sem_sinal = self.chave & 0xFFFF_FFFF_FFFF_FFFF
+        self._consulta_posse = (
+            "SELECT EXISTS (SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND granted "
+            f"AND pid = pg_backend_pid() AND classid::bigint = {sem_sinal >> 32:d} "
+            f"AND objid::bigint = {sem_sinal & 0xFFFF_FFFF:d} AND objsubid = 1)")
 
     @property
     def adquirida(self) -> bool:
@@ -279,6 +302,17 @@ class TravaConsultivaPostgres:
             return False
         self._conexao = conexao
         return True
+
+    def conferir(self) -> bool:
+        conexao = self._conexao
+        if conexao is None:
+            return False
+        try:
+            mantida = bool(conexao.exec_driver_sql(self._consulta_posse).scalar_one())
+            conexao.commit()
+        except Exception:                                    # noqa: BLE001 — conexão caída: o servidor soltou o lock
+            return False
+        return mantida
 
     def liberar(self) -> None:
         conexao, self._conexao = self._conexao, None
@@ -307,25 +341,57 @@ def banco_da_trava(banco: ConfiguracaoBanco) -> ConfiguracaoBanco:
 # -- processo ---------------------------------------------------------------------------------
 
 
+def vigiar_trava(agendador: Any, trava: TravaInstancia, perdida: threading.Event,
+                 intervalo: timedelta = INTERVALO_CONFERENCIA_TRAVA) -> None:
+    """Job `conferir_trava` (REV-M2.a, achado A5): a cada `intervalo`, `trava.conferir()`; lock perdido -> evento
+    `agendador.trava_perdida` (ERROR), `perdida` sinalizado e `shutdown(wait=False)` (o job roda na thread do executor
+    do próprio agendador, que não pode esperar por si mesma). Uma exceção na conferência conta como lock perdido."""
+
+    def conferir() -> None:
+        if perdida.is_set():
+            return
+        try:
+            mantida = trava.conferir()
+        except Exception:                                    # noqa: BLE001 — sem como confirmar: para
+            mantida = False
+        if mantida:
+            return
+        perdida.set()
+        log.error("lock consultivo do agendador perdido; agendador parado", extra={
+            "evento": "agendador.trava_perdida", "schema": getattr(trava, "schema", None)})
+        agendador.shutdown(wait=False)
+
+    if not isinstance(intervalo, timedelta) or intervalo <= timedelta(0):
+        raise ValueError("o intervalo da conferência da trava deve ser positivo")
+    agendador.add_job(conferir, IntervalTrigger(seconds=intervalo.total_seconds(), timezone=timezone.utc),
+                      id=JOB_CONFERIR_TRAVA, name=JOB_CONFERIR_TRAVA, max_instances=1, coalesce=True,
+                      misfire_grace_time=None, next_run_time=datetime.now(timezone.utc) + intervalo)
+
+
 def executar(trava: TravaInstancia, montar_contexto: Callable[[], Any], *,
              rotinas: Sequence[Rotina] = ROTINAS, classe: type = BlockingScheduler,
-             relogio_replay: Relogio | None = None, ao_iniciar: Callable[[Any], None] | None = None) -> int:
+             relogio_replay: Relogio | None = None, ao_iniciar: Callable[[Any], None] | None = None,
+             intervalo_trava: timedelta = INTERVALO_CONFERENCIA_TRAVA) -> int:
     """Roda o agendador até a parada (Ctrl+C, ou `shutdown()` do agendador entregue a `ao_iniciar`).
 
     Primeiro o lock: sem ele, sai com `SAIDA_OUTRA_INSTANCIA` (2) **sem montar o contexto nem registrar nada**. Com
-    ele, monta o contexto, cria o agendador e bloqueia em `start()`; ao parar, solta o lock.
+    ele, monta o contexto, cria o agendador (com o job `conferir_trava` a cada `intervalo_trava`) e bloqueia em
+    `start()`; ao parar, solta o lock. Lock perdido durante a execução -> o agendador para e sai com
+    `SAIDA_TRAVA_PERDIDA` (3).
     """
     if not isinstance(trava, TravaInstancia):
-        raise TypeError("trava deve satisfazer TravaInstancia (adquirir, liberar)")
+        raise TypeError("trava deve satisfazer TravaInstancia (adquirir, conferir, liberar)")
     rotinas = conferir_rotinas(rotinas)
     if not trava.adquirir():
         log.warning("outro agendador ativo neste schema; nada registrado", extra={
             "evento": "agendador.outra_instancia", "schema": getattr(trava, "schema", None)})
         return SAIDA_OUTRA_INSTANCIA
+    perdida = threading.Event()
     try:
         contexto = montar_contexto()
         recursos = montar_recursos_agendador(contexto, relogio_replay=relogio_replay)
         agendador = criar_agendador(contexto, recursos=recursos, rotinas=rotinas, classe=classe)
+        vigiar_trava(agendador, trava, perdida, intervalo_trava)
         if ao_iniciar is not None:
             ao_iniciar(agendador)
         log.info("agendador iniciado", extra={"evento": "agendador.iniciado", "schema": getattr(trava, "schema", None),
@@ -340,7 +406,7 @@ def executar(trava: TravaInstancia, montar_contexto: Callable[[], Any], *,
     finally:
         trava.liberar()
     log.info("agendador parado", extra={"evento": "agendador.parado"})
-    return SAIDA_OK
+    return SAIDA_TRAVA_PERDIDA if perdida.is_set() else SAIDA_OK
 
 
 MontagemAgendador = tuple[TravaInstancia, Callable[[], Any]]
@@ -389,6 +455,9 @@ def main(*, ambiente=None, arquivo_env: Path | None = None,
     if codigo == SAIDA_OUTRA_INSTANCIA:
         print(f"outro agendador já está ativo no schema {getattr(trava, 'schema', '?')}; nada foi registrado",
               file=sys.stderr)
+    elif codigo == SAIDA_TRAVA_PERDIDA:
+        print(f"o lock consultivo do agendador no schema {getattr(trava, 'schema', '?')} foi perdido (conexão do lock "
+              "caída ou encerrada); o agendador parou para não rodar junto com outro", file=sys.stderr)
     return codigo
 
 

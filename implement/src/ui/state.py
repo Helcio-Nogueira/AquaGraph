@@ -4,8 +4,16 @@ sessão e conferência da execução local.
 Único módulo da UI que importa `src.bootstrap` (teste de arquitetura, regra 4).
 
 - `contexto()`: o `ContextoAplicacao` injetado em `st.session_state["_aquagraph_contexto"]` (só testes) ou o do
-  processo, montado uma vez por `criar_contexto` (`st.cache_resource`) com a configuração do ambiente — no Web App,
-  o login `aquagraph_app_login`, sem papel, definido pelo lançador (`tools/aquagraph_dev.ps1 -Componente app`).
+  processo, montado uma vez por `criar_contexto` (`st.cache_resource`) com a configuração do ambiente. No perfil de
+  persistência `postgres`, o usuário e o papel **não** vêm do ambiente nem do `.env` (REV-M2.a, achado A1):
+  `configuracao_do_web_app` fixa o login `aquagraph_app_login`, sem papel (cap. 2 §2.6.4; DEC-026), seja qual for o
+  `AQUAGRAPH_DB_USUARIO`/`AQUAGRAPH_DB_PAPEL` — com o `.env` do `.env.example` (`aquagraph_dev`), o comando documentado
+  `python -B -m streamlit run src/ui/app.py` conectava como o dono.
+- `problema_sessao_web_app(ctx)`: depois de conectar, confere a sessão — `session_user` e `current_user` iguais ao
+  login, `current_setting('role') = 'none'` e `NOT pg_has_role(session_user, 'aquagraph_dev', 'MEMBER')` (o
+  superusuário também é "membro" do dono) — pelo `engine` do contexto, só com `connect()`/`exec_driver_sql` (como a
+  trava do agendador: a UI não importa `sqlalchemy`); `exigir_execucao_local()` para a página com `st.error` se a
+  sessão não for essa. Banco indisponível não para a página: a faixa mostra a falha (CA-042).
 - `leitura_replay(ctx)`: um `ReplayService` montado **só** com a porta de leitura (`ReplayReadRepository`,
   `repos.replay_leitura`) e os sinais de vida (`repos.heartbeats`): sem `repos.replay` nem `repos.tarefas`, nenhum
   comando (`liberar`, `aplicar_controle`, `pedir`) é possível a partir da interface (DEC-015, DEC-041, DEC-042).
@@ -15,12 +23,14 @@ sessão e conferência da execução local.
   em loopback. Sem shim de `sys.path` (DEC-024): `python -m streamlit` põe `implement/` no caminho.
 """
 
+from dataclasses import replace
+import logging
 from pathlib import Path
 
 import streamlit as st
 
 from src.bootstrap import ContextoAplicacao, criar_contexto
-from src.config import RAIZ, carregar_configuracao
+from src.config import RAIZ, Configuracao, carregar_configuracao
 from src.services.replay_service import ReplayService
 from src.ui.components import replay_bar, textos
 from src.ui.components.vm import ReproducaoVM
@@ -29,17 +39,33 @@ from src.ui.components.vm import ReproducaoVM
 APLICACAO = "aquagraph-app"
 """`application_name` das conexões do Web App."""
 
+LOGIN_WEB_APP = "aquagraph_app_login"
+"""O único login do Web App no perfil `postgres`: membro só de `aquagraph_app`, sem `SET ROLE` (cap. 2 §2.6.4)."""
+DONO = "aquagraph_dev"
+"""Dono dos objetos (migrações): a sessão do Web App não pode ser membro dele."""
+CONSULTA_SESSAO = (f"SELECT session_user, current_user, current_setting('role'), "
+                   f"pg_has_role(session_user, '{DONO}', 'MEMBER')")
+
 ENDERECOS_LOOPBACK = frozenset({"127.0.0.1", "localhost", "::1"})
+
+log = logging.getLogger("aquagraph.ui")
 
 # Chaves de estado de sessão (cap. 4 §4.4.6). As demais (seleção, mapa, camadas, abas, diálogo, Tela 2) entram com as
 # fatias que as usam.
 CHAVE_CONTEXTO = "_aquagraph_contexto"           # ContextoAplicacao injetado — só testes (cap. 2 §2.8.2)
 
 
+def configuracao_do_web_app(config: Configuracao) -> Configuracao:
+    """No perfil `postgres`, a configuração com o login do Web App e sem papel; nos demais, a mesma."""
+    if config.persistencia != "postgres" or config.banco is None:
+        return config
+    return replace(config, banco=replace(config.banco, usuario=LOGIN_WEB_APP, papel=None))
+
+
 @st.cache_resource(show_spinner=False)
 def _contexto_do_processo() -> ContextoAplicacao:
     """Contexto do processo do Web App (um por processo; o engine não conecta ao nascer)."""
-    return criar_contexto(carregar_configuracao(), aplicacao=APLICACAO)
+    return criar_contexto(configuracao_do_web_app(carregar_configuracao()), aplicacao=APLICACAO)
 
 
 def contexto() -> ContextoAplicacao:
@@ -83,15 +109,45 @@ def problema_execucao_local(*, cwd: Path, endereco: str | None, perfil: str | No
     return None
 
 
+def problema_da_sessao(usuario: str, atual: str, papel: str, membro_do_dono: bool) -> str | None:
+    """Motivo para recusar a sessão do banco do Web App (a linha de `CONSULTA_SESSAO`), ou None."""
+    if usuario == LOGIN_WEB_APP and atual == LOGIN_WEB_APP and papel == "none" and not membro_do_dono:
+        return None
+    return textos.LOGIN_WEB_APP_RECUSADO.format(usuario=usuario, papel=papel)
+
+
+def problema_sessao_web_app(ctx: ContextoAplicacao) -> str | None:
+    """Confere, numa conexão do contexto, que o Web App entrou como `aquagraph_app_login` sem papel e sem acesso do
+    dono (REV-M2.a, achado A1). None fora do perfil `postgres`, sem `engine` (repositórios de teste) ou com o banco
+    indisponível (a faixa mostra a falha; a próxima carga da página confere de novo)."""
+    engine = getattr(ctx.repos, "engine", None)
+    if ctx.config.persistencia != "postgres" or engine is None:
+        return None
+    try:
+        with engine.connect() as conexao:
+            usuario, atual, papel, membro_do_dono = conexao.exec_driver_sql(CONSULTA_SESSAO).one()
+            conexao.rollback()
+    except Exception as erro:                               # noqa: BLE001 — banco indisponível: não é a sessão errada
+        log.warning("sessão do Web App não conferida", extra={"evento": "ui.sessao_nao_conferida",
+                                                              "erro": type(erro).__name__})
+        return None
+    return problema_da_sessao(usuario, atual, papel, bool(membro_do_dono))
+
+
 def exigir_execucao_local() -> None:
-    """Para a página com uma mensagem clara quando a execução não é a local suportada (cap. 4 §4.6.1)."""
+    """Para a página com uma mensagem clara quando a execução não é a local suportada (cap. 4 §4.6.1) ou quando a
+    sessão do banco não é a do login do Web App (REV-M2.a, achado A1)."""
     problema = problema_execucao_local(cwd=Path.cwd(), endereco=None, perfil="teste")   # 1º: a pasta
+    ctx = None
     if problema is None:
         try:
-            perfil = contexto().config.perfil
+            ctx = contexto()
+            perfil = ctx.config.perfil
         except Exception:                                   # configuração ilegível: a faixa mostra a falha depois
             perfil = None
         problema = problema_execucao_local(cwd=Path.cwd(), endereco=st.get_option("server.address"), perfil=perfil)
+    if problema is None and ctx is not None:
+        problema = problema_sessao_web_app(ctx)
     if problema is not None:
         st.error(problema, icon=":material/error:")
         st.stop()

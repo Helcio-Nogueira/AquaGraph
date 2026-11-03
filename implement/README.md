@@ -54,7 +54,7 @@ $env:PGPASSFILE = "$env:LOCALAPPDATA\AquaGraph\PostgreSQL-17.11-5\pgpass-process
 # Um terminal para cada processo (ou: .\tools\aquagraph_dev.ps1 -Componente app|worker|agendador|todos  [TOP-06.d])
 & $py -B -m src.tasks.worker                                # [TOP-06.d] usuário aquagraph_dev + AQUAGRAPH_DB_PAPEL=aquagraph_worker
 & $py -B -m src.tasks.scheduler                             # [TOP-06.d] idem; um segundo agendador do schema sai com 2
-& $py -B -m streamlit run src\ui\app.py --server.address 127.0.0.1 --server.port 8501   # [TUI-02]
+& $py -B -m streamlit run src\ui\app.py --server.address 127.0.0.1 --server.port 8501   # [TUI-02] sempre aquagraph_app_login, sem papel
 ```
 
 Lançador (TOP-06.d): `.\tools\aquagraph_dev.ps1 -Componente app|worker|agendador|todos [-Acao Iniciar|Parar|Status]
@@ -64,13 +64,17 @@ Web App: `aquagraph_app_login`, sem papel) e `--server.address 127.0.0.1` no app
 `%LOCALAPPDATA%\AquaGraph\dados\logs\lancador-<componente>.log` e o PID para `...\dados\run\<componente>.json`;
 `-Acao Parar` encerra a árvore do processo. `-PrimeiroPlano` roda um componente neste terminal (Ctrl+C para). O app
 só sobe quando `src\ui\app.py` existir (TUI-02). Antes de subir os processos, o schema do `aquagraph_dev` precisa
-estar em head (`alembic upgrade head`; desde a TOP-15, `0002a`, com a view `v_status_sistema`).
+estar em head (`alembic upgrade head`; desde a TOP-15, `0002a`, com a view `v_status_sistema`; desde a REV-M2.a,
+`0002b`: o evento de registro das tarefas vem de um gatilho, `analytical_tasks` tem CHECKs iguais às invariantes de
+`AnalyticalTask` e, pela RLS, o login do Web App só registra o pedido `controle_replay` da UI). O agendador confere o
+lock consultivo a cada 5 s: se a conexão do lock cair, ele registra `agendador.trava_perdida`, para e sai com 3.
 
 Controle do replay (TOP-07; DEC-042; `tools/replay_ctl.py`): só o operador da demonstração controla, e os comandos
 apenas registram tarefas `controle_replay` — quem aplica é o worker. `iniciar [--cenario net3-reference-v1 |
 --preparacao DIR]` cria uma execução nova (novo ID) sobre a preparação importada, depois de conferi-la com o artefato
 versionado (status `passed`, SHA-256 dos arquivos, hash da rede e do manifesto, linhas): se não conferir, a execução
-nasce em `falhou`, com o motivo, e nada é pedido (DEC-041, item 4a). `pausar`, `retomar` e `encerrar [--replay-id R]`
+nasce em `falhou`, com o motivo, e nada é pedido (DEC-041, item 4a); se a gravação de `falhou` falhar, a ferramenta
+encerra a execução recém-criada (para não deixá-la ativa) e sai com 2. `pausar`, `retomar` e `encerrar [--replay-id R]`
 valem para a execução ativa; comando incompatível com o estado é recusado sem registrar. `--aguardar S` espera a
 aplicação pelo worker e, se ele recusar, mostra o erro da tarefa e o estado atual. `status [--replay-id R]` mostra
 estado, cursor, instante simulado, liberações, processamento (heartbeat do worker) e o último pedido; `listar`, as
@@ -91,7 +95,11 @@ quando o worker está há mais de `[operacao] worker_sem_sinal_s` (10 s) sem sin
 Web App (TUI-02; cap. 4 §4.6.1 e §4.6.7; `src/ui/`): `python -B -m streamlit run src/ui/app.py --server.address
 127.0.0.1` a partir de `implement/` (o Streamlit só lê o tema de `<cwd>/.streamlit/config.toml`; fora de `implement/`,
 ou no perfil `dev` fora do loopback, a página para com a mensagem do motivo), ou `.\tools\aquagraph_dev.ps1 -Componente
-app` (login `aquagraph_app_login`, que só lê as views). Duas telas: "Monitoramento Operacional" (`/`) e "Simulação e
+app`. Nos dois casos, no perfil `postgres`, o Web App conecta **sempre** como `aquagraph_app_login`, sem papel (só lê
+as views; cap. 2 §2.6.4): o `AQUAGRAPH_DB_USUARIO`/`AQUAGRAPH_DB_PAPEL` do ambiente ou do `.env` (o `.env.example` traz
+o dono, `aquagraph_dev`) não vale para ele, e a senha vem do `pgpass-processos.conf`. Ao abrir a página, ele confere a
+sessão (`session_user` = o login, papel `none`, sem ser membro de `aquagraph_dev`); se não for essa, para com a
+mensagem do motivo (REV-M2.a). Duas telas: "Monitoramento Operacional" (`/`) e "Simulação e
 Testes" (`/simulacao`, ainda placeholder). A faixa "Modo demonstração — telemetria simulada" mostra o estado da
 reprodução, `Amostra k de N`, `Dia N · HH:MM UTC` e o processamento, lidos de `ReplayService.estado_operacional()` num
 fragmento de 1 s; a interface monta o serviço só com a leitura restrita ao cursor e os sinais de vida, não tem controle
