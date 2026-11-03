@@ -31,11 +31,14 @@ repositórios num engine com pool 1/0 (`banco_do_agendador`) e o lock numa conex
 
 Camada "Processamento" (cap. 2 §2.3.1): este módulo não importa `sqlalchemy` nem `psycopg`; a `TravaConsultivaPostgres`
 recebe da raiz de composição um engine já criado (só `connect()`, `exec_driver_sql`, `commit()` e `close()`).
-`main()` monta a trava e o contexto pela fábrica `montar` (padrão `montar_pela_raiz`). Hoje a raiz de composição
-(`src/bootstrap.py`) ainda recusa o perfil `postgres` e não cria o engine do lock: a montagem padrão sai com código 1
-e a mensagem da TOP-06.d, que monta esse perfil (`PROJECT_STATE.md` §6, "Ponto de entrada do worker").
+`main()` monta a trava e o contexto pela fábrica `montar` (padrão `montar_pela_raiz`, TOP-06.d): o engine do lock
+(`criar_engine_banco(banco_da_trava(...))`) e o contexto do perfil `postgres` (`criar_contexto` com
+`banco_do_agendador`) vêm da raiz de composição (`src/bootstrap.py`), importada só dentro da montagem. O lançador
+`tools/aquagraph_dev.ps1 -Componente agendador` sobe o processo com o usuário `aquagraph_dev` e o papel
+`aquagraph_worker`.
 
-Saída de `main()`: 0 = parado (Ctrl+C); 1 = configuração ou montagem impossível (nada registrado); 2 = outro
+Saída de `main()`: 0 = parado (Ctrl+C); 1 = configuração, montagem ou banco indisponível na partida (nada
+registrado; o erro vai para o stderr e para o log, `agendador.falhou`); 2 = outro
 agendador ativo no mesmo schema (nada registrado).
 """
 
@@ -309,17 +312,20 @@ MontagemAgendador = tuple[TravaInstancia, Callable[[], Any]]
 
 def montar_pela_raiz(config: Configuracao) -> MontagemAgendador:
     """Montagem padrão do processo: a trava (engine sem pool, `banco_da_trava`) e o contexto (repositórios
-    PostgreSQL com `banco_do_agendador`), ambos pela raiz de composição.
+    PostgreSQL com `banco_do_agendador`), ambos pela raiz de composição (TOP-06.d).
 
-    Hoje a raiz (`src/bootstrap.py`) recusa o perfil `postgres` e não cria o engine da trava: esta montagem entra com
-    a TOP-06.d (`PROJECT_STATE.md` §6, "Ponto de entrada do worker"). Até lá, `NotImplementedError`.
+    Nada conecta aqui: a trava conecta em `adquirir()` e o contexto só é montado depois dela (`executar`). Papel
+    `aquagraph_worker` nos dois; `application_name` `aquagraph-agendador` e `aquagraph-agendador-trava`.
     """
     if config.persistencia != "postgres" or config.banco is None:
         raise ValueError("o agendador exige AQUAGRAPH_PERSISTENCIA=postgres: a instância única por schema é um lock "
                          "consultivo do PostgreSQL (DEC-027, item 3)")
-    raise NotImplementedError(
-        "a raiz de composição (src/bootstrap.py) ainda não monta o perfil postgres nem o engine dedicado ao lock "
-        "consultivo; entra na TOP-06.d (docs/plano/05-marcos.md §5.4.3, TOP-06 .d)")
+    from src.bootstrap import criar_contexto, criar_engine_banco   # raiz de composição: só no ponto de entrada
+
+    trava = TravaConsultivaPostgres(criar_engine_banco(banco_da_trava(config.banco), aplicacao=APLICACAO_TRAVA),
+                                    config.banco.schema)
+    config_repos = replace(config, banco=banco_do_agendador(config.banco))
+    return trava, lambda: criar_contexto(config_repos, papel=PAPEL_AGENDADOR, aplicacao=APLICACAO)
 
 
 def main(*, ambiente=None, arquivo_env: Path | None = None,
@@ -328,10 +334,16 @@ def main(*, ambiente=None, arquivo_env: Path | None = None,
     try:
         config = carregar_configuracao(ambiente, arquivo_env)
         trava, montar_contexto = (montar or montar_pela_raiz)(config)
-    except (ValueError, NotImplementedError) as erro:
+    except (ValueError, TypeError, NotImplementedError) as erro:
         print(f"erro: {erro}", file=sys.stderr)
         return SAIDA_ERRO
-    codigo = executar(trava, montar_contexto)
+    try:
+        codigo = executar(trava, montar_contexto)
+    except Exception as erro:                                # banco indisponível na partida, papel sem acesso…
+        texto = " ".join(f"{type(erro).__name__}: {erro}".split())[:500]
+        log.error("agendador não iniciou", extra={"evento": "agendador.falhou", "erro": texto})
+        print(f"erro: o agendador não iniciou: {texto}", file=sys.stderr)
+        return SAIDA_ERRO
     if codigo == SAIDA_OUTRA_INSTANCIA:
         print(f"outro agendador já está ativo no schema {getattr(trava, 'schema', '?')}; nada foi registrado",
               file=sys.stderr)

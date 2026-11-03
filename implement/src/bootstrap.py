@@ -1,24 +1,35 @@
-"""T00-18 (cap. 2 §2.5.8 e §2.3.1; A12): raiz de composição única do AquaGraph.
+"""T00-18 e TOP-06.d (cap. 2 §2.5.8 e §2.3.1; A12): raiz de composição única do AquaGraph.
 
 É o único módulo que conhece as implementações concretas: escolhe os repositórios pelo perfil de
 persistência da `Configuracao`, carrega as regras versionadas e entrega tudo num `ContextoAplicacao`.
 A UI (`ui/state.py`), o worker, o agendador, o processo filho e as ferramentas recebem o contexto
 daqui; nenhum outro módulo de `src/` importa este (teste de arquitetura).
 
-Estado desta fatia (T00-18):
-- perfil `memoria` (`AQUAGRAPH_PERSISTENCIA=memoria`): `RepositoriosMemoria`, vazio ao nascer;
-- perfil `postgres`: ainda não montado — entra na TOP-04 (engine) e na TOP-05 (papéis e migrações);
-  até lá, `criar_contexto` recusa com `NotImplementedError`, sem cair para memória em silêncio;
+Estado desta fatia:
+- perfil `memoria` (`AQUAGRAPH_PERSISTENCIA=memoria`; T00-18): `RepositoriosMemoria`, vazio ao nascer;
+- perfil `postgres` (TOP-06.d; só o que o worker, o agendador e o filho do executor usam): `RepositoriosPostgres`
+  com preparações, replay, leitura do replay, fila e artefatos sobre **um** engine do processo (`criar_engine` da
+  `ConfiguracaoBanco`, com o `papel` do processo e o `application_name` de `aplicacao`). Ainda não há
+  `EntityRepository` PostgreSQL nem `transacao()` que abranja vários repositórios (cada repositório PostgreSQL abre
+  a própria transação): os dois entram na TOP-08 e, até lá, levantam `NotImplementedError`, sem cair para memória
+  em silêncio. Os módulos PostgreSQL (`sqlalchemy`, `psycopg`) só são importados neste perfil;
+- `criar_engine_banco(banco, aplicacao=…)`: engine avulso para quem não pode importar a persistência PostgreSQL
+  (cap. 2 §2.3.1), como a conexão dedicada ao lock consultivo do agendador;
 - serviços, motores (`src/services/motores.py`), adaptador WNTR (import tardio) e assistente
   opcional (desligado por padrão, DEC-050) entram no contexto com a fatia que os cria.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
+from typing import Any
 
-from src.config import DIRETORIO_REGRAS, Configuracao, Regras, carregar_regras
+from src.config import DIRETORIO_REGRAS, Configuracao, ConfiguracaoBanco, Regras, carregar_regras
 from src.persistence.memory import RepositoriosMemoria
 from src.persistence.ports import Relogio, Repositorios
+
+
+APLICACAO_PADRAO = "aquagraph"
+"""`application_name` padrão das conexões do processo (o worker e o agendador passam o seu)."""
 
 
 def agora_utc() -> datetime:
@@ -36,37 +47,87 @@ class ContextoAplicacao:
     relogio: Relogio
 
 
+class _NaoMontado:
+    """Porta ainda sem implementação PostgreSQL: qualquer uso levanta `NotImplementedError` com a tarefa que a cria."""
+
+    def __init__(self, porta: str, tarefa: str) -> None:
+        self._mensagem = (f"{porta} PostgreSQL ainda não existe: entra na {tarefa} "
+                          "(docs/plano/05-marcos.md §5.4.3); use AQUAGRAPH_PERSISTENCIA=memoria para ela")
+
+    def __getattr__(self, nome: str):
+        if nome.startswith("__"):                            # protocolos internos (pickle, copy, inspect)
+            raise AttributeError(nome)
+        raise NotImplementedError(self._mensagem)
+
+
+class RepositoriosPostgres:
+    """`Repositorios` do perfil `postgres` (TOP-06.d): as portas que já têm implementação PostgreSQL, sobre um único
+    engine do processo. `entidades` e `transacao()` entram na TOP-08. `fechar()` descarta o engine (e o pool)."""
+
+    def __init__(self, engine: Any) -> None:
+        from src.persistence.postgres.replay import PreparacoesPostgres, ReplayLeituraPostgres, ReplayPostgres
+        from src.persistence.postgres.tarefas import ArtefatosPostgres, TarefasPostgres
+
+        self.engine = engine
+        self.entidades = _NaoMontado("EntityRepository", "TOP-08")
+        self.preparacoes = PreparacoesPostgres(engine)
+        self.replay = ReplayPostgres(engine)
+        self.replay_leitura = ReplayLeituraPostgres(engine)
+        self.tarefas = TarefasPostgres(engine)
+        self.artefatos = ArtefatosPostgres(engine)
+
+    def transacao(self):
+        raise NotImplementedError("transação entre repositórios PostgreSQL ainda não existe: entra na TOP-08 "
+                                  "(cada repositório PostgreSQL abre a própria transação)")
+
+    def fechar(self) -> None:
+        self.engine.dispose()
+
+
+def criar_engine_banco(banco: ConfiguracaoBanco, *, aplicacao: str = APLICACAO_PADRAO):
+    """Engine SQLAlchemy de `banco` (`criar_engine`, cap. 2 §2.5.8) para quem não pode importar a persistência
+    PostgreSQL (cap. 2 §2.3.1), como a conexão dedicada ao lock consultivo do agendador. Não conecta ao nascer."""
+    if not isinstance(aplicacao, str) or not aplicacao.strip():
+        raise ValueError("aplicacao deve ser texto não vazio")
+    from src.persistence.postgres.engine import criar_engine
+
+    return criar_engine(banco, aplicacao=aplicacao)
+
+
 def criar_repositorios(config: Configuracao, *, papel: str | None = None,
-                       relogio: Relogio = agora_utc) -> Repositorios:
+                       relogio: Relogio = agora_utc, aplicacao: str = APLICACAO_PADRAO) -> Repositorios:
     """Repositórios do perfil de persistência configurado.
 
-    `papel` (papel PostgreSQL do processo, DEC-026) só vale para o perfil `postgres`; no perfil
-    `memoria` não há papéis e o valor não muda nada.
+    `papel` (papel PostgreSQL do processo, DEC-026) só vale para o perfil `postgres`, onde substitui o
+    `AQUAGRAPH_DB_PAPEL` da configuração; sem ele, vale o da configuração (None = sem `SET ROLE`, como no Web App).
+    `aplicacao` é o `application_name` das conexões. No perfil `memoria` não há papéis nem conexões e os dois
+    valores não mudam nada. No perfil `postgres` o engine não conecta ao nascer: a primeira conexão é a do primeiro
+    uso.
     """
     if papel is not None and (not isinstance(papel, str) or not papel.strip()):
         raise ValueError("papel deve ser None ou texto não vazio")
     if config.persistencia == "memoria":
         return RepositoriosMemoria(relogio=relogio)
     if config.persistencia == "postgres":
-        raise NotImplementedError(
-            "perfil de persistência postgres ainda não montado: entra na TOP-04/TOP-05 "
-            "(docs/plano/05-marcos.md §5.4.3); use AQUAGRAPH_PERSISTENCIA=memoria"
-        )
+        if config.banco is None:
+            raise ValueError("AQUAGRAPH_PERSISTENCIA=postgres sem banco configurado (veja implement/.env.example)")
+        banco = config.banco if papel is None else replace(config.banco, papel=papel)
+        return RepositoriosPostgres(criar_engine_banco(banco, aplicacao=aplicacao))
     raise ValueError(f"persistência desconhecida: {config.persistencia!r}")
 
 
 def criar_contexto(config: Configuracao, *, papel: str | None = None, relogio: Relogio = agora_utc,
-                   repos: Repositorios | None = None) -> ContextoAplicacao:
+                   repos: Repositorios | None = None, aplicacao: str = APLICACAO_PADRAO) -> ContextoAplicacao:
     """Monta o `ContextoAplicacao` (cap. 2 §2.5.8).
 
-    `repos` injeta repositórios prontos (testes); sem ele, `criar_repositorios` escolhe pelo perfil.
-    As regras são as da versão `config.regras_versao`, lidas de `implement/config/`.
+    `repos` injeta repositórios prontos (testes); sem ele, `criar_repositorios` escolhe pelo perfil (com `papel` e
+    `aplicacao`). As regras são as da versão `config.regras_versao`, lidas de `implement/config/`.
     """
     if not callable(relogio):
         raise TypeError("relogio deve ser chamável e devolver datetime com timezone")
     regras = carregar_regras(config.regras_versao, DIRETORIO_REGRAS)
     if repos is None:
-        repos = criar_repositorios(config, papel=papel, relogio=relogio)
+        repos = criar_repositorios(config, papel=papel, relogio=relogio, aplicacao=aplicacao)
     elif not isinstance(repos, Repositorios):
         raise TypeError("repos deve satisfazer a porta Repositorios (src/persistence/ports.py)")
     return ContextoAplicacao(config=config, regras=regras, repos=repos, relogio=relogio)

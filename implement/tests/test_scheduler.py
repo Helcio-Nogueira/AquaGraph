@@ -6,11 +6,13 @@ o agendador `src/tasks/scheduler.py`.
   amostra devida, uma vez por índice e sem gravar nada no replay; a `reconciliar_tarefas` (30 s, primeira rodada na
   partida) devolve à fila a tarefa abandonada; a rotina com erro não derruba o agendador; com a trava ocupada, o
   segundo agendador sai com 2 sem montar nem registrar nada; o agendador roda num processo sem navegador nem UI;
-  `main()` sem PostgreSQL ou sem a montagem da raiz sai com 1; orçamento de conexões (pool 1/0 + lock = 2).
+  `main()` sem PostgreSQL ou com o banco inacessível na partida sai com 1; a montagem pela raiz de composição
+  (`montar_pela_raiz`, TOP-06.d) cria a trava do schema sem conectar; orçamento de conexões (pool 1/0 + lock = 2).
 - `AgendadorPostgresTests` (`aquagraph_test`, schema temporário; `CasoPostgres`): o lock consultivo real
   (`pg_try_advisory_lock` por schema) — o segundo agendador do mesmo schema sai com 2 sem registrar nada; outro
   schema tem outra chave; quando o primeiro sai, o segundo assume e registra só o que falta, usando 2 conexões; uma
-  conexão que cai solta o lock.
+  conexão que cai solta o lock; montado pela raiz de composição (TOP-06.d), o agendador registra com o papel
+  `aquagraph_worker` em 2 conexões e um segundo montado pela raiz sai com 2.
 
 Este arquivo tem uma classe com PostgreSQL apesar do nome sem o prefixo `test_pg_` (`docs/testing.md` §2): o nome
 `test_scheduler.py` é o do "Pronto quando" da TOP-06 .c (`docs/plano/05-marcos.md` §5.4.3) e do cap. 2 §2.2.5.
@@ -42,7 +44,7 @@ from src.services.replay_service import ReplayService, chave_liberacao
 from src.tasks.scheduler import (
     APLICACAO, APLICACAO_TRAVA, PAPEL_AGENDADOR, ROTINAS, SAIDA_ERRO, SAIDA_OUTRA_INSTANCIA, Rotina, TravaInstancia,
     TravaConsultivaPostgres, banco_da_trava, banco_do_agendador, chave_trava, criar_agendador, executar,
-    executar_rotina, main, montar_recursos_agendador, reconciliar_tarefas,
+    executar_rotina, main, montar_pela_raiz, montar_recursos_agendador, reconciliar_tarefas,
 )
 from test_replay_service import INICIO, OPERADOR, RelogioFalso, preparacao_de_teste
 
@@ -407,10 +409,14 @@ class AgendadorMemoriaTests(ApoioAgendador, unittest.TestCase):
         self.assertEqual(resultado["liberacoes"], [resultado["esperada"]])
         self.assertEqual(resultado["ui"], [])
 
-    def test_agendador_main_sem_postgres_ou_sem_montagem_da_raiz_sai_com_1(self):
+    def test_agendador_main_sem_postgres_ou_com_banco_inacessivel_sai_com_1(self):
+        """Sem PostgreSQL configurado, com configuração inválida ou com o banco inacessível na partida (a trava não
+        conecta): saída 1, nada montado nem registrado. A porta 1 de 127.0.0.1 recusa a conexão."""
+        inacessivel = ambiente(AQUAGRAPH_PERSISTENCIA="postgres", AQUAGRAPH_DB_USUARIO="aquagraph_dev",
+                               AQUAGRAPH_DB_PORTA="1", AQUAGRAPH_DB_TIMEOUT_CONEXAO_S="2")
         casos = (
             (ambiente(AQUAGRAPH_PERSISTENCIA="memoria"), "AQUAGRAPH_PERSISTENCIA=postgres"),
-            (ambiente(AQUAGRAPH_PERSISTENCIA="postgres", AQUAGRAPH_DB_USUARIO="aquagraph_dev"), "TOP-06.d"),
+            (inacessivel, "o agendador não iniciou"),
             (ambiente(AQUAGRAPH_PERFIL="inexistente"), "AQUAGRAPH_PERFIL"),
         )
         for variaveis, mensagem in casos:
@@ -421,6 +427,20 @@ class AgendadorMemoriaTests(ApoioAgendador, unittest.TestCase):
                 self.assertEqual(codigo, SAIDA_ERRO)
                 self.assertIn(mensagem, erros.getvalue())
         self.assertNotIn("agendador.iniciado", self.log.eventos())
+
+    def test_agendador_montagem_pela_raiz_cria_trava_do_schema_sem_conectar(self):
+        """`montar_pela_raiz` (TOP-06.d): a trava é a `TravaConsultivaPostgres` do schema configurado, sobre um engine
+        sem pool da raiz de composição; nada conecta antes de `adquirir()`, e o contexto só é montado depois."""
+        from src.config import carregar_configuracao
+
+        config = carregar_configuracao(ambiente(AQUAGRAPH_PERSISTENCIA="postgres", AQUAGRAPH_DB_USUARIO="aquagraph_dev",
+                                                AQUAGRAPH_DB_SCHEMA="aquagraph_capturas", AQUAGRAPH_DB_PORTA="1"),
+                                       SEM_ENV)
+        trava, montar_contexto = montar_pela_raiz(config)
+        self.assertIsInstance(trava, TravaConsultivaPostgres)
+        self.assertEqual((trava.schema, trava.chave, trava.adquirida),
+                         ("aquagraph_capturas", chave_trava("aquagraph_capturas"), False))
+        self.assertTrue(callable(montar_contexto))                              # porta 1: conectar falharia
 
     def test_agendador_orcamento_pool_1_0_mais_lock_cabe_nas_2_conexoes(self):
         """DEC-026, item 6: o lock consultivo conta dentro das 2 conexões do agendador."""
@@ -536,6 +556,38 @@ class AgendadorPostgresTests(ApoioAgendador, CasoPostgres):
         terceira = self.trava()
         self.assertTrue(terceira.adquirir())                                    # ao parar, o lock foi solto
         terceira.liberar()
+
+    @rastreia("CA-039", "TOP-06.d")
+    def test_pg_agendador_montado_pela_raiz_registra_com_papel_worker_em_2_conexoes(self):
+        """A montagem padrão do processo (`montar_pela_raiz`, TOP-06.d) contra o schema temporário: trava e
+        repositórios da raiz de composição, papel `aquagraph_worker`, pool 1/0 + a conexão do lock; um segundo
+        agendador montado pela raiz sai com 2."""
+        import sqlalchemy as sa
+
+        replay_id = self.iniciado()
+        self.relogio.avancar(seconds=60)                                        # amostra 1 devida
+        config = dataclasses.replace(self.config, persistencia="postgres", banco=self.banco)
+        trava, montar = montar_pela_raiz(config)
+        contextos = []
+
+        def montar_e_guardar():
+            contexto = montar()
+            contextos.append(contexto)
+            return contexto
+
+        try:
+            with AgendadorEmThread(self, trava, montar_e_guardar, relogio_replay=self.relogio):
+                [registrada] = aguardar(lambda: self.liberacoes_registradas(replay_id))
+                self.assertEqual(self.conexoes_do_agendador(), 2)               # pool 1/0 + a conexão do lock
+                [contexto] = contextos
+                with contexto.repos.engine.connect() as conexao:
+                    self.assertEqual(conexao.execute(sa.text("SELECT current_user")).scalar_one(), PAPEL_AGENDADOR)
+                segunda, _ = montar_pela_raiz(config)
+                self.assertEqual(executar(segunda, nao_montar), SAIDA_OUTRA_INSTANCIA)
+            self.assertEqual(registrada.chave_idempotencia, chave_liberacao(replay_id, 1))
+        finally:
+            for contexto in contextos:
+                contexto.repos.fechar()
 
     def test_pg_agendador_conexao_do_lock_que_cai_solta_o_lock(self):
         import sqlalchemy as sa

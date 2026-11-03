@@ -20,8 +20,10 @@
   que a TOP-08 também executa contra o PostgreSQL (`postgres/`); a da porta `PreparationRepository`, pelo
   mixin `ContratoPreparacoes` de `tests/test_replay_preparacao.py`, que roda contra a memória e, no
   `tests/test_pg_repositorios.py`, contra o PostgreSQL (TNET3-08).
-- Quem escolhe a implementação é `src/bootstrap.py` (`criar_contexto`); o perfil `postgres` continua
-  recusado até existirem repositórios PostgreSQL (TOP-08).
+- Quem escolhe a implementação é `src/bootstrap.py` (`criar_contexto`). Desde a TOP-06.d, o perfil `postgres`
+  monta `RepositoriosPostgres` (preparações, replay, leitura do replay, fila e artefatos sobre um engine do
+  processo, com o papel e o `application_name` dele); `entidades` e `transacao()` levantam `NotImplementedError`
+  até a TOP-08.
 
 ```powershell
 python -B -m unittest discover -s tests -p test_repositorios_memoria.py -v
@@ -41,7 +43,7 @@ python -B -m unittest discover -s tests -p test_repositorios_memoria.py -v
 - `pg_disponivel(banco)` / `diagnosticar_conexao(banco)`: uma tentativa com timeout curto; nunca
   liga o servidor (DEC-026, item 3).
 - Desde a TOP-05 há papéis NOLOGIN e `aquagraph_test` (abaixo), mas ainda não há repositórios
-  PostgreSQL: o perfil `postgres` do `bootstrap.py` continua recusado até eles existirem (TOP-08).
+  PostgreSQL: o perfil `postgres` do `bootstrap.py` ficou recusado até a TOP-06.d (ver acima).
 
 ```powershell
 $env:AQUAGRAPH_EXIGIR_PG = "1"; python -B -m unittest discover -s tests -p test_pg_conexao.py -v

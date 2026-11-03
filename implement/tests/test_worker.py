@@ -31,14 +31,17 @@ Mais, só aqui: `InlineExecutor`, `EstadoExecucao`, a tabela `HANDLERS` e a vali
 A preparação é o recorte de 4 amostras de `test_replay_service.py` (dado de teste, não mock do produto).
 """
 
+import contextlib
 from dataclasses import replace
 from datetime import timedelta
 import functools
+import io
 import json
 import logging
 import os
 from pathlib import Path
 import pickle
+import socket
 import tempfile
 import threading
 import time
@@ -46,7 +49,7 @@ from types import SimpleNamespace
 import unittest
 import uuid
 
-from apoio import contexto_memoria, rastreia
+from apoio import SEM_ENV, CasoPostgres, contexto_memoria, rastreia, remover_schema
 from src.bootstrap import ContextoAplicacao
 from src.domain import tarefas as fila
 from src.domain.tarefas import AnalyticalTask, nova_tarefa
@@ -60,7 +63,7 @@ from src.tasks.handlers import (
     HANDLERS, ErroDefinitivo, RecursosTarefas, ResultadoTarefa, conferir_handlers, montar_recursos,
     referencia_replay,
 )
-from src.tasks.worker import CicloWorker, Worker
+from src.tasks.worker import SAIDA_ERRO, SAIDA_OK, CicloWorker, Worker, identificador_executor, main
 from test_replay_service import INICIO, OPERADOR, ApoioReplay, RelogioFalso, preparacao_de_teste
 
 
@@ -953,6 +956,193 @@ class PecasWorkerTests(unittest.TestCase):
                         relogio=lambda: datetime(2026, 11, 3, 12, 0))
         with self.assertRaisesRegex(ValueError, "timezone"):
             worker.run_once()
+
+
+# --------------------------------------------------------------------------------------------------
+# Processo do worker (TOP-06.d): run_forever, main e a montagem pela raiz de composição
+
+
+def ambiente_processo(**variaveis) -> dict:
+    """Configuração do processo só destas variáveis (nunca `os.environ` nem o `implement/.env`)."""
+    return {"AQUAGRAPH_PERFIL": "teste", "AQUAGRAPH_DIR_DADOS": str(Path(tempfile.gettempdir()) / "aquagraph-testes"),
+            **variaveis}
+
+
+class WorkerFalso:
+    """Worker de `main()` nos testes: registra o `parar` recebido e devolve na hora."""
+
+    executor_id = "worker-falso"
+
+    def __init__(self) -> None:
+        self.parar_recebido = None
+
+    def run_forever(self, parar=None):
+        self.parar_recebido = parar
+
+
+class WorkerProcessoTests(unittest.TestCase):
+    """`run_forever` e `main()` sem banco: laço até o `parar`, ciclo com erro registrado, saídas 0 e 1."""
+
+    def setUp(self):
+        self.log = CapturaLog()
+        self._logger = logging.getLogger("aquagraph")
+        self._logger_antes = (self._logger.level, self._logger.propagate)
+        self._logger.addHandler(self.log)
+        self._logger.setLevel(logging.DEBUG)
+        self._logger.propagate = False
+
+    def tearDown(self):
+        self._logger.removeHandler(self.log)
+        self._logger.level, self._logger.propagate = self._logger_antes
+
+    def test_worker_run_forever_repete_ciclos_ate_parar_e_ciclo_com_erro_nao_derruba(self):
+        contexto = contexto_memoria()
+        worker = Worker(contexto, InlineExecutor(montar_recursos(contexto), HANDLERS), executor_id="worker-laco",
+                        relogio=contexto.relogio, intervalo_s=0.01)
+        parar, ciclos = threading.Event(), []
+        original = worker.run_once
+
+        def ciclo():
+            ciclos.append(time.monotonic())
+            if len(ciclos) == 2:
+                raise ConnectionError("banco indisponível (simulado)")
+            if len(ciclos) == 4:
+                parar.set()
+            return original()
+
+        worker.run_once = ciclo
+        fio = threading.Thread(target=worker.run_forever, args=(parar,), daemon=True)
+        fio.start()
+        fio.join(10)
+        self.assertFalse(fio.is_alive(), "run_forever não parou com o evento")
+        self.assertEqual(len(ciclos), 4)                                   # o erro do 2º ciclo não derrubou o laço
+        falhas = [r for r in self.log.registros if getattr(r, "evento", None) == "worker.ciclo_falhou"]
+        self.assertEqual(len(falhas), 1)
+        self.assertIn("ConnectionError", falhas[0].erro)
+        self.assertEqual(self.log.eventos()[0], "worker.iniciado")
+
+    def test_worker_main_roda_ate_parar_e_encerra_a_montagem(self):
+        falso, encerrados, configs = WorkerFalso(), [], []
+
+        def montar(config):
+            configs.append(config)
+            return falso, lambda: encerrados.append(True)
+
+        parar = threading.Event()
+        codigo = main(ambiente=ambiente_processo(AQUAGRAPH_PERSISTENCIA="memoria"), arquivo_env=SEM_ENV,
+                      montar=montar, parar=parar)
+        self.assertEqual(codigo, SAIDA_OK)
+        self.assertIs(falso.parar_recebido, parar)
+        self.assertEqual(encerrados, [True])                               # filho e engine liberados ao sair
+        self.assertEqual(configs[0].persistencia, "memoria")
+        self.assertIn("worker.parado", self.log.eventos())
+
+    def test_worker_main_ctrl_c_para_com_saida_0_e_encerra_a_montagem(self):
+        class WorkerInterrompido(WorkerFalso):
+            def run_forever(self, parar=None):
+                raise KeyboardInterrupt
+
+        encerrados = []
+        codigo = main(ambiente=ambiente_processo(AQUAGRAPH_PERSISTENCIA="memoria"), arquivo_env=SEM_ENV,
+                      montar=lambda config: (WorkerInterrompido(), lambda: encerrados.append(True)))
+        self.assertEqual((codigo, encerrados), (SAIDA_OK, [True]))
+        self.assertIn("worker.parada_pedida", self.log.eventos())
+
+    def test_worker_main_sem_postgres_configuracao_invalida_ou_montagem_impossivel_sai_com_1(self):
+        def montagem_impossivel(config):
+            raise NotImplementedError("montagem indisponível (simulada)")
+
+        casos = (
+            (ambiente_processo(AQUAGRAPH_PERSISTENCIA="memoria"), None, "AQUAGRAPH_PERSISTENCIA=postgres"),
+            (ambiente_processo(AQUAGRAPH_PERFIL="inexistente"), None, "AQUAGRAPH_PERFIL"),
+            (ambiente_processo(AQUAGRAPH_PERSISTENCIA="memoria"), montagem_impossivel, "montagem indisponível"),
+        )
+        for variaveis, montar, mensagem in casos:
+            with self.subTest(mensagem=mensagem):
+                erros = io.StringIO()
+                with contextlib.redirect_stderr(erros):
+                    codigo = main(ambiente=variaveis, arquivo_env=SEM_ENV, montar=montar,
+                                  parar=threading.Event())
+                self.assertEqual(codigo, SAIDA_ERRO)
+                self.assertIn(mensagem, erros.getvalue())
+        self.assertNotIn("worker.iniciado", self.log.eventos())
+
+    def test_worker_identificador_do_executor_tem_maquina_e_pid(self):
+        self.assertEqual(identificador_executor(), f"worker-{socket.gethostname()}-{os.getpid()}")
+
+
+class WorkerProcessoPostgresTests(CasoPostgres):
+    """`main()` com a montagem padrão (`montar_pela_raiz`) contra o `aquagraph_test` (schema temporário): o contexto
+    do perfil `postgres` da raiz de composição com o papel `aquagraph_worker`, o `SubprocessExecutor` real e o laço
+    `run_forever` — o `iniciar` pedido é aplicado pelo worker e, ao parar, o filho e o engine são liberados (o
+    `CasoPostgres` confere que as conexões voltam ao número inicial).
+
+    Classe com PostgreSQL apesar do nome do arquivo sem o prefixo `test_pg_` (`docs/testing.md` §2), como a
+    `AgendadorPostgresTests` do `test_scheduler.py`: verifica o ponto de entrada do worker, que é deste arquivo."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        try:
+            from src.persistence.postgres.engine import criar_engine
+            from src.persistence.postgres.replay import PreparacoesPostgres
+
+            cls.preparacao = preparacao_de_teste()
+            engine = criar_engine(replace(cls.banco, papel="aquagraph_prep"))
+            try:
+                PreparacoesPostgres(engine).importar(cls.preparacao)
+            finally:
+                engine.dispose()
+        except BaseException:
+            remover_schema(cls.banco, cls.schema)
+            raise
+
+    @rastreia("CA-039", "TOP-06.d")
+    def test_pg_worker_main_pela_raiz_aplica_o_iniciar_e_libera_conexoes_ao_parar(self):
+        import sqlalchemy as sa
+
+        from src.persistence.postgres.replay import ReplayLeituraPostgres, ReplayPostgres
+        from src.persistence.postgres.tarefas import TarefasPostgres
+        from src.services.replay_service import ReplayService
+
+        engine = self.novo_engine(papel="aquagraph_worker")
+        repos = SimpleNamespace(replay=ReplayPostgres(engine), replay_leitura=ReplayLeituraPostgres(engine),
+                                tarefas=TarefasPostgres(engine))
+        servico = ReplayService(repos)                                       # relógio único do banco
+        replay_id = servico.criar(self.preparacao.id, solicitado_por=OPERADOR)
+        pedido = servico.pedir(replay_id, "iniciar", solicitado_por=OPERADOR)
+        diretorio = Path(tempfile.mkdtemp(prefix="aquagraph-worker-main-"))
+        variaveis = {
+            "AQUAGRAPH_PERFIL": "dev", "AQUAGRAPH_PERSISTENCIA": "postgres",
+            "AQUAGRAPH_DB_HOST": self.banco.host, "AQUAGRAPH_DB_PORTA": str(self.banco.porta),
+            "AQUAGRAPH_DB_NOME": self.banco.nome, "AQUAGRAPH_DB_SCHEMA": self.schema,
+            "AQUAGRAPH_DB_USUARIO": self.banco.usuario, "PGPASSFILE": str(self.banco.pgpassfile),
+            "AQUAGRAPH_DIR_DADOS": str(diretorio), "AQUAGRAPH_WORKER_INTERVALO_S": "0.2",
+        }
+        parar, resultado = threading.Event(), {}
+        fio = threading.Thread(target=lambda: resultado.setdefault(
+            "codigo", main(ambiente=variaveis, arquivo_env=SEM_ENV, parar=parar)), daemon=True)
+        fio.start()
+        try:
+            limite = time.monotonic() + 60
+            while repos.tarefas.get(pedido.id).estado != "concluida" and time.monotonic() < limite:
+                time.sleep(0.1)
+            concluida = repos.tarefas.get(pedido.id)
+            self.assertEqual(concluida.estado, "concluida")
+            self.assertTrue(concluida.executor_id.startswith("worker-"))
+            estado = servico.estado(replay_id)
+            self.assertEqual((estado.state, estado.cursor), ("executando", 0))
+            with self.novo_engine().connect() as conexao:                     # o worker conecta com o seu nome
+                nomes = conexao.execute(sa.text(
+                    "SELECT count(*) FROM pg_stat_activity WHERE application_name = 'aquagraph-worker'")).scalar_one()
+            self.assertGreaterEqual(nomes, 1)
+        finally:
+            parar.set()
+            fio.join(60)
+            servico.aplicar_controle(replay_id, "encerrar", solicitado_por="limpeza-do-teste")
+        self.assertFalse(fio.is_alive(), "o worker não parou")
+        self.assertEqual(resultado.get("codigo"), SAIDA_OK)
+        self.assertTrue((diretorio / "logs").is_dir())                       # log do filho em DIR_DADOS/logs
 
 
 if __name__ == "__main__":

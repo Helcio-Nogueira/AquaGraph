@@ -350,14 +350,36 @@ class BootstrapTests(unittest.TestCase):
         self.assertEqual(agora.utcoffset(), timedelta(0))
         self.assertIs(contexto_memoria().relogio, bootstrap.agora_utc)
 
-    def test_bootstrap_perfil_postgres_recusado_ate_top04(self):
+    def test_bootstrap_perfil_postgres_monta_replay_e_fila_sem_conectar_e_recusa_o_resto_ate_top08(self):
+        """TOP-06.d: o perfil `postgres` monta as portas com implementação PostgreSQL sobre um engine do processo,
+        sem conectar ao nascer (porta 1: conectar falharia); entidades e `transacao()` entram na TOP-08."""
+        from src.persistence.postgres.replay import PreparacoesPostgres, ReplayLeituraPostgres, ReplayPostgres
+        from src.persistence.postgres.tarefas import ArtefatosPostgres, TarefasPostgres
+
         config = carregar_configuracao(
             {"LOCALAPPDATA": tempfile.gettempdir(), "AQUAGRAPH_PERSISTENCIA": "postgres",
-             "AQUAGRAPH_DB_USUARIO": "aquagraph_dev"},
+             "AQUAGRAPH_DB_USUARIO": "aquagraph_dev", "AQUAGRAPH_DB_PORTA": "1"},
             Path(tempfile.gettempdir()) / "aquagraph-testes-sem-env" / ".env",
         )
-        with self.assertRaisesRegex(NotImplementedError, "TOP-04"):
-            bootstrap.criar_contexto(config, papel="aquagraph_worker")
+        contexto = bootstrap.criar_contexto(config, papel="aquagraph_worker", aplicacao="aquagraph-worker")
+        repos = contexto.repos
+        try:
+            self.assertIsInstance(repos, bootstrap.RepositoriosPostgres)
+            self.assertEqual(
+                [type(parte) for parte in (repos.preparacoes, repos.replay, repos.replay_leitura, repos.tarefas,
+                                           repos.artefatos)],
+                [PreparacoesPostgres, ReplayPostgres, ReplayLeituraPostgres, TarefasPostgres, ArtefatosPostgres])
+            self.assertEqual((repos.engine.url.username, repos.engine.url.port, repos.engine.url.password),
+                             ("aquagraph_dev", 1, None))                     # sem senha na URL (DEC-026, item 4)
+            self.assertEqual(repos.engine.pool.checkedout(), 0)
+            with self.assertRaisesRegex(NotImplementedError, "TOP-08"):
+                repos.entidades.list_entities(m.No)
+            with self.assertRaisesRegex(NotImplementedError, "TOP-08"):
+                repos.transacao()
+        finally:
+            repos.fechar()
+        with self.assertRaises(ValueError):
+            bootstrap.criar_engine_banco(config.banco, aplicacao=" ")
 
     def test_bootstrap_repos_injetado_e_usado_e_invalido_recusado(self):
         config = contexto_memoria().config

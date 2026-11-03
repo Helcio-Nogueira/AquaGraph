@@ -19,20 +19,33 @@ Garantia: pelo menos uma vez. Se a tarefa foi reconciliada como abandonada enqua
 recusados (`TransicaoTarefaInvalida`): o worker registra a posse perdida e segue; os efeitos do replay são
 idempotentes (nova execução do mesmo tick ou comando não grava nada de novo).
 
-`run_forever` e o ponto de entrada (`python -m src.tasks.worker`, com o contexto da raiz de composição e o
-`SubprocessExecutor`) ficam para os passos seguintes do M2 (TOP-06.d, TOP-15). Instantes da fila vêm do relógio
-injetado (`relogio`); o do replay, do `ReplayService` em `recursos` (`relogio_replay=None`: relógio único do
-repositório, DEC-041, item 2).
+Instantes da fila vêm do relógio injetado (`relogio`); o do replay, do `ReplayService` em `recursos`
+(`relogio_replay=None`: relógio único do repositório, DEC-041, item 2).
+
+Processo (TOP-06.d): `run_forever(parar)` repete `run_once` a cada `intervalo_s` (DEC-017: 1 s) até `parar` ser
+sinalizado ou um Ctrl+C; um ciclo que falha (ex.: banco indisponível) é registrado (`worker.ciclo_falhou`) e o laço
+segue. `main()` (`python -B -m src.tasks.worker`) monta o worker pela fábrica `montar` — padrão `montar_pela_raiz`:
+contexto do perfil `postgres` da raiz de composição com o papel `aquagraph_worker` (`application_name`
+`aquagraph-worker`) e o `SubprocessExecutor` com os logs do filho em `AQUAGRAPH_DIR_DADOS/logs`. Saída: 0 = parado;
+1 = configuração ou montagem impossível (nada reivindicado). O heartbeat do processo (passo 1 do ciclo) entra na
+TOP-15. O lançador `tools/aquagraph_dev.ps1 -Componente worker` sobe o processo com o usuário `aquagraph_dev`.
 """
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 import logging
+import os
+from pathlib import Path
+import socket
+import sys
+import threading
+import time
 
+from src.config import Configuracao, carregar_configuracao
 from src.domain.tarefas import TIPOS_LEVES, AnalyticalTask, TransicaoTarefaInvalida, atraso_nova_tentativa
 from src.persistence.ports import Relogio
-from src.tasks.executor import EstadoExecucao, Executor, executar_handler, resumo_erro
+from src.tasks.executor import EstadoExecucao, Executor, SubprocessExecutor, executar_handler, resumo_erro
 from src.tasks.handlers import HANDLERS, Handler, RecursosTarefas, conferir_handlers, montar_recursos
 
 
@@ -40,6 +53,9 @@ LEVES = frozenset(TIPOS_LEVES)
 LIMITE_LEVES_POR_CICLO = 100
 """Teto de tarefas leves por ciclo: a fila de leves não segura o laço para sempre (o resto fica para o próximo)."""
 HEARTBEAT_PADRAO_S = 5.0                     # cap. 2 §2.5.8: AQUAGRAPH_WORKER_HEARTBEAT_S
+PAPEL_WORKER = "aquagraph_worker"            # cap. 2 §2.1 e §2.6.4; DEC-026
+APLICACAO = "aquagraph-worker"               # application_name das conexões do worker
+SAIDA_OK, SAIDA_ERRO = 0, 1
 
 log = logging.getLogger("aquagraph.worker")
 
@@ -126,6 +142,23 @@ class Worker:
         pesada = self._acompanhar_pesada()
         iniciada = self._iniciar_pesada() if self._pesada is None else None
         return CicloWorker(leves=leves, pesada=pesada, pesada_iniciada=iniciada)
+
+    def run_forever(self, parar: threading.Event | None = None) -> None:
+        """Laço do processo: `run_once` a cada `intervalo_s` até `parar` ser sinalizado (ou um Ctrl+C, que sobe para
+        quem chamou). Um ciclo que levanta exceção é registrado (`worker.ciclo_falhou`) e o laço segue: a tarefa
+        afetada é reconciliada pelo agendador se ficar sem heartbeat (CA-041)."""
+        parar = parar if parar is not None else threading.Event()
+        log.info("worker iniciado", extra={"evento": "worker.iniciado", "executor_id": self._executor_id,
+                                           "intervalo_s": self.intervalo_s})
+        while not parar.is_set():
+            inicio = time.monotonic()
+            try:
+                self.run_once()
+            except Exception as erro:                        # banco indisponível etc.: não derruba o processo
+                log.error("ciclo do worker falhou", extra={"evento": "worker.ciclo_falhou",
+                                                           "executor_id": self._executor_id,
+                                                           "erro": resumo_erro(erro)})
+            parar.wait(max(0.0, self.intervalo_s - (time.monotonic() - inicio)))
 
     def _executar_leves(self) -> tuple[TarefaProcessada, ...]:
         processadas: list[TarefaProcessada] = []
@@ -220,3 +253,72 @@ class Worker:
         return TarefaProcessada(tarefa_id=gravada.id, tipo=gravada.tipo, estado=gravada.estado,
                                 tentativas=gravada.tentativas, erro=gravada.erro_resumido,
                                 resultado_ref=gravada.resultado_ref)
+
+
+# -- processo (TOP-06.d) --------------------------------------------------------------------------
+
+
+MontagemWorker = tuple[Worker, Callable[[], None]]
+"""O worker pronto e a função que libera o que a montagem criou (filho do executor, engine)."""
+
+
+def identificador_executor() -> str:
+    """`worker-<máquina>-<pid>`: identifica o processo nas tarefas que ele reivindica (`executor_id`)."""
+    return f"worker-{socket.gethostname()}-{os.getpid()}"
+
+
+def montar_pela_raiz(config: Configuracao) -> MontagemWorker:
+    """Montagem padrão do processo: contexto do perfil `postgres` (papel `aquagraph_worker`) e `SubprocessExecutor`.
+
+    O filho do executor é outro processo e só enxerga a fila numa persistência compartilhada; no perfil `memoria` o
+    worker roda dentro do processo de teste, com o `InlineExecutor` (cap. 2 §2.6.7), e não como processo.
+    """
+    if config.persistencia != "postgres" or config.banco is None:
+        raise ValueError("o worker exige AQUAGRAPH_PERSISTENCIA=postgres: o processo filho do executor só enxerga a "
+                         "fila numa persistência compartilhada (no perfil memoria, use o InlineExecutor nos testes)")
+    from src.bootstrap import agora_utc, criar_contexto   # raiz de composição: só no ponto de entrada (§2.3.1)
+
+    contexto = criar_contexto(config, papel=PAPEL_WORKER, aplicacao=APLICACAO)
+    executor = SubprocessExecutor(diretorio_logs=Path(config.dir_dados) / "logs")
+    try:
+        worker = Worker(contexto, executor, executor_id=identificador_executor(), relogio=agora_utc,
+                        intervalo_s=config.worker.intervalo_s)
+    except BaseException:
+        executor.encerrar()
+        raise
+
+    def encerrar() -> None:
+        try:
+            executor.encerrar()
+        finally:
+            fechar = getattr(contexto.repos, "fechar", None)
+            if callable(fechar):
+                fechar()
+
+    return worker, encerrar
+
+
+def main(*, ambiente=None, arquivo_env: Path | None = None,
+         montar: Callable[[Configuracao], MontagemWorker] | None = None,
+         parar: threading.Event | None = None) -> int:
+    """`python -B -m src.tasks.worker`: configuração do processo -> worker (`montar`) -> `run_forever` até Ctrl+C
+    (ou `parar`). Ao sair, encerra o filho do executor e descarta o engine."""
+    try:
+        config = carregar_configuracao(ambiente, arquivo_env)
+        worker, encerrar = (montar or montar_pela_raiz)(config)
+    except (ValueError, TypeError, NotImplementedError) as erro:
+        print(f"erro: {erro}", file=sys.stderr)
+        return SAIDA_ERRO
+    try:
+        worker.run_forever(parar)
+    except KeyboardInterrupt:
+        log.info("parada pedida", extra={"evento": "worker.parada_pedida", "executor_id": worker.executor_id})
+    finally:
+        encerrar()
+    log.info("worker parado", extra={"evento": "worker.parado", "executor_id": worker.executor_id})
+    return SAIDA_OK
+
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    sys.exit(main())

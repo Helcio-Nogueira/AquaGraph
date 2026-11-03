@@ -51,11 +51,20 @@ $env:PGPASSFILE = "$env:LOCALAPPDATA\AquaGraph\PostgreSQL-17.11-5\pgpass-process
 & $py -B tools\importar_mocks.py --mocks ..\mocks           # [T01-12]
 & $py -B tools\replay_ctl.py iniciar --cenario net3-reference-v1   # [TOP-07]
 
-# Um terminal para cada processo (ou: .\tools\aquagraph_dev.ps1 -Componente app|worker|agendador|todos  [TOP-06])
-& $py -B -m src.tasks.worker                                # [TOP-06]
-& $py -B -m src.tasks.scheduler                             # [TOP-06]
+# Um terminal para cada processo (ou: .\tools\aquagraph_dev.ps1 -Componente app|worker|agendador|todos  [TOP-06.d])
+& $py -B -m src.tasks.worker                                # [TOP-06.d] usuário aquagraph_dev + AQUAGRAPH_DB_PAPEL=aquagraph_worker
+& $py -B -m src.tasks.scheduler                             # [TOP-06.d] idem; um segundo agendador do schema sai com 2
 & $py -B -m streamlit run src\ui\app.py --server.address 127.0.0.1 --server.port 8501   # [TUI-02]
 ```
+
+Lançador (TOP-06.d): `.\tools\aquagraph_dev.ps1 -Componente app|worker|agendador|todos [-Acao Iniciar|Parar|Status]
+[-PrimeiroPlano]` define, por processo, `PYTHONUTF8=1`, `PGPASSFILE` (o `pgpass-processos.conf`; o `pgpass.conf` do
+setup é recusado), o usuário e o papel (worker e agendador: `aquagraph_dev` + `AQUAGRAPH_DB_PAPEL=aquagraph_worker`;
+Web App: `aquagraph_app_login`, sem papel) e `--server.address 127.0.0.1` no app. Em segundo plano, a saída vai para
+`%LOCALAPPDATA%\AquaGraph\dados\logs\lancador-<componente>.log` e o PID para `...\dados\run\<componente>.json`;
+`-Acao Parar` encerra a árvore do processo. `-PrimeiroPlano` roda um componente neste terminal (Ctrl+C para). O app
+só sobe quando `src\ui\app.py` existir (TUI-02). Antes de subir os processos, o schema do `aquagraph_dev` precisa
+estar em head (`alembic upgrade head`).
 
 Regras: sempre `python -m …` a partir de `implement/`; `-B` em todo comando (sem `__pycache__` no
 OneDrive); a interface escuta só em `127.0.0.1`; no PowerShell 5.1, nada de `python -c` com aspas nem
