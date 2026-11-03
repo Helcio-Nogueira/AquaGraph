@@ -6,16 +6,16 @@ módulo; as implementações (`memory.py`, `postgres/*`) são escolhidas pela ra
 (`src/bootstrap.py`).
 
 Estado: existem `EntityRepository` (entidades contratuais com histórico append-only; T00-18),
-`PreparationRepository` (preparações hidráulicas validadas, append-only; TNET3-08) e o agregado
-`Repositorios` com `transacao()`. As demais portas do cap. 2 §2.5.1
+`PreparationRepository` (preparações hidráulicas validadas, append-only; TNET3-08), `ReplayRepository`
+(escrita transacional do replay; TNET3-09) e o agregado `Repositorios` com `transacao()`. As demais portas do cap. 2 §2.5.1
 dependem de tipos que ainda não existem no domínio e entram com a fatia que cria esses tipos,
 estendendo este módulo, `memory.py` e o mixin de `tests/test_repositorios_memoria.py`:
 
 | Porta (cap. 2 §2.5.1)        | Atributo em `Repositorios` | Tarefa que a acrescenta                         |
 |------------------------------|----------------------------|-------------------------------------------------|
 | `PreparationRepository`      | `preparacoes`              | TNET3-08 (`PreparacaoValidada`) — **feita**      |
-| `ReplayRepository`           | `replay`                   | TNET3-09 (`ReplayClock.reidratar`, transições)   |
-| `ReplayReadRepository`       | `replay_leitura`           | TNET3-09/10 (`src/domain/replay.py`)             |
+| `ReplayRepository`           | `replay`                   | TNET3-09 — **feita** (sem `marcar_ingerida`/`marcar_analisada`: TNET3-12 e F10) |
+| `ReplayReadRepository`       | `replay_leitura`           | TNET3-10 (views ≤ cursor; `src/domain/replay.py`) |
 | `TaskRepository`             | `tarefas`                  | TOP-01 (`src/domain/tarefas.py`)                 |
 | `ArtifactRepository`         | `artefatos`                | TOP-01                                           |
 | `ImportRepository`           | `importacoes`              | TOP-08.c (`src/domain/integracao.py`, TCV-04)    |
@@ -40,6 +40,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Generic, Protocol, TypeVar, runtime_checkable
 
+from src.domain.replay import AmostraLiberada, EstadoReproducao, TransicaoReproducao
+from src.replay.clock import ReplayClock
 from src.replay.preparacao import PreparacaoValidada
 
 
@@ -47,6 +49,10 @@ E = TypeVar("E")
 
 Relogio = Callable[[], datetime]
 """Relógio injetado (cap. 2 §2.5): devolve o instante atual **com timezone**."""
+
+Transicao = Callable[[ReplayClock, datetime], tuple[ReplayClock, tuple[int, ...]]]
+"""Transição pura do replay (cap. 2 §2.5.1): recebe o relógio reidratado e o instante, devolve o novo
+relógio e os índices liberados (operações de `ReplayClock`: `start`, `tick`, `pause`, `falhar`…)."""
 
 PROVENIENCIAS = ("real", "simulado", "sintetico", "ilustrativo")
 """Classes de proveniência do conjunto (DEC-033, eixo b). `real` não ocorre no MVP."""
@@ -132,6 +138,95 @@ class PreparationRepository(Protocol):
         ...
 
 
+def conferir_transicao(atual: ReplayClock, novo: ReplayClock, liberadas: tuple[int, ...]) -> None:
+    """O que toda implementação de `ReplayRepository.aplicar` confere antes de gravar (cap. 2 §2.5.1).
+
+    O relógio devolvido é da mesma execução e as liberações são exatamente `cursor+1 … novo cursor`
+    (contíguas, sem repetir nem pular; o cursor nunca recua). Violação -> ValueError, sem efeito.
+    """
+    if not isinstance(novo, ReplayClock):
+        raise ValueError("a transição deve devolver um ReplayClock")
+    if (novo.replay_id, novo.preparation_id, novo.sample_count) != (atual.replay_id, atual.preparation_id,
+                                                                    atual.sample_count):
+        raise ValueError("a transição devolveu o relógio de outra execução")
+    if tuple(liberadas) != tuple(range(atual.cursor + 1, novo.cursor + 1)):
+        raise ValueError(f"liberações {tuple(liberadas)} não são as contíguas de {atual.cursor} a {novo.cursor}")
+
+
+def tem_efeito(atual: ReplayClock, novo: ReplayClock, liberadas: tuple[int, ...]) -> bool:
+    """Se a transição precisa ser gravada: liberou amostras ou mudou o estado (ou o `erro`).
+
+    Um tick que só acumula tempo ativo, sem liberar nada, **não** é gravado: em `executando` o tempo ativo
+    cresce linearmente com o relógio real (`active_elapsed + (agora - last_real_at)`), então o próximo tick
+    chega ao mesmo índice devido a partir do estado gravado. Assim, ticks repetidos — no mesmo instante ou
+    com `clock_timestamp()` alguns milissegundos depois, por outra conexão — não gravam nada nem mudam a
+    `revision`: um único efeito.
+    """
+    return bool(liberadas) or (novo.state, novo.erro) != (atual.state, atual.erro)
+
+
+def motivo_transicao(motivo: str, tarefa_id: str | None) -> str:
+    """Motivo gravado em `replay_transitions`, com a tarefa (`controle_replay`/`liberacao_replay`) se houver."""
+    return motivo if tarefa_id is None else f"{motivo} (tarefa {tarefa_id})"
+
+
+@runtime_checkable
+class ReplayRepository(Protocol):
+    """Escrita do replay (`replay_runs`, `replay_releases`, `replay_transitions`; cap. 2 §2.5.1 e §2.6.2).
+
+    Usada só pelo worker e pelas ferramentas (papel `aquagraph_worker`); o Web App lê pelas views
+    (`ReplayReadRepository`, TNET3-10). Relógio único (DEC-041, item 2): `agora=None` usa o relógio do
+    repositório — `clock_timestamp()` do PostgreSQL, lido dentro da transação, depois do bloqueio; na
+    memória, o relógio injetado. Um `agora` explícito (testes) precisa ter timezone.
+
+    `marcar_ingerida`/`marcar_analisada` (cap. 2 §2.5.1) entram com a ingestão (TNET3-12) e a F10.
+    """
+
+    def criar(self, replay_id: str, preparation_id: str, *, solicitado_por: str,
+              agora: datetime | None = None) -> EstadoReproducao:
+        """Registra a execução em `pendente` (cursor -1, `revision` 0) e a transição de criação, numa transação.
+
+        - ID já usado, em qualquer estado -> `ReproducaoJaRegistrada` (novo início exige novo ID; CA-052);
+        - outra execução ativa (`pendente`/`executando`/`pausada`) -> `ReproducaoAtivaExistente` (DEC-042, item 4);
+        - preparação não importada -> `PreparacaoNaoRegistrada`. Em todos os casos, sem nenhum efeito.
+        """
+        ...
+
+    def aplicar(self, replay_id: str, transicao: Transicao, *, agora: datetime | None = None,
+                motivo: str, tarefa_id: str | None = None) -> tuple[ReplayClock, tuple[int, ...]]:
+        """Aplica uma transição pura numa **única transação** e devolve `(novo relógio, índices liberados)`.
+
+        `SELECT … FOR UPDATE` da execução; `ReplayClock.reidratar`; `transicao(relogio, agora)`; depois, na
+        mesma transação: as liberações contíguas (`available_at = agora`), o novo estado (cursor, tempo
+        ativo, `last_real_at`, `started_at` no início, `erro`), `revision + 1` (UPDATE condicionado à
+        `revision` lida: `ConflitoRevisao` se mudou) e, se o estado mudou, uma linha em `replay_transitions`.
+        - Transição sem efeito (nada liberado e o mesmo estado; `tem_efeito`): nada é gravado, a `revision`
+          não muda e o relógio gravado é devolvido — por isso um tick repetido não duplica nada.
+        - Índices liberados que não sejam exatamente `cursor+1 … novo cursor`, ou outro replay/preparação no
+          relógio devolvido -> ValueError, sem efeito (o cursor nunca recua).
+        - Exceção da transição ou do banco: rollback, nada gravado. Execução inexistente -> `ReproducaoInexistente`.
+        `tarefa_id` (a tarefa `controle_replay`/`liberacao_replay`, a partir da TOP-01) vai para o motivo
+        da transição.
+        """
+        ...
+
+    def obter(self, replay_id: str) -> EstadoReproducao | None:
+        """Estado gravado da execução (leitura do worker, nas tabelas-base); None se ausente."""
+        ...
+
+    def liberacoes(self, replay_id: str) -> list[AmostraLiberada]:
+        """Liberações gravadas da execução, por índice crescente (auditoria do worker)."""
+        ...
+
+    def transicoes(self, replay_id: str) -> list[TransicaoReproducao]:
+        """Linhas de `replay_transitions` da execução, por `revision` crescente."""
+        ...
+
+    def em_execucao(self) -> list[str]:
+        """IDs das execuções em `executando` (o agendador registra a liberação devida delas; TOP-06)."""
+        ...
+
+
 @runtime_checkable
 class Repositorios(Protocol):
     """Agregado de repositórios de um contexto de aplicação (cap. 2 §2.5.1).
@@ -141,6 +236,7 @@ class Repositorios(Protocol):
 
     entidades: EntityRepository
     preparacoes: PreparationRepository
+    replay: ReplayRepository
 
     def transacao(self) -> AbstractContextManager["Repositorios"]:
         """Tudo dentro do bloco é uma transação: exceção no bloco desfaz todas as escritas dele."""

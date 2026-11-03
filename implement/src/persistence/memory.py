@@ -18,6 +18,12 @@ das portas de `ports.py`, verificada pelo mixin de contrato de `tests/test_repos
   antes de registrar qualquer coisa, e recusa a reimportação (mesmo ID ou mesmo `manifest_sha256`) sem
   efeito (CA-040).
 
+- `ReplayMemoria` (TNET3-09): `ReplayRepository` em memória, com a mesma semântica do PostgreSQL
+  (`postgres/replay.py`): a trava faz o papel do `SELECT … FOR UPDATE`; `aplicar` reidrata o
+  `ReplayClock`, aplica a transição pura e só então grava liberações, estado, `revision` e transição,
+  todos juntos (nada é gravado se a transição ou a conferência falham). Uma execução ativa por vez,
+  ID nunca reaproveitado (CA-052) e transições append-only.
+
 Cada fatia seguinte acrescenta aqui a implementação em memória da porta que criar em `ports.py`.
 """
 
@@ -30,8 +36,15 @@ from datetime import datetime
 import threading
 from typing import TypeVar, cast
 
+from src.domain.replay import (
+    AmostraLiberada, EstadoReproducao, PreparacaoNaoRegistrada, ReproducaoAtivaExistente, ReproducaoInexistente,
+    ReproducaoJaRegistrada, TransicaoReproducao,
+)
 from src.persistence.data_store import DataStore
-from src.persistence.ports import PROVENIENCIAS, Relogio, VersaoEntidade
+from src.persistence.ports import (
+    PROVENIENCIAS, Relogio, Transicao, VersaoEntidade, conferir_transicao, motivo_transicao, tem_efeito,
+)
+from src.replay.clock import ESTADOS_ATIVOS, ReplayClock
 from src.replay.preparacao import (
     FAIXA_INT4, FAIXA_SMALLINT, FONTE, PASSO_AMOSTRAL_S, TIPOS_LIGACAO, TIPOS_NO, PreparacaoInvalida,
     PreparacaoJaRegistrada, PreparacaoValidada, problema_jsonb,
@@ -235,6 +248,130 @@ class PreparacoesMemoria:
             return dataclasses.replace(registrada, manifest=deepcopy(registrada.manifest))
 
 
+def _exigir_instante(agora: datetime) -> datetime:
+    if not isinstance(agora, datetime) or agora.utcoffset() is None:
+        raise ValueError("agora deve ser datetime com timezone")
+    return agora
+
+
+class ReplayMemoria:
+    """`ReplayRepository` em memória (TNET3-09): a trava única emula o `SELECT … FOR UPDATE`."""
+
+    def __init__(self, relogio: Relogio, trava: threading.RLock, preparacoes: PreparacoesMemoria) -> None:
+        self._relogio = relogio
+        self._trava = trava
+        self._preparacoes = preparacoes
+        self._execucoes: dict[str, dict] = {}                 # replay_runs: relógio, started_at e revision
+        self._liberacoes: dict[str, list[AmostraLiberada]] = {}
+        self._transicoes: dict[str, list[TransicaoReproducao]] = {}
+
+    # -- estado (usado por RepositoriosMemoria.transacao) ------------------------------------
+
+    def _capturar(self) -> tuple:
+        return deepcopy((self._execucoes, self._liberacoes, self._transicoes))
+
+    def _restaurar(self, estado: tuple) -> None:
+        self._execucoes, self._liberacoes, self._transicoes = estado
+
+    # -- auxiliares ----------------------------------------------------------------------------
+
+    def _agora(self, agora: datetime | None) -> datetime:
+        return _exigir_instante(self._relogio() if agora is None else agora)
+
+    def _preparacao(self, preparation_id: str) -> PreparacaoValidada:
+        preparacao = self._preparacoes._registros.get(preparation_id)
+        if preparacao is None:
+            raise PreparacaoNaoRegistrada(f"preparação não registrada: {preparation_id}")
+        return preparacao
+
+    def _estado(self, execucao: dict) -> EstadoReproducao:
+        relogio: ReplayClock = execucao["relogio"]
+        preparacao = self._preparacao(relogio.preparation_id)
+        return EstadoReproducao(
+            replay_id=relogio.replay_id, preparation_id=relogio.preparation_id,
+            scenario_id=preparacao.scenario_id, rede_versao=preparacao.network_sha256, state=relogio.state,
+            cursor=relogio.cursor, sample_count=relogio.sample_count, started_at=execucao["started_at"],
+            last_real_at=relogio.last_real_at, revision=execucao["revision"], erro=relogio.erro,
+            instante_simulado_cursor=(preparacao.amostras[relogio.cursor].simulated_at
+                                      if relogio.cursor >= 0 else None),
+        )
+
+    # -- porta ReplayRepository ---------------------------------------------------------------
+
+    def criar(self, replay_id: str, preparation_id: str, *, solicitado_por: str,
+              agora: datetime | None = None) -> EstadoReproducao:
+        _texto_obrigatorio(replay_id, "replay_id")
+        _texto_obrigatorio(solicitado_por, "solicitado_por")
+        with self._trava:
+            instante = self._agora(agora)
+            if replay_id in self._execucoes:
+                raise ReproducaoJaRegistrada(f"reprodução já registrada: {replay_id} (novo início exige novo ID)")
+            preparacao = self._preparacao(preparation_id)
+            ativa = next((i for i, e in self._execucoes.items() if e["relogio"].state in ESTADOS_ATIVOS), None)
+            if ativa is not None:
+                raise ReproducaoAtivaExistente(f"já há uma reprodução ativa: {ativa} (DEC-042, item 4)")
+            relogio = ReplayClock(replay_id, preparation_id, preparacao.sample_count,
+                                  sample_step_s=preparacao.sample_step_s)
+            self._execucoes[replay_id] = {"relogio": relogio, "started_at": None, "revision": 0}
+            self._liberacoes[replay_id] = []
+            self._transicoes[replay_id] = [TransicaoReproducao(
+                replay_id=replay_id, revision=0, de=None, para=relogio.state, em=instante,
+                motivo=f"criada por {solicitado_por}")]
+            return self._estado(self._execucoes[replay_id])
+
+    def aplicar(self, replay_id: str, transicao: Transicao, *, agora: datetime | None = None,
+                motivo: str, tarefa_id: str | None = None) -> tuple[ReplayClock, tuple[int, ...]]:
+        _texto_obrigatorio(motivo, "motivo")
+        with self._trava:                                       # o "FOR UPDATE" da memória
+            execucao = self._execucoes.get(replay_id)
+            if execucao is None:
+                raise ReproducaoInexistente(f"reprodução inexistente: {replay_id}")
+            instante = self._agora(agora)
+            atual: ReplayClock = execucao["relogio"]
+            novo, liberadas = transicao(atual, instante)
+            liberadas = tuple(liberadas)
+            conferir_transicao(atual, novo, liberadas)
+            if not tem_efeito(atual, novo, liberadas):
+                return atual, ()                                # sem efeito: nada gravado, revision igual
+            # Tudo é montado antes da primeira escrita: um erro aqui não deixa gravação parcial.
+            amostras = self._preparacao(atual.preparation_id).amostras
+            revisao = execucao["revision"] + 1
+            novas = [AmostraLiberada(
+                replay_id=replay_id, sample_index=indice, elapsed_s=amostras[indice].instante_relativo_s,
+                simulated_at=amostras[indice].simulated_at, available_at=instante,
+                ingested_at=None, analyzed_at=None) for indice in liberadas]
+            transicao_gravada = None
+            if novo.state != atual.state:
+                transicao_gravada = TransicaoReproducao(
+                    replay_id=replay_id, revision=revisao, de=atual.state, para=novo.state, em=instante,
+                    motivo=motivo_transicao(motivo, tarefa_id))
+            # "COMMIT" da memória: só atribuições, nada levanta exceção daqui em diante.
+            self._liberacoes[replay_id].extend(novas)
+            if execucao["started_at"] is None and novo.cursor >= 0:
+                execucao["started_at"] = instante
+            execucao["relogio"], execucao["revision"] = novo, revisao
+            if transicao_gravada is not None:
+                self._transicoes[replay_id].append(transicao_gravada)
+            return novo, liberadas
+
+    def obter(self, replay_id: str) -> EstadoReproducao | None:
+        with self._trava:
+            execucao = self._execucoes.get(replay_id)
+            return None if execucao is None else self._estado(execucao)
+
+    def liberacoes(self, replay_id: str) -> list[AmostraLiberada]:
+        with self._trava:
+            return list(self._liberacoes.get(replay_id, []))
+
+    def transicoes(self, replay_id: str) -> list[TransicaoReproducao]:
+        with self._trava:
+            return list(self._transicoes.get(replay_id, []))
+
+    def em_execucao(self) -> list[str]:
+        with self._trava:
+            return sorted(i for i, e in self._execucoes.items() if e["relogio"].state == "executando")
+
+
 class RepositoriosMemoria:
     """`Repositorios` em memória (perfil `memoria`; cap. 2 §2.6.7). Cada instância é independente."""
 
@@ -242,15 +379,17 @@ class RepositoriosMemoria:
         self._trava = threading.RLock()
         self.entidades = EntidadesMemoria(relogio, self._trava)
         self.preparacoes = PreparacoesMemoria(self._trava)
+        self.replay = ReplayMemoria(relogio, self._trava, self.preparacoes)
 
     @contextmanager
     def transacao(self) -> Iterator["RepositoriosMemoria"]:
         """Bloco transacional: exceção desfaz as escritas do bloco e é propagada."""
         with self._trava:
-            estado = (self.entidades._capturar(), self.preparacoes._capturar())
+            estado = (self.entidades._capturar(), self.preparacoes._capturar(), self.replay._capturar())
             try:
                 yield self
             except BaseException:
                 self.entidades._restaurar(estado[0])
                 self.preparacoes._restaurar(estado[1])
+                self.replay._restaurar(estado[2])
                 raise

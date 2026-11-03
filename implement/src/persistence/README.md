@@ -5,7 +5,7 @@
 - `ports.py`: portas (Protocolos) que serviços e tarefas usam; só biblioteca padrão. Hoje:
   `EntityRepository` (entidades contratuais com histórico append-only: `add` registra a versão 1,
   `append_version` acrescenta versões, `get`/`list_entities` devolvem a vigente, `history` lista
-  todas), `VersaoEntidade`, `PreparationRepository` (TNET3-08, abaixo) e o agregado
+  todas), `VersaoEntidade`, `PreparationRepository` (TNET3-08, abaixo), `ReplayRepository` (TNET3-09, abaixo) e o agregado
   `Repositorios` com `transacao()`. As demais portas do cap. 2 §2.5.1 entram com a fatia que cria
   os tipos delas (tabela no topo de `ports.py`).
 - O parâmetro `ate` de `get`/`list_entities` é o instante simulado do cursor (não-futuro), aplicado
@@ -86,7 +86,8 @@ $env:AQUAGRAPH_EXIGIR_PG = "1"; python -B -m unittest discover -s tests -p test_
   e, sem ativa, a mais recente por `COALESCE(started_at, created_at)`, com desempate por `created_at` e
   ID. Na 0001, a `pendente` (sem `started_at`) ficava atrás de execuções antigas já terminadas. O nome
   0001a preserva a 0002 da TOP-01, que passa a revisar a 0001a.
-- A importação das `hydraulic_*` é da TNET3-08 (abaixo); o replay e as consultas, da TNET3-09/TNET3-10.
+- A importação das `hydraulic_*` é da TNET3-08 (abaixo); a escrita do replay, da TNET3-09 (abaixo); as
+  consultas restritas ao cursor, da TNET3-10.
 
 ```powershell
 $env:AQUAGRAPH_EXIGIR_PG = "1"; python -B -m unittest discover -s tests -p test_pg_replay_views.py -v
@@ -122,6 +123,33 @@ $env:AQUAGRAPH_EXIGIR_PG = "1"; python -B -m unittest discover -s tests -p test_
 ```powershell
 $env:AQUAGRAPH_EXIGIR_PG = "1"; python -B -m unittest discover -s tests -p "test_*preparacao*.py" -v
 $env:AQUAGRAPH_EXIGIR_PG = "1"; python -B -m unittest discover -s tests -p test_pg_repositorios.py -v
+```
+
+## Escrita transacional do replay — TNET3-09
+
+- `ports.py`: `ReplayRepository` (`criar`, `aplicar`, `obter`, `liberacoes`, `transicoes`, `em_execucao`), o tipo
+  `Transicao` (transição pura do `ReplayClock`), as regras comuns `conferir_transicao` (liberações exatamente
+  `cursor+1 … novo cursor`; o cursor nunca recua) e `tem_efeito` (só se grava o que libera amostras ou muda o
+  estado) e o atributo `replay` de `Repositorios`. Os tipos ficam em `src/domain/replay.py` (`EstadoReproducao`,
+  `AmostraLiberada`, `TransicaoReproducao` e as exceções). `marcar_ingerida`/`marcar_analisada` entram com a
+  TNET3-12 e a F10; a leitura do Web App (`ReplayReadRepository`, views ≤ cursor), com a TNET3-10.
+- `postgres/replay.py`: `ReplayPostgres(engine)`, papel `aquagraph_worker`. `aplicar` numa **única transação**:
+  `SELECT … FOR UPDATE OF replay_runs`; `agora=None` → `clock_timestamp()` lido depois do bloqueio (relógio
+  único, DEC-041, item 2); `ReplayClock.reidratar`; transição; INSERT das liberações (`available_at`), UPDATE
+  de `replay_runs` condicionado à `revision` lida (`revision + 1`; senão `ConflitoRevisao`) e, se o estado
+  mudou, INSERT em `replay_transitions`. Sem efeito, nada é gravado (tick repetido não duplica; a segunda de
+  duas conexões concorrentes espera o bloqueio e não acrescenta nada). `criar`: `pendente` + transição de
+  criação; ID repetido → `ReproducaoJaRegistrada` (CA-052), segunda ativa → `ReproducaoAtivaExistente`
+  (índice `replay_runs_um_ativo`), preparação ausente → `PreparacaoNaoRegistrada`.
+- `memory.py`: `ReplayMemoria` — mesma semântica; a trava única faz o papel do `FOR UPDATE`, tudo é montado
+  antes da primeira escrita (nada fica pela metade) e o `transacao()` desfaz criação e liberações.
+- Quem usa: `src/services/replay_service.py` (`ReplayService`: `criar`, `aplicar_controle`, `liberar`,
+  `falhar`). O mixin `ContratoReplayService` de `tests/test_replay_service.py` roda contra a memória e, em
+  `tests/test_pg_repositorios.py`, contra o PostgreSQL.
+
+```powershell
+python -B -m unittest discover -s tests -p test_replay_service.py -v
+$env:AQUAGRAPH_EXIGIR_PG = "1"; python -B -m unittest discover -s tests -p test_pg_repositorios.py -k ReplayService -v
 ```
 
 # DataStore — T01-09

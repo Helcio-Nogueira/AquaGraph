@@ -4,7 +4,7 @@
 |---|---|
 | **Identificador** | F11 (trilha transversal; prefixo de tarefa **TNET3**, mantido — DEC-041, item 8) |
 | **Nome** | Preparação, persistência e reprodução temporal determinística da Net3 |
-| **Status** | Especificada (TNET3-05, 2026-11-02). Feitas: TNET3-01 (registro retroativo), TNET3-03, TNET3-04 (M2), TNET3-06, TNET3-07 e TNET3-08. Parcial: TNET3-02. Planejadas: TNET3-09…TNET3-12 (`tasks.md`) |
+| **Status** | Especificada (TNET3-05, 2026-11-02). Feitas: TNET3-01 (registro retroativo), TNET3-03, TNET3-04 (M2), TNET3-06, TNET3-07, TNET3-08 e TNET3-09 (M2). Parcial: TNET3-02. Planejadas: TNET3-10…TNET3-12 (`tasks.md`) |
 | **Responsável** | Simulação e Análise + Dados e Integração (por tarefa, em `tasks.md`) |
 | **Requisitos Relacionados** | **RF-016** (reprodução no tempo simulado), **RF-012** (preparação e experimentos Net3 sem alterar a referência); também RF-014 (CA-040, CA-041), RNF-007, RNF-009, RNF-010, RNF-013, RNF-014 |
 | **Critérios Canônicos** | **CA-019**, **CA-021**; também CA-017 (parte TNET3-02), CA-040 (preparação), CA-041 (parte do replay), CA-051, CA-052 |
@@ -47,7 +47,7 @@ e as análises enxergam é limitado ao **cursor** da reprodução: nenhuma amost
 | Padrões seguros dos utilitários Net3 | TNET3-06 | Concluída (M1) |
 | Esquema PostgreSQL do replay | TNET3-07 | Concluída (M1; revisão `0001_replay_temporal`) |
 | Importação transacional e append-only | TNET3-08 | Concluída (M1; `src/replay/preparacao.py`, `src/persistence/postgres/replay.py`, `tools/importar_preparacao.py`) |
-| Serviço transacional do replay | TNET3-09 | Planejada (M2) |
+| Serviço transacional do replay | TNET3-09 | Concluída (M2; `src/services/replay_service.py`, `src/domain/replay.py` e `ReplayRepository` em memória e no PostgreSQL; `test_replay_service.py`, 21 testes, e `test_pg_repositorios.py`, 20 novos) |
 | Consultas restritas ao cursor | TNET3-10 | Planejada (M2) |
 | Topologia exportada pelo adaptador WNTR | TNET3-11 | Planejada (M3) |
 | Ingestão da liberação: leituras e eventos derivados | TNET3-12 | Planejada (M4) |

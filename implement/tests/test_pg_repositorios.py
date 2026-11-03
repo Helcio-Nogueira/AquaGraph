@@ -1,4 +1,5 @@
-"""TNET3-08 (cap. 2 §2.5.1, §2.6.4 e §2.6.7; DEC-041, item 6; spec F11 §6.1 e §8): repositórios no PostgreSQL.
+"""TNET3-08 e TNET3-09 (cap. 2 §2.5.1, §2.5.3, §2.6.4 e §2.6.7; DEC-041, itens 2–4 e 6; spec F11 §6.1–§6.3 e §8):
+repositórios no PostgreSQL.
 
 Roda o **mesmo** mixin de contrato da porta `PreparationRepository` (`ContratoPreparacoes`, de
 `test_replay_preparacao.py`, que também roda contra a memória) contra `PreparacoesPostgres`, num schema
@@ -19,6 +20,15 @@ Além do mixin:
   desde a REV-M1, erro do banco (permissão negada, `SET ROLE` que falha) → saída 2 com JSON na última linha,
   valor fora da faixa do tipo → saída 1 sem gravar, e os padrões de usuário/papel não encobrem o `.env`.
 
+TNET3-09 — `ReplayPostgres` (papel `aquagraph_worker`) sob o `ReplayService`:
+- o **mesmo** mixin `ContratoReplayService` (de `test_replay_service.py`, que também roda contra a memória):
+  tick repetido não duplica, duas conexões concorrentes produzem um único efeito, `falhou` (3 ticks com falha)
+  e `encerrada` (`encerrar`), relógio real que recua registrado e pulado sem `falhou`, novo início exige novo
+  ID (CA-052) e falha no meio da gravação sem nenhum efeito (liberações, cursor e `revision` na mesma transação);
+- `SELECT … FOR UPDATE`: uma segunda transação espera a primeira terminar e então não acrescenta nada;
+- relógio único: sem relógio injetado, `clock_timestamp()` do banco, lido dentro da transação;
+- o papel de aplicação não escreve no replay (`permission denied`).
+
 Nada é criado no `aquagraph_dev`; os schemas temporários são removidos com `DROP SCHEMA … CASCADE`.
 """
 
@@ -30,6 +40,8 @@ import json
 from pathlib import Path
 import tempfile
 import threading
+import time
+from types import SimpleNamespace
 import unittest
 from unittest import mock
 import uuid
@@ -37,14 +49,17 @@ import uuid
 import sqlalchemy as sa
 
 from apoio import IMPLEMENT, SEM_ENV, CasoPostgres, rastreia, remover_schema
-from src.persistence.postgres.replay import PreparacoesPostgres
+from src.persistence.postgres.replay import PreparacoesPostgres, ReplayPostgres
 from src.replay.preparacao import PreparacaoInvalida, PreparacaoJaRegistrada, carregar_preparacao
+from src.services.replay_service import ReplayService
 from test_replay_preparacao import (
     CONTAGENS_REFERENCIA, MANIFESTO_SHA256_LF, REFERENCIA, ContratoPreparacoes, preparacao_sintetica,
 )
+from test_replay_service import OPERADOR, ContratoReplayService, preparacao_de_teste
 
 
 PAPEL_PREPARACAO = "aquagraph_prep"
+PAPEL_WORKER = "aquagraph_worker"
 FERRAMENTA = IMPLEMENT / "tools" / "importar_preparacao.py"
 TABELAS_PREPARACAO = {           # tabela → coluna do ID da preparação
     "hydraulic_preparations": "id", "hydraulic_samples": "preparation_id",
@@ -141,6 +156,115 @@ class PreparacoesPostgresTests(ContratoPreparacoes, CasoPostgres):
         self.assertNotIsInstance(contexto.exception, PreparacaoInvalida)
         self.assertEqual(contexto.exception.orig.sqlstate, PAPEL_INVALIDO)
         self.assertEqual(contar_linhas(self.novo_engine(), preparacao.id), ZERO)
+
+
+# --------------------------------------------------------------------------------------------------
+# ReplayRepository (TNET3-09): o mixin do serviço contra o PostgreSQL, mais o que é do banco
+
+
+class ReplayServicePostgresTests(ContratoReplayService, CasoPostgres):
+    """`ContratoReplayService` contra `ReplayPostgres` (papel `aquagraph_worker`; cada `criar_repos` abre um
+    engine novo, isto é, outra conexão sobre o mesmo schema). A preparação de teste é importada uma vez, com
+    o papel `aquagraph_prep`; uma só execução fica ativa por vez (o `tearDown` do mixin encerra a do teste)."""
+
+    MODULO_REPOSITORIO = "src.persistence.postgres.replay"
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        try:
+            cls.preparacao = preparacao_de_teste()
+            engine = cls._engine(papel=PAPEL_PREPARACAO)
+            try:
+                PreparacoesPostgres(engine).importar(cls.preparacao)
+            finally:
+                engine.dispose()
+        except BaseException:
+            remover_schema(cls.banco, cls.schema)
+            raise
+
+    @classmethod
+    def _engine(cls, **ajustes):
+        from src.persistence.postgres.engine import criar_engine
+
+        return criar_engine(dataclasses.replace(cls.banco, **ajustes))
+
+    def criar_repos(self):
+        return SimpleNamespace(replay=ReplayPostgres(self.novo_engine(papel=PAPEL_WORKER)))
+
+    def test_pg_replay_for_update_segunda_transacao_espera_a_primeira_e_nao_acrescenta_nada(self):
+        """A primeira transação segura o bloqueio da linha de `replay_runs` durante a transição; a segunda
+        (outra conexão) fica parada no `SELECT … FOR UPDATE` até o COMMIT e então vê o efeito gravado."""
+        replay_id = self.iniciado()
+        self.relogio.avancar(minutes=2)
+        dentro, soltar, resultados = threading.Event(), threading.Event(), {}
+
+        def transicao_lenta(relogio, agora):
+            dentro.set()
+            if not soltar.wait(30):
+                raise TimeoutError("o teste não soltou a primeira transação")
+            return relogio.tick(agora)
+
+        def primeira():
+            resultados["primeira"] = self.repos.replay.aplicar(replay_id, transicao_lenta, agora=self.relogio(),
+                                                               motivo="liberacao_replay")[1]
+
+        def segunda():
+            resultados["segunda"] = self.outro_servico().liberar(replay_id)
+            resultados["segunda_em"] = time.monotonic()
+
+        fio_1 = threading.Thread(target=primeira)
+        fio_1.start()
+        self.assertTrue(dentro.wait(30))                      # a primeira está dentro da transação, bloqueando
+        fio_2 = threading.Thread(target=segunda)
+        fio_2.start()
+        fio_2.join(1.0)
+        self.assertTrue(fio_2.is_alive(), "a segunda transação não esperou o bloqueio da primeira")
+        soltou_em = time.monotonic()
+        soltar.set()
+        fio_1.join(30)
+        fio_2.join(30)
+        self.assertEqual((resultados["primeira"], resultados["segunda"]), ((1, 2), ()))
+        self.assertGreaterEqual(resultados["segunda_em"], soltou_em)
+        estado = self.estado(replay_id)
+        self.assertEqual((estado.cursor, estado.revision), (2, 2))
+        self.assertEqual(self.indices(replay_id), [0, 1, 2])
+
+    def test_pg_replay_sem_relogio_injetado_usa_clock_timestamp_do_banco(self):
+        """Relógio único (DEC-041, item 2): `agora=None` -> `clock_timestamp()`, lido dentro da transação."""
+        servico = ReplayService(self.repos)                   # sem relógio: o instante vem do PostgreSQL
+        consulta = self.novo_engine()
+
+        def agora_do_banco():
+            with consulta.connect() as conexao:
+                return conexao.execute(sa.text("SELECT clock_timestamp()")).scalar_one()
+
+        antes = agora_do_banco()
+        replay_id = servico.criar(self.preparacao.id, solicitado_por=OPERADOR)
+        self.criados.append(replay_id)
+        self.assertEqual(servico.aplicar_controle(replay_id, "iniciar", solicitado_por=OPERADOR), (0,))
+        depois = agora_do_banco()
+        estado = self.estado(replay_id)
+        criacao, inicio = self.repos.replay.transicoes(replay_id)
+        liberacao = self.repos.replay.liberacoes(replay_id)[0]
+        self.assertTrue(antes <= criacao.em <= inicio.em <= depois, (antes, criacao.em, inicio.em, depois))
+        self.assertEqual({estado.started_at, estado.last_real_at, liberacao.available_at}, {inicio.em})
+        self.assertIsNotNone(inicio.em.utcoffset())
+        self.assertEqual(servico.liberar(replay_id), ())      # milissegundos depois: nada vence, nada é gravado
+        self.assertEqual(self.estado(replay_id).revision, 1)
+
+    def test_pg_replay_papel_de_aplicacao_nao_escreve_no_replay(self):
+        replay_id = self.criar()
+        aplicacao = ReplayPostgres(self.novo_engine(papel="aquagraph_app"))
+        with self.assertRaises(sa.exc.DBAPIError) as contexto:
+            aplicacao.criar("replay-teste-aplicacao", self.preparacao.id, solicitado_por=OPERADOR)
+        self.assertEqual(contexto.exception.orig.sqlstate, SEM_PRIVILEGIO)
+        with self.assertRaises(sa.exc.DBAPIError) as contexto:
+            aplicacao.aplicar(replay_id, lambda relogio, agora: relogio.start(agora), agora=self.relogio(),
+                              motivo="teste")
+        self.assertEqual(contexto.exception.orig.sqlstate, SEM_PRIVILEGIO)
+        self.assertEqual((self.estado(replay_id).state, self.estado(replay_id).revision), ("pendente", 0))
+        self.assertIsNone(self.repos.replay.obter("replay-teste-aplicacao"))
 
 
 # --------------------------------------------------------------------------------------------------
