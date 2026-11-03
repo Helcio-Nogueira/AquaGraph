@@ -10,10 +10,10 @@
       "passos": [
         {
           "id": "m2-tela1-pausada",
-          "descricao": "Tela 1 com a faixa mínima pausada no cursor-alvo: estado, amostra, instante simulado, processamento e selo; popover fechado.",
+          "descricao": "Tela 1 com a faixa pausada no cursor-alvo, numa linha (DF-02): estado, amostra, instante simulado e processamento; o selo fica no popover Proveniência, fechado.",
           "rota": "/",
           "resolucoes": ["1600x1250", "1366x768", "1536x864"],
-          "contem": ["textos:TELA_1", "textos:SETOR", "textos:FAIXA_MODO", "textos:SELO_SIMULADO", "textos:FONTES_DE_DADOS"],
+          "contem": ["textos:TELA_1", "textos:SETOR", "textos:FAIXA_MODO", "textos:PROVENIENCIA", "textos:FONTES_DE_DADOS"],
           "nao_contem": ["textos:VELOCIDADE", "textos:FALHA_DADOS", "textos:PROCESSAMENTO_INDISPONIVEL", "Amostra 0 "]
         },
         {
@@ -26,11 +26,11 @@
         },
         {
           "id": "m2-proveniencia",
-          "descricao": "Popover Proveniência aberto: velocidade, cenário, preparação, reprodução e instante ISO (IDs técnicos só aqui).",
+          "descricao": "Popover Proveniência aberto: selo Simulado — Net3/WNTR, velocidade, cenário, preparação, reprodução e instante ISO (IDs técnicos só aqui).",
           "rota": "/",
           "resolucoes": ["1600x1250"],
           "acoes": [{"tipo": "clicar", "texto": "textos:PROVENIENCIA"}],
-          "contem": ["textos:VELOCIDADE", "textos:DETALHE_PREPARACAO", "textos:DETALHE_INSTANTE"]
+          "contem": ["textos:SELO_SIMULADO", "textos:VELOCIDADE", "textos:DETALHE_PREPARACAO", "textos:DETALHE_INSTANTE"]
         }
       ]
     },
@@ -47,7 +47,7 @@
             {"tipo": "capturar", "sufixo": "antes"},
             {"tipo": "esperar_avanco", "prazo_s": 100}
           ],
-          "contem": ["textos:FAIXA_MODO", "textos:SELO_SIMULADO"],
+          "contem": ["textos:FAIXA_MODO", "textos:PROVENIENCIA"],
           "nao_contem": ["textos:FALHA_DADOS", "textos:PROCESSAMENTO_INDISPONIVEL"]
         }
       ]

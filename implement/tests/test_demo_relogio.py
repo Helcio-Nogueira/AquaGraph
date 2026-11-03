@@ -10,7 +10,7 @@ import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from apoio import contexto_demo, rastreia
+from apoio import RelogioAjustavel, contexto_demo, rastreia
 from src.config import carregar_configuracao
 from src.domain.replay import ReproducaoInexistente
 from src.services.replay_service import ControleDemonstracao, LeituraReproducao
@@ -157,6 +157,92 @@ class RelogioDemonstracaoTests(unittest.TestCase):
         for valor in ("0", "7", "-5", "rapido", "3601"):
             with self.subTest(valor=valor), self.assertRaisesRegex(ValueError, "AQUAGRAPH_DEMO_S_POR_AMOSTRA"):
                 carregar_configuracao({**base, "AQUAGRAPH_DEMO_S_POR_AMOSTRA": valor}, sem_env)
+
+    def test_relogio_demo_velocidade_invalida_so_afeta_o_perfil_demo(self):
+        """Revisão do DF-01, nota d: a velocidade da demo só é lida no perfil `demo`; um valor inválido não impede
+        os perfis `memoria` e `postgres` de subir (eles ficam com o padrão, que não usam)."""
+        sem_env = Path(tempfile.gettempdir()) / "aquagraph-testes-sem-env" / ".env"
+        for persistencia, extra in (("memoria", {}), ("postgres", {"AQUAGRAPH_DB_USUARIO": "aquagraph_dev"})):
+            for valor in ("0", "7", "rapido"):
+                with self.subTest(persistencia=persistencia, valor=valor):
+                    config = carregar_configuracao({"AQUAGRAPH_PERSISTENCIA": persistencia, "AQUAGRAPH_PERFIL": "teste",
+                                                    "AQUAGRAPH_DIR_DADOS": tempfile.gettempdir(),
+                                                    "AQUAGRAPH_DEMO_S_POR_AMOSTRA": valor, **extra}, sem_env)
+                    self.assertEqual((config.persistencia, config.demo_s_por_amostra), (persistencia, 60))
+
+    def test_relogio_demo_sem_acesso_publico_a_serie_alem_do_cursor(self):
+        """Revisão do DF-01, nota a (RNF-014): o relógio entregue à UI (`ctx.replay`) não expõe a preparação nem
+        amostra alguma; só o estado no cursor. Nenhum atributo público devolve a série."""
+        from src.replay.preparacao import PreparacaoValidada
+
+        self.assertFalse(hasattr(self.replay, "preparacao"))
+        for nome in dir(self.replay):
+            if nome.startswith("_"):
+                continue
+            with self.subTest(atributo=nome):
+                valor = getattr(self.replay, nome)
+                self.assertNotIsInstance(valor, PreparacaoValidada)
+                self.assertFalse(isinstance(valor, (list, tuple)) and any(
+                    hasattr(item, "simulated_at") for item in valor), nome)
+        self.assertEqual(set(n for n in dir(self.replay) if not n.startswith("_")), {
+            "ajustar_velocidade", "cursor_de", "estado", "estado_ativo", "estado_operacional", "iniciar", "pausar",
+            "reiniciar", "retomar", "segundos_por_amostra", "velocidades"})
+
+    def test_relogio_demo_ajustar_velocidade_sem_salto_no_tempo(self):
+        """DF-02 (painel do operador): mudar a velocidade conserva o cursor e a fração decorrida da amostra; só o ritmo
+        das próximas liberações muda. Nada além do cursor é liberado no instante da mudança."""
+        self.relogio.avancar(seconds=150)                             # amostra 2 + metade da 3ª (60 s/amostra)
+        antes = self.replay.estado_ativo()
+        depois = self.replay.ajustar_velocidade(10, solicitado_por=OPERADOR)
+        self.assertEqual((depois.replay_id, depois.state, depois.cursor), (antes.replay_id, "executando", 2))
+        self.assertGreater(depois.revision, antes.revision)
+        self.assertEqual(self.replay.segundos_por_amostra, 10)
+        self.relogio.avancar(seconds=4)                               # metade de 10 s já decorrida: faltam 5 s
+        self.assertEqual(self.cursor(), 2)
+        self.relogio.avancar(seconds=1)
+        self.assertEqual(self.cursor(), 3)
+        self.relogio.avancar(seconds=10 * 44)
+        self.assertEqual(self.cursor(), 47)
+        self.assertEqual(self.replay.estado_operacional().replay.instante_simulado_cursor,
+                         INICIO_SIMULADO + timedelta(hours=47))
+        # pausada: a mudança vale e a fração se conserva; ao retomar, o novo ritmo
+        self.replay.pausar(solicitado_por=OPERADOR)
+        self.replay.ajustar_velocidade(60, solicitado_por=OPERADOR)
+        self.relogio.avancar(hours=1)
+        self.assertEqual((self.replay.estado_ativo().state, self.cursor()), ("pausada", 47))
+        self.replay.retomar(solicitado_por=OPERADOR)
+        self.relogio.avancar(seconds=59)
+        self.assertEqual(self.cursor(), 47)
+        self.relogio.avancar(seconds=1)
+        self.assertEqual(self.cursor(), 48)
+        # reiniciar mantém a velocidade escolhida; opções e valores inválidos
+        self.replay.ajustar_velocidade(5, solicitado_por=OPERADOR)
+        self.replay.reiniciar(solicitado_por=OPERADOR)
+        self.relogio.avancar(seconds=5)
+        self.assertEqual(self.cursor(), 1)
+        self.assertEqual(self.replay.velocidades, (60, 30, 10, 5, 1))
+        for invalido in (0, 7, 3601, "5", 2.5):
+            with self.subTest(invalido=invalido), self.assertRaises(ValueError):
+                self.replay.ajustar_velocidade(invalido, solicitado_por=OPERADOR)
+        with self.assertRaises(ValueError):
+            self.replay.ajustar_velocidade(10, solicitado_por=" ")
+        self.assertEqual(self.replay.segundos_por_amostra, 5)
+
+    def test_relogio_demo_ajustar_velocidade_antes_do_inicio_vale_para_a_partida(self):
+        from src.demo.dados import carregar_dados_demo
+        from src.demo.relogio import RelogioDemonstracao
+
+        relogio = RelogioAjustavel(datetime(2026, 11, 3, 12, 0, tzinfo=timezone.utc))
+        replay = RelogioDemonstracao(carregar_dados_demo(self.contexto.config.preparacao).preparacao, relogio=relogio,
+                                     regras=self.contexto.regras, iniciar=False)
+        self.assertEqual(replay.ajustar_velocidade(5, solicitado_por=OPERADOR).state, "pendente")
+        replay.iniciar(solicitado_por=OPERADOR)
+        relogio.avancar(seconds=5)
+        self.assertEqual(replay.estado_ativo().cursor, 1)
+
+    def test_relogio_demo_velocidade_configurada_entra_nas_opcoes(self):
+        rapido = contexto_demo(ambiente={"AQUAGRAPH_DEMO_S_POR_AMOSTRA": "15"})
+        self.assertEqual(rapido.replay.velocidades, (60, 30, 15, 10, 5, 1))
 
 
 if __name__ == "__main__":

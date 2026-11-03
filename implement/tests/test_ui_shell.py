@@ -20,6 +20,12 @@ A captura da faixa avançando no navegador depende da TUI-08 (passo seguinte do 
 DF-01 (DEC-054; `CascaDemoUITests`): a mesma casca roda no perfil `demo`, sem PostgreSQL nem worker, com a faixa lida
 do relógio de demonstração do processo (compartilhado entre sessões pelo `st.cache_resource`) e avançando com o tempo;
 reexecutar e abrir sessão nova não avançam; a velocidade configurada aparece no popover.
+
+DF-02 (achados B1–B5 da revisão do M2; DEC-042): a faixa numa linha (rótulo do modo na borda superior, trilha fina na
+borda inferior, popover "Proveniência" dentro da linha, sem o selo repetido); marcador estático sem processamento
+(B2); processamento indisponível como falha, com marcador de status próprio (B3); texto coerente da Tela 2 (B4);
+documento em `pt-BR` (B5); painel "Controle da demonstração" só com `AQUAGRAPH_MODO_OPERADOR=1` no perfil `demo`,
+sempre pelo serviço `ControleDemonstracao` (`ControleDemonstracaoUITests`).
 """
 
 from datetime import datetime, timedelta, timezone
@@ -95,10 +101,52 @@ def texto_visivel(at, *, com_popover: bool = True) -> str:
 
 
 def html_da_faixa(at) -> str:
+    """O HTML da faixa como a caixa `ag-faixa` o desenha (rótulo do modo, linha e trilha; sem o popover), concatenado
+    na ordem — igual a `replay_bar.html_faixa(vm)`."""
     corpos = [elemento.proto.body for elemento in at.html if 'class="ag-replay"' in elemento.proto.body]
     if len(corpos) != 1:
         raise AssertionError(f"esperada uma faixa de reprodução, encontradas {len(corpos)}")
-    return corpos[0]
+    caixa = bloco_com_chave(at._tree, replay_bar.CHAVE_FAIXA)
+
+    def corpos_fora_do_popover(no):
+        if getattr(no, "type", None) == "popover":
+            return []
+        if getattr(no, "type", None) == "html":
+            return [no.proto.body]
+        filhos = getattr(no, "children", None)
+        return [corpo for filho in filhos.values() for corpo in corpos_fora_do_popover(filho)] \
+            if isinstance(filhos, dict) else []
+
+    return "".join(corpos_fora_do_popover(caixa))
+
+
+def bloco_com_chave(no, chave: str):
+    """O bloco (contêiner, popover…) da árvore do `AppTest` com a `key` dada, ou None."""
+    if getattr(no, "key", None) == chave:
+        return no
+    filhos = getattr(no, "children", None)
+    if isinstance(filhos, dict):
+        for filho in filhos.values():
+            achado = bloco_com_chave(filho, chave)
+            if achado is not None:
+                return achado
+    return None
+
+
+def popover_da_faixa(at):
+    """O popover "Proveniência" **dentro** da caixa da faixa (`key="ag-faixa"`; achado B1), com o rótulo em `.label`."""
+    faixa = bloco_com_chave(at._tree, replay_bar.CHAVE_FAIXA)
+    if faixa is None:
+        raise AssertionError("caixa da faixa (ag-faixa) ausente")
+    popover = bloco_com_chave(faixa, replay_bar.CHAVE_PROVENIENCIA)
+    if popover is None:
+        raise AssertionError("popover Proveniência fora da caixa da faixa")
+    popover.label = popover.proto.popover.label
+    return popover
+
+
+CONTROLES = ("checkbox", "toggle", "radio", "selectbox", "slider", "segmented_control", "button_group", "pills")
+"""Tipos de widget de controle no `AppTest` (o `st.segmented_control` aparece como `button_group`)."""
 
 
 def reproducao(state_: str = "executando", *, cursor: int = 24, total: int = 169,
@@ -222,13 +270,37 @@ class FaixaVmTests(unittest.TestCase):
         self.assertEqual(vm.amostra_rotulo, "Amostra 25 de 169")
         self.assertEqual(vm.instante_rotulo, "Dia 2 · 00:00 UTC")
         self.assertAlmostEqual(vm.fracao_liberada, 24 / 168)
-        self.assertEqual(vm.marcas, tuple(f"D{dia}" for dia in range(1, 9)))
+        self.assertEqual([rotulo for rotulo, _ in vm.marcas], [f"D{dia}" for dia in range(1, 9)])
+        self.assertEqual([round(posicao, 4) for _, posicao in vm.marcas], [round(dia / 7, 4) for dia in range(8)])
         self.assertEqual(vm.selo.texto, textos.SELO_SIMULADO)
         self.assertIsNone(vm.estado_bloco)
         faixa = replay_bar.html_faixa(vm)
         self.assertIn('style="width:14.29%"', faixa)
         self.assertIn(textos.FAIXA_MODO, faixa)
         self.assertNotIn("replay-teste", faixa)               # IDs técnicos só no popover (cap. 4 §4.9)
+
+    def test_faixa_html_numa_linha_com_modo_na_borda_e_trilha_fina_sem_selo_repetido(self):
+        """Achado B1 (cap. 4 §4.6.2 e §4.6.7): uma linha de texto — o rótulo do modo (borda superior), uma única linha
+        com estado, amostra, instante e processamento, e a trilha (borda inferior) só até o cursor; sem a cabeça da
+        TUI-02, sem a linha D1–D8 (as divisas dos dias são marcas na trilha) e sem o selo, que já está dito no rótulo
+        do modo e fica no popover "Proveniência"."""
+        vm = replay_bar.vm_reproducao(estado_operacional(reproducao(cursor=47)))
+        faixa = replay_bar.html_faixa(vm)
+        self.assertEqual(faixa.count('class="ag-replay__modo"'), 1)
+        self.assertEqual(faixa.count('class="ag-replay__linha"'), 1)
+        self.assertEqual(faixa.count('class="ag-replay__trilha"'), 1)
+        self.assertNotIn("ag-replay__cabeca", faixa)
+        self.assertNotIn("ag-replay__marcas", faixa)
+        self.assertNotIn(textos.SELO_SIMULADO, faixa)
+        self.assertNotIn("ag-selo", faixa)
+        linha = re.search(r'class="ag-replay__linha">(.*?)</div>', faixa).group(1)
+        texto_linha = html.unescape(re.sub(r"<[^>]+>", " ", linha))
+        for trecho in (textos.ESTADOS_REPRODUCAO["executando"], "Amostra 48 de 169", "Dia 2 · 23:00 UTC",
+                       textos.PROCESSAMENTO["ativo"]):
+            self.assertIn(trecho, texto_linha)
+        self.assertEqual(re.findall(r'title="(D\d)"', faixa), [f"D{dia}" for dia in range(2, 8)])   # divisas internas
+        self.assertNotRegex(re.sub(r'title="D\d"', "", faixa), r">D\d<")                         # sem texto D1…D8
+        self.assertIn('style="width:27.98%"', faixa)                                               # 47/168, nunca além
 
     def test_faixa_vm_dia_2_23h_no_cursor_47(self):
         """Exemplo do cap. 4 §4.6.2: cursor 47 = "Amostra 48 de 169" · "Dia 2 · 23:00 UTC"."""
@@ -245,12 +317,23 @@ class FaixaVmTests(unittest.TestCase):
             self.assertNotRegex(replay_bar.html_faixa(vm), r"Amostra|\b0 de\b")
 
     @rastreia("CA-042", "TUI-02")
-    def test_faixa_vm_processamento_indisponivel_vira_estado_indisponivel(self):
+    def test_faixa_vm_processamento_indisponivel_vira_estado_de_falha_com_marcador_de_status(self):
+        """Achados B2 e B3: worker sem sinal é **falha** (não espera), com marcador de status próprio — não a classe
+        de qualidade do dado (`.ag-q`) — e, com a reprodução "em andamento", o marcador do estado fica estático."""
         vm = replay_bar.vm_reproducao(estado_operacional(reproducao(), processamento="indisponivel"))
         self.assertEqual(vm.processamento_rotulo, textos.PROCESSAMENTO["indisponivel"])
         self.assertEqual((vm.estado_bloco.tipo, vm.estado_bloco.titulo),
-                         ("indisponivel", textos.PROCESSAMENTO_INDISPONIVEL))
-        self.assertIn(textos.PROCESSAMENTO["indisponivel"], replay_bar.html_faixa(vm))
+                         ("falha", textos.PROCESSAMENTO_INDISPONIVEL))
+        faixa = replay_bar.html_faixa(vm)
+        self.assertIn(textos.PROCESSAMENTO["indisponivel"], faixa)
+        self.assertIn(f'<span class="ag-status ag-status--falha">{textos.PROCESSAMENTO["indisponivel"]}</span>', faixa)
+        self.assertNotIn("ag-q", faixa)
+        self.assertNotIn("ag-pulso", faixa)                                        # B2: nada pulsa sem processamento
+        self.assertIn("ag-replay__parado", faixa)
+        self.assertIn(textos.ESTADOS_REPRODUCAO["executando"], faixa)              # o texto canônico se mantém
+        ativo = replay_bar.html_faixa(replay_bar.vm_reproducao(estado_operacional(reproducao())))
+        self.assertIn("ag-pulso", ativo)
+        self.assertNotIn("ag-status--falha", ativo)
 
     @rastreia("CA-051", "TUI-02")
     def test_faixa_vm_concluida_na_ultima_amostra_sem_pulso_e_trilha_cheia(self):
@@ -305,6 +388,9 @@ class CascaUITests(CasoUI):
         self.assertEqual([cabecalho.value for cabecalho in at.header], [textos.TELA_2])
         self.assertIn(textos.CABECALHO_TELA_2, texto_visivel(at))
         self.assertIn(textos.TELA_2_EM_CONSTRUCAO, texto_visivel(at))
+        # B4: a Tela 2 não diz que "nada é simulado" logo abaixo de uma faixa de telemetria simulada
+        self.assertIn(textos.TELA_2_EM_CONSTRUCAO_DETALHE, texto_visivel(at))
+        self.assertNotRegex(texto_visivel(at).lower(), r"nada é simulado")
 
     def test_casca_faixa_minima_lida_do_estado_operacional(self):
         contexto = contexto_memoria(cursor=24)
@@ -314,13 +400,16 @@ class CascaUITests(CasoUI):
         self.assertGreaterEqual(consulta.call_count, 1)
         faixa = html_da_faixa(at)
         for trecho in (textos.FAIXA_MODO, "Reprodução em andamento", "Amostra 25 de 169", "Dia 2 · 00:00 UTC",
-                       textos.PROCESSAMENTO["ativo"], textos.SELO_SIMULADO):
+                       textos.PROCESSAMENTO["ativo"]):
             self.assertIn(trecho, faixa)
         esperado = replay_bar.vm_reproducao(state.leitura_replay(contexto).estado_operacional())
         self.assertEqual(faixa, replay_bar.html_faixa(esperado))
         corpo = texto_visivel(at, com_popover=False)
         self.assertNotIn(contexto.repos.replay_leitura.ativo().replay_id, corpo)   # IDs só no popover
+        self.assertNotIn(textos.SELO_SIMULADO, corpo)                              # B1: o selo só no popover
         self.assertIn(contexto.repos.replay_leitura.ativo().replay_id, texto_visivel(at))
+        self.assertIn(textos.SELO_SIMULADO, texto_visivel(at))
+        self.assertEqual(popover_da_faixa(at).label, textos.PROVENIENCIA)           # B1: o popover dentro da faixa
 
     @rastreia("CA-019", "TUI-02")
     def test_casca_reexecutar_pagina_e_nova_sessao_nao_alteram_cursor(self):
@@ -383,7 +472,7 @@ class CascaUITests(CasoUI):
         for pagina in (None, PAGINA_TELA_2):
             at = self.rodar(contexto, pagina=pagina)
             self.assertEqual(list(at.button), [])
-            for tipo in ("checkbox", "toggle", "radio", "selectbox", "slider", "segmented_control", "pills"):
+            for tipo in CONTROLES:
                 self.assertEqual(len(at.get(tipo)), 0, tipo)
             self.assertNotRegex(texto_visivel(at), r"\b(Iniciar|Pausar|Retomar|Encerrar|Reiniciar)\b")
 
@@ -409,9 +498,13 @@ class CascaUITests(CasoUI):
     def test_casca_worker_sem_sinal_mostra_processamento_indisponivel(self):
         contexto = contexto_memoria(cursor=24, worker_ativo=False)
         at = self.rodar(contexto)
-        self.assertIn(textos.PROCESSAMENTO["indisponivel"], html_da_faixa(at))
+        faixa = html_da_faixa(at)
+        self.assertIn(textos.PROCESSAMENTO["indisponivel"], faixa)
+        self.assertNotIn("ag-pulso", faixa)                                         # B2
+        self.assertIn("ag-status--falha", faixa)                                    # B3
         visivel = texto_visivel(at)
         self.assertIn(textos.PROCESSAMENTO_INDISPONIVEL, visivel)
+        self.assertIn(f":material/error: **{textos.PROCESSAMENTO_INDISPONIVEL}**", [m.value for m in at.markdown])
         self.assertNotIn("Normal", visivel)
 
     @rastreia("CA-042", "TUI-02")
@@ -498,8 +591,9 @@ class CascaDemoUITests(CasoUI):
         self.assertEqual([cabecalho.value for cabecalho in at.header], [textos.TELA_1])
         faixa = html_da_faixa(at)
         for trecho in (textos.FAIXA_MODO, textos.ESTADOS_REPRODUCAO["executando"], "Amostra 1 de 169",
-                       "Dia 1 · 00:00 UTC", textos.PROCESSAMENTO["ativo"], textos.SELO_SIMULADO):
+                       "Dia 1 · 00:00 UTC", textos.PROCESSAMENTO["ativo"]):
             self.assertIn(trecho, faixa)
+        self.assertIn(textos.SELO_SIMULADO, texto_visivel(at))                    # no popover da faixa
         self.assertEqual(faixa, replay_bar.html_faixa(replay_bar.vm_reproducao(contexto.replay.estado_operacional())))
         self.assertIn(textos.VELOCIDADE, texto_visivel(at))                       # 60 s por amostra (padrão)
         contexto.relogio.avancar(minutes=47)
@@ -533,12 +627,17 @@ class CascaDemoUITests(CasoUI):
         self.assertIn("Amostra 7 de 169", html_da_faixa(at))
 
     def test_demo_casca_sem_controles_para_avaliador_e_sem_conteudo_descartado(self):
-        """DEC-042: o painel "Controle da demonstração" entra na DF-02; até lá, nenhuma tela oferece controle."""
+        """DEC-042: sem `AQUAGRAPH_MODO_OPERADOR=1`, nenhuma tela do perfil demo oferece controle (o painel
+        "Controle da demonstração" é só do operador)."""
         contexto = contexto_demo(cursor=24)
+        self.assertFalse(contexto.config.modo_operador)
         for pagina in (None, PAGINA_TELA_2):
             at = self.rodar(contexto, pagina=pagina)
             self.assertEqual(list(at.button), [])
+            for tipo in CONTROLES:
+                self.assertEqual(len(at.get(tipo)), 0, tipo)
             visivel = texto_visivel(at)
+            self.assertNotIn(textos.CONTROLE_DEMONSTRACAO, visivel)
             self.assertNotRegex(visivel, r"\b(Iniciar|Pausar|Retomar|Encerrar|Reiniciar)\b")
             for padrao in DESCARTADOS_DA_REFERENCIA:
                 self.assertNotRegex(visivel.lower(), padrao)
@@ -572,6 +671,145 @@ class CascaDemoUITests(CasoUI):
             self.assertIsInstance(state.servico_reproducao(contexto_memoria(cursor=0)), ReplayService)
         finally:
             st.cache_resource.clear()
+
+
+class IdiomaDocumentoUITests(CasoUI):
+    """Achado B5 (WCAG 3.1.1): o Streamlit 1.66.1 serve `<html lang="en">` sem opção de configuração; a casca ajusta
+    `document.documentElement.lang` para `pt-BR` com um script constante (API pública `unsafe_allow_javascript`) num
+    contêiner oculto que não ocupa espaço. A execução no navegador real é conferida por CDP nas capturas do MF."""
+
+    def test_casca_documento_marcado_como_pt_br_por_script_constante_oculto(self):
+        for contexto in (contexto_memoria(cursor=24), contexto_demo()):
+            at = self.app(contexto)
+            at.run()
+            self.assertEqual(len(at.exception), 0)
+            bloco = bloco_com_chave(at._tree, theme.CHAVE_IDIOMA)
+            self.assertIsNotNone(bloco)
+            corpos = [filho for filho in bloco.children.values() if getattr(filho, "type", None) == "html"]
+            self.assertEqual(len(corpos), 1)
+            self.assertEqual(corpos[0].proto.body, theme.SCRIPT_IDIOMA)
+            self.assertTrue(corpos[0].proto.unsafe_allow_javascript)
+            self.assertEqual(theme.SCRIPT_IDIOMA, '<script>document.documentElement.lang="pt-BR";</script>')
+            scripts = [html_.proto.body for html_ in at.html if "<script" in html_.proto.body]
+            self.assertEqual(scripts, [theme.SCRIPT_IDIOMA])                 # nenhum outro script na página
+        css = theme.ARQUIVO_CSS.read_text(encoding="utf-8")
+        self.assertIn(f".st-key-{theme.CHAVE_IDIOMA}{{display:none}}", css)
+
+
+class ControleDemonstracaoUITests(CasoUI):
+    """DEC-042 e DF-02: o painel "Controle da demonstração" (barra lateral) só existe com `AQUAGRAPH_MODO_OPERADOR=1`
+    no perfil `demo`; pausa, retoma, reinicia e muda a velocidade **pelo serviço** `ControleDemonstracao` (espião), e
+    a faixa acompanha. Sem o modo operador (avaliadores) ou fora do perfil demo, nenhum controle."""
+
+    def rodar(self, contexto):
+        at = self.app(contexto)
+        at.run()
+        self.assertEqual(len(at.exception), 0, [excecao.value for excecao in at.exception])
+        return at
+
+    def operador(self, **ambiente):
+        return contexto_demo(cursor=3, ambiente={"AQUAGRAPH_MODO_OPERADOR": "1", **ambiente})
+
+    def test_controle_painel_so_com_modo_operador_no_perfil_demo(self):
+        at = self.rodar(self.operador())
+        painel = bloco_com_chave(at.sidebar, replay_bar.CHAVE_CONTROLE)
+        self.assertIsNotNone(painel)
+        self.assertIn(textos.CONTROLE_DEMONSTRACAO, texto_visivel(at))
+        self.assertEqual([botao.label for botao in at.sidebar.button],
+                         [textos.ACOES["pausar"], textos.ACOES["reiniciar"]])
+        self.assertEqual(list(at.main.button), [])                              # nada de controle no corpo das telas
+        velocidade = at.sidebar.selectbox[0]
+        self.assertEqual((velocidade.key, velocidade.value, velocidade.label),
+                         (replay_bar.CHAVE_VELOCIDADE, 60, textos.CONTROLE_VELOCIDADE))
+        self.assertEqual(velocidade.options, ["60 s", "30 s", "10 s", "5 s", "1 s"])
+        # avaliadores (sem o modo) e o modo operador fora do perfil demo (o painel postgres é da TUI-04): nada
+        for contexto in (contexto_demo(cursor=3),
+                         contexto_memoria(cursor=24, ambiente={"AQUAGRAPH_MODO_OPERADOR": "1"})):
+            with self.subTest(persistencia=contexto.config.persistencia, operador=contexto.config.modo_operador):
+                at = self.rodar(contexto)
+                self.assertIsNone(bloco_com_chave(at._tree, replay_bar.CHAVE_CONTROLE))
+                self.assertEqual(list(at.button), [])
+                for tipo in CONTROLES:
+                    self.assertEqual(len(at.get(tipo)), 0, tipo)
+                self.assertNotIn(textos.CONTROLE_DEMONSTRACAO, texto_visivel(at))
+
+    def test_controle_pausar_retomar_e_reiniciar_pelo_servico(self):
+        from src.demo.relogio import RelogioDemonstracao
+
+        contexto = self.operador()
+        chamadas = []
+        originais = {nome: getattr(RelogioDemonstracao, nome) for nome in ("pausar", "retomar", "reiniciar")}
+
+        def espiao(nome):
+            def chamar(servico, **argumentos):
+                chamadas.append((nome, argumentos["solicitado_por"]))
+                return originais[nome](servico, **argumentos)
+            return chamar
+
+        with mock.patch.multiple(RelogioDemonstracao, **{nome: espiao(nome) for nome in originais}):
+            at = self.rodar(contexto)
+            replay_id = contexto.replay.estado_ativo().replay_id
+            at.sidebar.button[0].click().run()                                  # Pausar
+            self.assertEqual(contexto.replay.estado_ativo().state, "pausada")
+            self.assertIn(textos.ESTADOS_REPRODUCAO["pausada"], html_da_faixa(at))
+            self.assertEqual([botao.label for botao in at.sidebar.button],
+                             [textos.ACOES["retomar"], textos.ACOES["reiniciar"]])
+            contexto.relogio.avancar(minutes=10)
+            at.sidebar.button[0].click().run()                                  # Retomar: o tempo pausado não conta
+            self.assertEqual((contexto.replay.estado_ativo().state, contexto.replay.estado_ativo().cursor),
+                             ("executando", 3))
+            contexto.relogio.avancar(minutes=2)
+            at.run()
+            self.assertIn("Amostra 6 de 169", html_da_faixa(at))
+            at.sidebar.button[1].click().run()                                  # Reiniciar: nova reprodução
+            novo = contexto.replay.estado_ativo()
+            self.assertNotEqual(novo.replay_id, replay_id)
+            self.assertEqual(novo.cursor, 0)
+            self.assertIn("Amostra 1 de 169", html_da_faixa(at))
+        self.assertEqual([nome for nome, _ in chamadas], ["pausar", "retomar", "reiniciar"])
+        self.assertEqual({quem for _, quem in chamadas}, {state.OPERADOR_UI})
+        self.assertEqual(len(at.exception), 0)
+
+    def test_controle_velocidade_muda_pelo_servico_sem_salto_no_tempo(self):
+        contexto = self.operador()
+        at = self.rodar(contexto)
+        antes = contexto.replay.estado_ativo()
+        with mock.patch.object(type(contexto.replay), "ajustar_velocidade", autospec=True,
+                               side_effect=type(contexto.replay).ajustar_velocidade) as espiao:
+            at.sidebar.selectbox[0].set_value(5).run()
+        self.assertEqual(len(at.exception), 0)
+        self.assertEqual(espiao.call_count, 1)
+        self.assertEqual(espiao.call_args.args[1:], (5,))
+        self.assertEqual(contexto.replay.segundos_por_amostra, 5)
+        depois = contexto.replay.estado_ativo()
+        self.assertEqual((depois.replay_id, depois.cursor), (antes.replay_id, antes.cursor))
+        self.assertIn(textos.VELOCIDADE_AJUSTADA.format(segundos=5), texto_visivel(at))   # popover da faixa
+        contexto.relogio.avancar(seconds=5)
+        at.run()
+        self.assertIn("Amostra 5 de 169", html_da_faixa(at))
+        self.assertEqual(at.sidebar.selectbox[0].value, 5)
+
+    def test_controle_comando_fora_de_hora_recusado_sem_efeito(self):
+        """O estado mudou entre o desenho e o clique: outra sessão pausou — o serviço recusa o segundo "Pausar", nada
+        muda e a tela avisa; no fim da série, "Pausar" (desenhado antes) conclui e o aviso diz o estado real."""
+        contexto = self.operador()
+        at = self.rodar(contexto)
+        pausada = contexto.replay.pausar(solicitado_por="outra sessão")         # o painel ainda mostra "Pausar"
+        at.sidebar.button[0].click().run()
+        self.assertEqual(len(at.exception), 0)
+        self.assertEqual(contexto.replay.estado_ativo().revision, pausada.revision)
+        self.assertIn(textos.CONTROLE_RECUSADO, [toast.value for toast in at.toast])
+        self.assertEqual([botao.label for botao in at.sidebar.button],
+                         [textos.ACOES["retomar"], textos.ACOES["reiniciar"]])
+
+        contexto = self.operador()
+        at = self.rodar(contexto)
+        contexto.relogio.avancar(hours=3)                                       # 168 amostras: concluída
+        at.sidebar.button[0].click().run()                                      # "Pausar" desenhado antes do fim
+        self.assertEqual(len(at.exception), 0)
+        self.assertEqual(contexto.replay.estado_ativo().state, "concluida")
+        self.assertEqual([botao.label for botao in at.sidebar.button], [textos.ACOES["reiniciar"]])
+        self.assertIn(textos.ESTADOS_REPRODUCAO["concluida"], [toast.value for toast in at.toast])
 
 
 # --------------------------------------------------------------------------------------------------

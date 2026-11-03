@@ -10,7 +10,12 @@ Só biblioteca padrão (cap. 2 §2.3.1): `tomllib` para as regras e um leitor pr
 
 Perfis de persistência (`AQUAGRAPH_PERSISTENCIA`): `postgres` (processos reais), `memoria` (testes e AppTest) e
 `demo` (DF-01, DEC-054: front-end em modo demonstração, sem PostgreSQL, worker nem Ollama; velocidade do relógio da
-demonstração em `AQUAGRAPH_DEMO_S_POR_AMOSTRA`, padrão 60 s por amostra, divisor de 3600).
+demonstração em `AQUAGRAPH_DEMO_S_POR_AMOSTRA`, padrão 60 s por amostra, divisor de 3600). A velocidade só é lida e
+validada no perfil `demo` (DF-02, revisão do DF-01, nota d): um valor inválido não impede os perfis `postgres` e
+`memoria` de subir.
+
+Modo operador (`AQUAGRAPH_MODO_OPERADOR`, 0|1, padrão 0; DEC-042, item 2): lido na partida do processo; só com 1 o
+Web App mostra o painel "Controle da demonstração" (DF-02: no perfil `demo`). Avaliadores nunca veem controles.
 
 Nenhum segredo é lido de arquivo versionado. O token do Ollama (`AQUAGRAPH_OLLAMA_TOKEN`) só vem
 do ambiente do processo e não aparece no `repr`.
@@ -66,6 +71,7 @@ PADROES = MappingProxyType({
     "AQUAGRAPH_REGRAS": "regras-v1",
     "AQUAGRAPH_FUSO_EXIBICAO": "UTC",
     "AQUAGRAPH_DEMO_S_POR_AMOSTRA": "60",
+    "AQUAGRAPH_MODO_OPERADOR": "0",
     "AQUAGRAPH_WORKER_INTERVALO_S": "1",
     "AQUAGRAPH_WORKER_HEARTBEAT_S": "5",
     "AQUAGRAPH_TAREFA_PRAZO_ABANDONO_S": "30",
@@ -339,6 +345,7 @@ class Configuracao:
     assistente: ConfiguracaoAssistente
     log: ConfiguracaoLog
     demo_s_por_amostra: int = 60         # perfil demo (DF-01): segundos reais por amostra; divisor de 3600
+    modo_operador: bool = False          # AQUAGRAPH_MODO_OPERADOR=1: painel "Controle da demonstração" (DEC-042)
 
 
 _PADRAO_VARIAVEL = re.compile(r"%([^%]+)%")
@@ -471,10 +478,13 @@ def carregar_configuracao(ambiente: Mapping[str, str] | None = None,
             pgpassfile=pgpassfile,
         )
 
-    demo_s_por_amostra = _inteiro(valor("AQUAGRAPH_DEMO_S_POR_AMOSTRA"), "AQUAGRAPH_DEMO_S_POR_AMOSTRA", 1)
-    if PASSO_AMOSTRA_S % demo_s_por_amostra:
-        raise ValueError(f"AQUAGRAPH_DEMO_S_POR_AMOSTRA: deve dividir {PASSO_AMOSTRA_S} s (1 h simulada) sem resto, "
-                         f"obtido {demo_s_por_amostra} (ex.: 60, 30, 15, 10, 5, 1)")
+    demo_s_por_amostra = int(PADROES["AQUAGRAPH_DEMO_S_POR_AMOSTRA"])
+    if persistencia == "demo":                       # só o perfil demo usa (e valida) a velocidade (DF-02, nota d)
+        demo_s_por_amostra = _inteiro(valor("AQUAGRAPH_DEMO_S_POR_AMOSTRA"), "AQUAGRAPH_DEMO_S_POR_AMOSTRA", 1)
+        if PASSO_AMOSTRA_S % demo_s_por_amostra:
+            raise ValueError(f"AQUAGRAPH_DEMO_S_POR_AMOSTRA: deve dividir {PASSO_AMOSTRA_S} s (1 h simulada) sem "
+                             f"resto, obtido {demo_s_por_amostra} (ex.: 60, 30, 15, 10, 5, 1)")
+    modo_operador = _booleano(valor("AQUAGRAPH_MODO_OPERADOR"), "AQUAGRAPH_MODO_OPERADOR")
 
     fuso = valor("AQUAGRAPH_FUSO_EXIBICAO")
     try:
@@ -528,4 +538,5 @@ def carregar_configuracao(ambiente: Mapping[str, str] | None = None,
         assistente=assistente,
         log=log,
         demo_s_por_amostra=demo_s_por_amostra,
+        modo_operador=modo_operador,
     )

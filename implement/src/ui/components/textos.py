@@ -1,20 +1,27 @@
-"""TUI-02 (cap. 4 §4.7; DEC-051, DEC-052): textos canônicos de UI — fonte única para as telas e os testes.
+"""TUI-03 / DF-02 (cap. 4 §4.7, §4.8, §4.2.2–§4.2.4 e §4.2.9; DEC-051, DEC-052): textos canônicos de UI — fonte
+única para as telas e os testes.
 
-Versão mínima, só com os textos que a casca e a faixa mínima usam. A TUI-03 completa o módulo com a tabela inteira
-do cap. 4 §4.7 (selos, ausências, CA-006…CA-011, severidades). Os testes importam estas constantes e nunca copiam
-as strings. Os textos marcados (+) são os acréscimos do cap. 4 §4.7 incorporados à DEC-051; os marcados (TUI-02)
-são provisórios da casca e saem quando a fatia que os substitui chegar.
+A tabela inteira do cap. 4 §4.7 (DEC-051 com os acréscimos (+) incorporados), mais os rótulos de apresentação que os
+componentes usam: severidades (`alerta` → "Alto"), quádrupla de qualidade (RNF-003), tipos de alerta, tipos de
+elemento, KPIs da F02, estados do cap. 4 §4.8 e o painel "Controle da demonstração" (DEC-042; DF-02).
+
+Regras (DEC-051): pt-BR, vírgula decimal e unidade separada por espaço; inicial maiúscula em cada palavra só em
+botões e selos. Os testes importam estas constantes e nunca copiam as strings. Marcas nos comentários: (+) acréscimo
+do cap. 4 §4.7 incorporado à DEC-051; (TUI-02) e (DF-02) textos da casca e da fundação visual que não estão na
+tabela (saem ou mudam com a fatia que os substituir). Os serviços não importam este módulo (cap. 2 §2.3.1): devolvem
+dados (enums, valores, durações) e a UI escolhe o texto aqui.
 """
 
 from types import MappingProxyType
 
 
-# -- Telas e cabeçalhos (DEC-015, DEC-028, DEC-051) -------------------------------------------------------------
+# -- Telas e cabeçalhos (DEC-015, DEC-028, DEC-029, DEC-051) -----------------------------------------------------
 
 TELA_1 = "Monitoramento Operacional"
 TELA_2 = "Simulação e Testes"
 SETOR = "Net3 — setor demonstrativo"
 CABECALHO_TELA_2 = "Ambiente de testes — resultados não alteram a Tela 1"          # (+) CA-020 §2
+ROTULO_MAPA = "Esquema da rede Net3 — sem localização geográfica"                  # DEC-029
 
 # -- Faixa de reprodução (SDD §5.1; DEC-017, DEC-035, DEC-041, DEC-042) -----------------------------------------
 
@@ -40,10 +47,42 @@ PROCESSAMENTO = MappingProxyType({
     "indisponivel": "Processamento: indisponível",
 })
 MARCA_DIA = "D{dia}"
+NOVA_AMOSTRA_FORMULARIO = "Nova amostra disponível — a tela será atualizada ao fechar o formulário"   # (+) §4.6.4
+SEM_ATUALIZACAO = "Sem atualização há {minutos} min"                                # (+) só depois de 90 s
 
-# -- Proveniência (DEC-033, DEC-051, DEC-052) --------------------------------------------------------------------
+# -- Controle da demonstração (DEC-042; cap. 4 §4.6.7; DF-02: só com AQUAGRAPH_MODO_OPERADOR=1 no perfil demo) ----
+
+CONTROLE_DEMONSTRACAO = "Controle da demonstração"
+CONTROLE_ALCANCE = "Vale para todas as sessões abertas."                            # (DF-02)
+CONTROLE_VELOCIDADE = "Velocidade (1 h simulada em)"                                # (DF-02)
+CONTROLE_SEGUNDOS = "{segundos} s"                                                  # (DF-02) opção de velocidade
+CONTROLE_RECUSADO = "A reprodução mudou de estado antes do comando; nada foi alterado."   # (DF-02)
+CONTROLE_REINICIADA = "Nova reprodução iniciada na amostra 1"                      # (DF-02) st.toast
+CONTROLE_VELOCIDADE_AJUSTADA = "Velocidade ajustada: 1 h simulada = {segundos} s"   # (DF-02) st.toast
+
+# -- Proveniência, natureza e selos (DEC-033, DEC-047, DEC-049, DEC-051, DEC-052) ------------------------------
 
 SELO_SIMULADO = "Simulado — Net3/WNTR"
+SELO_MODELO = "Modelo Net3 — exemplo EPANET"                                        # atributos do .inp
+CHIP_MODELO = "Modelo"
+SELO_SINTETICO = "Sintético — dado demonstrativo"
+SELO_ILUSTRATIVO = "Resultado Ilustrativo — Mock Demonstrativo"
+SELO_F07 = "Modelo demonstrativo — histórico sintético, não validado em rede real"   # DEC-047
+SELO_EXPERIMENTAL = "Experimental — eventos sintéticos"                             # DEC-049
+SELO_NAO_CALIBRADO = "Não calibrado"                                                # (+) DEC-044, DEC-049
+SELO_ESTIMADO = "Estimado"
+SELOS = MappingProxyType({
+    "simulado": SELO_SIMULADO,
+    "modelo": SELO_MODELO,
+    "sintetico": SELO_SINTETICO,
+    "ilustrativo": SELO_ILUSTRATIVO,
+    "experimental": SELO_EXPERIMENTAL,
+    "estimado": SELO_ESTIMADO,
+})
+"""Tipo de selo (`SeloVM.tipo`) → texto canônico."""
+EXPERIMENTAL = "Experimental"                                                       # (+)
+COLUNA_PONTUACAO = "Pontuação (não calibrada)"                                      # (+) produto §6.4
+
 PROVENIENCIA = "Proveniência"
 DETALHE_VELOCIDADE = "Velocidade"
 DETALHE_FUSO = "Fuso"
@@ -51,22 +90,214 @@ DETALHE_CENARIO = "Cenário"
 DETALHE_PREPARACAO = "Preparação"
 DETALHE_REPRODUCAO = "Reprodução"
 DETALHE_INSTANTE = "Instante simulado (ISO 8601)"
+DETALHE_CONJUNTO = "Conjunto"                                                       # (DF-02) popover de proveniência
+DETALHE_GERADO_POR = "Gerado por"                                                   # (DF-02) gerador e semente
+DETALHE_LOTE = "Lote"                                                               # (DF-02)
 FONTES_DE_DADOS = "Fontes de dados"
 FONTES_TEXTO = ("Rede: Net3 (WNTR 1.5.0) · Resultados: simulados (EPANET 2.2) · "
                 "Cadastro complementar: sintético · Telemetria: simulada (reprodução)")   # DEC-052, item 2
 
-# -- Estados (cap. 4 §4.8; CA-042) -------------------------------------------------------------------------------
+# -- Severidade (cap. 4 §4.2.2; DEC-042) --------------------------------------------------------------------------
+
+SEVERIDADES = MappingProxyType({                                                    # (+) SeveridadeUI → rótulo
+    "critico": "Crítico",
+    "alto": "Alto",
+    "atencao": "Atenção",
+    "normal": "Normal",
+    "informativo": "Informativo",
+})
+"""Rótulo de cada nível da UI. O valor de contrato `alerta` aparece como "Alto" (evita "Alerta: alerta")."""
+BANNER_UMA_SITUACAO = "1 situação exige atenção"                                    # DEC-042
+BANNER_SITUACOES = "{n} situações exigem atenção"                                   # DEC-042 (n ≥ 2)
+SEM_ALERTAS = "Sem alertas ativos na janela liberada (até {instante})."             # (+) CA-042
+
+# -- Qualidade do dado: quádrupla e exceções (RNF-003; cap. 4 §4.2.4; DEC-034, DEC-036) ------------------------
+
+ORIGENS_LEITURA = MappingProxyType({                                                # (DF-02) eixo A da leitura
+    "medida": "Medida",
+    "simulada": "Simulada",
+    "estimada": "Estimada",
+    "interpolada": "Interpolada",
+    "default": "Valor padrão",
+})
+DISPONIBILIDADES = MappingProxyType({"disponivel": "Disponível", "indisponivel": "Indisponível"})
+VALIDADES = MappingProxyType({
+    "valida": "Válida",
+    "suspeita": "Suspeita",
+    "invalida": "Inválida",
+    "nao_verificada": "Não verificada",
+})
+ATUALIDADES = MappingProxyType({"atual": "Atual", "desatualizada": "Desatualizada"})
+DESATUALIZADA_HA = "Desatualizada há {duracao}"                                     # chip fantasma (CA-003)
+SEPARADOR = " · "
+
+# -- Ausências e valores do modelo (DEC-031, DEC-034, DEC-051; CA-002) -------------------------------------------
+
+DESCONHECIDO = "Desconhecido"                                                       # origem explicitamente desconhecida
+NAO_INFORMADO = "Não informado"                                                     # demais nulos cadastrais
+NAO_SE_APLICA = "Não se aplica"                                                     # velocidade de bomba
+PRESSAO_NEGATIVA_LEGENDA = "< 0 mca · valor do modelo preservado"                   # legenda do mapa
+PRESSAO_NEGATIVA_VALOR = "{valor} mca (abaixo de zero; valor do modelo preservado)" # DEC-034
+SENTIDOS = MappingProxyType({                                                       # (+) DEC-034
+    "montante_para_jusante": "sentido montante→jusante",
+    "jusante_para_montante": "sentido jusante→montante",
+})
+FECHAR_TUBULACAO = "Fechar tubulação (equivale a fechar registro)"                  # DEC-031
+TRACO = "{valor} % de água do {fonte}"                                              # §4.2.9 (TRACE, 0 casas)
+EPANET = "EPANET {id}"                                                              # DEC-030
+
+ATRIBUTOS = MappingProxyType({                                                      # (DF-02) atributo → rótulo
+    "diametro_mm": "Diâmetro",
+    "extensao_m": "Extensão",
+    "rugosidade": "Rugosidade",
+    "estado_inicial": "Estado inicial",
+    "material": "Material",
+    "ano_instalacao": "Ano de instalação",
+    "profundidade_m": "Profundidade",
+    "elevacao_m": "Cota",
+})
+ELEMENTOS = MappingProxyType({                                                      # (DF-02) tipo → nome
+    "junção": "Nó",
+    "no": "Nó",
+    "tanque": "Tanque",
+    "reservatório": "Reservatório",
+    "tubulacao": "Tubulação",
+    "trecho": "Tubulação",
+    "bomba": "Bomba",
+    "valvula": "Válvula",
+    "sensor": "Sensor",
+    "ocorrencia": "Ocorrência",
+    "reproducao": "Reprodução",
+    "deteccao": "Detecção",
+})
+
+# -- Alertas e KPIs da Tela 1 (F02; cap. 3 §3.3.16-B; cap. 4 §4.6.2 e §4.6.3) -------------------------------------
+
+ALERTAS = MappingProxyType({                                                        # (DF-02) Alerta.tipo → rótulo
+    "sensor_sem_comunicacao": "Sem comunicação",
+    "sensor_intermitente": "Comunicação intermitente",
+    "leitura_desatualizada": "Leitura desatualizada",
+    "leitura_suspeita": "Leitura suspeita",
+    "leitura_invalida": "Leitura inválida",
+    "ocorrencia_aberta": "Ocorrência aberta",
+    "evento_operacional": "Evento operacional",
+    "deteccao_experimental": "Detecção experimental",
+    "reproducao_falhou": "Reprodução interrompida por falha",
+})
+ALERTA_EM = "{elemento} em {local}"                                                 # (DF-02) "S-002 em T-149"
+ALERTA_HA = "há {duracao} (simulado)"                                               # (DF-02) tempo simulado
+KPI_SENSORES = "Sensores"
+KPI_SEM_COMUNICACAO = "{n} sem comunicação"
+KPI_ALERTAS = "Alertas ativos"
+KPI_OCORRENCIAS = "Ocorrências abertas"
+
+# -- Ações (DEC-051; cap. 4 §4.7) ----------------------------------------------------------------------------------
+
+ACOES = MappingProxyType({
+    "investigar_simulador": "Investigar no Simulador",
+    "solicitar_inspecao": "Solicitar Inspeção de Campo",
+    "adicionar_medicao": "Adicionar Medição",
+    "criar_cenario": "Criar Cenário Alternativo",
+    "registrar_campo": "Registrar Resultado de Campo",
+    "executar_simulacao": "Executar Simulação",                                     # CA-006
+    "carregar_ilustrativo": "Carregar Resultado Ilustrativo",                       # CA-006
+    "salvar_parecer": "Salvar Parecer",                                             # (+)
+    "avaliar": "Avaliar",
+    "mover_reavaliar": "Mover e Reavaliar",
+    "ver_no_mapa": "Ver no Mapa",
+    "tentar_novamente": "Tentar Novamente",
+    "ver_detalhes": "Ver Detalhes",
+    "limpar_contexto": "Limpar Contexto",
+    "abrir_investigacao": "Abrir Investigação",
+    "reavaliar_hipoteses": "Reavaliar Hipóteses",
+    "assistente": "Assistente AquaGraph",
+    "pausar": "Pausar",                                                             # DEC-042 (painel do operador)
+    "retomar": "Retomar",
+    "reiniciar": "Reiniciar",
+})
+"""Chave de ação (`AcaoVM.chave`, `EstadoVM.acoes`) → rótulo do botão. Rótulo de botão nunca vem de dado livre."""
+TENTAR_NOVAMENTE = ACOES["tentar_novamente"]                                        # (+)
+
+# -- Estados (cap. 4 §4.8; CA-006, CA-011, CA-042, CA-043, CA-046, CA-051) ----------------------------------------
 
 SEM_LEITURAS = "Sem leituras disponíveis"                                           # DEC-051 (estados vazios)
 SEM_LEITURAS_DETALHE = "A reprodução ainda não liberou nenhuma amostra."            # (TUI-02)
+NENHUM_SENSOR = "Nenhum sensor neste setor"
+DADOS_HIDRAULICOS_INDISPONIVEIS = "Dados hidráulicos não disponíveis"
+SEM_EVIDENCIAS = "Sem evidências disponíveis para análise"
+CARREGANDO = "Carregando dados da reprodução…"                                      # §4.8 (st.spinner)
 FALHA_DADOS = "Falha ao obter os dados da reprodução."                              # (+) CA-042
 FALHA_NAO_INDICA = "Isto não indica ausência de anomalia."                          # (+) CA-042
 PROCESSAMENTO_INDISPONIVEL = "Processamento indisponível"                           # (+) cap. 2 §2.7.3
 PROCESSAMENTO_INDISPONIVEL_DETALHE = ("Nenhum worker deu sinal recente: novas amostras só são liberadas quando o "
-                                      "processamento voltar.")                       # (TUI-02)
-TENTAR_NOVAMENTE = "Tentar Novamente"                                               # (+)
+                                      "processamento voltar. Isto não indica ausência de anomalia.")   # (TUI-02)
+AGUARDANDO_PROCESSAMENTO = "Aguardando o processamento — a execução começa quando o worker voltar"   # (+)
+RESULTADO_PENDENTE = "Resultado Pendente de Execução"                               # CA-006
+RESULTADO_PENDENTE_DETALHE = "Nenhum valor numérico disponível."                    # §4.8
+ILUSTRATIVO_DETALHE = "Valores sem base Net3/WNTR identificável."                   # §4.8
+EXECUTANDO = "Executando simulação · tentativa {tentativa} de {limite}"             # CA-043
+EXECUTANDO_DETALHE = "limite {limite_s} s · Execução {execucao}"                    # CA-043
+EXECUTANDO_TELA_1 = "A Tela 1 continua atualizando."                                # §4.8
+ASSISTENTE_INDISPONIVEL = "Assistente indisponível no momento"                      # CA-011 / CA-046
+ASSISTENTE_INDISPONIVEL_DETALHE = "As demais funções seguem disponíveis."           # §4.8
+HORIZONTE_TELA_2 = ("Aguardando amostras liberadas — a comparação usa somente o período já "
+                    "reproduzido")                                                  # DEC-043
+MAPA_INDISPONIVEL = "Mapa indisponível no momento — use a lista abaixo."            # (+) F02
 
-# -- Casca: placeholders honestos (TUI-02; saem com as fatias M5 e M10) -----------------------------------------
+# -- F04, F05, F06, F07, F08, F09, F10 e integração (DEC-044…DEC-050; CA-005…CA-010) -----------------------------
+
+ESTADOS_CENARIO = MappingProxyType({                                                # (+) DEC-045
+    "pendente_execucao": "Pendente de Execução",
+    "em_execucao": "Em execução",
+    "falhou": "Falhou",
+    "simulado": "Calculado — Net3/WNTR",
+    "ilustrativo": "Ilustrativo",
+})
+INCERTEZAS = MappingProxyType({                                                     # CA-009 (DEC-014, DEC-051)
+    "alta": "Incerteza Alta — Dados Insuficientes",
+    "indeterminada": "Incerteza Indeterminada — Dados Insuficientes",
+    "media": "Incerteza Média",
+})
+HIPOTESES_INDISTINGUIVEIS = "Hipóteses indistinguíveis com a instrumentação atual"  # CA-007
+F04_NAO_AVALIADA = "Não avaliado — execute os cenários das hipóteses"               # (+) DEC-044
+LISTA_NAO_ORDENADA = "Lista não ordenada"                                           # (+) DEC-044
+F04_SEM_CANDIDATOS = "Nenhum trecho candidato com as evidências atuais — localização limitada"   # (+)
+CA_008_SEM_GANHO = ("A instalação de sensor neste nó não melhora a discriminação entre as hipóteses "
+                    "investigadas")                                                 # CA-008 (vem do serviço)
+CA_010_RECOMENDACAO = ("Recomenda-se reagendamento em período noturno ou realização de correlação "
+                       "acústica.")                                                 # CA-010 (vem do serviço)
+SEM_VINCULO = "Sem vínculo conhecido"                                               # CA-005
+PENDENCIAS_INTEGRACAO = "Pendências de integração"                                  # CA-005 (painel)
+F10_INSUFICIENTE = "Evidência insuficiente para localizar — candidatos apresentados como região, sem ordem"   # (+)
+F10_PAINEL = "Avaliação experimental — eventos sintéticos de teste"                 # (+) DEC-049
+ATALHOS_ASSISTENTE = MappingProxyType({                                             # DEC-050: rótulo pela ação
+    "abrir_tela_2": ACOES["investigar_simulador"],
+    "abrir_modal_inspecao": ACOES["solicitar_inspecao"],
+})
+STATUS_OCORRENCIA = MappingProxyType({                                              # (+) DEC-048
+    "aberta": "Aberta",
+    "em_investigacao": "Em investigação",
+    "confirmada": "Confirmada",
+    "resolvida": "Resolvida",
+    "descartada": "Descartada",
+})
+STATUS_TAREFA = MappingProxyType({                                                  # (+) AnalyticalTask.estado
+    "pendente": "Na fila",
+    "executando": "Em execução",
+    "concluida": "Concluída",
+    "falhou": "Falhou",
+    "aguardando_nova_tentativa": "Aguardando nova tentativa",
+    "cancelada": "Cancelada",
+})
+STATUS_SENSOR = MappingProxyType({                                                  # (+) contrato Sensor
+    "ativo": "Ativo",
+    "intermitente": "Intermitente",
+    "sem_comunicacao": "Sem comunicação",
+    "desativado": "Desativado",
+    "virtual": "Sensor virtual",
+})
+
+# -- Casca: execução local e placeholders honestos (TUI-02; saem com as fatias DF-03…DF-07) ---------------------
 
 EXECUCAO_FORA_DE_IMPLEMENT = (
     "O AquaGraph roda a partir da pasta implement/: lá estão o tema (.streamlit/config.toml) e a configuração. "
@@ -81,5 +312,5 @@ TELA_1_EM_CONSTRUCAO = "Mapa e painéis em construção"
 TELA_1_EM_CONSTRUCAO_DETALHE = ("Esta versão mostra a reprodução da Net3. O mapa da rede, os alertas e os detalhes "
                                 "entram nas próximas entregas.")
 TELA_2_EM_CONSTRUCAO = "Cenários e planejamento de sensores em construção"
-TELA_2_EM_CONSTRUCAO_DETALHE = ("Nada é simulado nesta versão. Os cenários operacionais e o planejamento de sensores "
-                                "entram nas próximas entregas.")
+TELA_2_EM_CONSTRUCAO_DETALHE = ("Nenhum cenário é executado nesta versão. Os cenários operacionais e o planejamento "
+                                "de sensores entram nas próximas entregas.")        # (DF-02, achado B4)

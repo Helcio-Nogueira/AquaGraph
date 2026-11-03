@@ -1,0 +1,185 @@
+{
+ "passo": "MF · DF-02 (fundação visual; achados B1–B5 da revisão do M2)",
+ "gerado_em": "2026-11-03T14:56:58+00:00",
+ "commit_base": "433099b (alterações do DF-02 ainda não commitadas)",
+ "perfil": "AQUAGRAPH_PERSISTENCIA=demo (sem PostgreSQL, worker nem Ollama), AQUAGRAPH_PERFIL=dev, 127.0.0.1",
+ "metodo": "Web App real (python -B -m streamlit run src/ui/app.py) e Chrome headless por CDP, com um script avulso fora do repositório que reutiliza as classes Navegador/SessaoCdp de tools/capturar_telas.py (a ferramenta versionada sobe a pilha PostgreSQL; o perfil demo não tem replay_ctl). Medidas por getBoundingClientRect.",
+ "versoes": {
+  "streamlit": "1.66.1",
+  "websockets": "17.4"
+ },
+ "referencia_m2": "faixa da TUI-02 em 4 linhas visuais, 105 px de altura em 1366x768 (achado B1)",
+ "execucoes": [
+  {
+   "descricao": "Avaliador (sem AQUAGRAPH_MODO_OPERADOR): AQUAGRAPH_DEMO_S_POR_AMOSTRA=5, capturas depois do cursor 23, com a reprodução em andamento (a amostra avança entre as capturas).",
+   "navegador": "Chrome/156.0.8078.74",
+   "health_ok_em_s": 2.1,
+   "excecoes_streamlit_na_tela": 0,
+   "capturas": [
+    {
+     "arquivo": "df02-avaliador-tela1-1600x1250.png",
+     "rota": "/",
+     "resolucao": [
+      1600,
+      1250
+     ],
+     "sha256": "570419dbd7d663e9d1ed4db27c41e4aa0cd0c83ee9c322faad37d7eb78345875",
+     "bytes": 48228,
+     "faixa": {
+      "altura_px": 44,
+      "linhas_de_texto": 1,
+      "rotulo_do_modo_sobre_a_borda_superior": true,
+      "trilha_na_borda_inferior": true,
+      "popover_proveniencia_dentro_da_caixa": true,
+      "selo_repetido_na_linha": false,
+      "ponto_pulsante": true,
+      "texto": "Reprodução em andamentoAmostra 24 de 169Dia 1 · 23:00 UTCProcessamento: ativo"
+     },
+     "documento_lang": "pt-BR"
+    },
+    {
+     "arquivo": "df02-avaliador-tela1-1366x768.png",
+     "rota": "/",
+     "resolucao": [
+      1366,
+      768
+     ],
+     "sha256": "aefd8327e2047d1e4efb8cb30b864b64e8c82990772a648135d4ed19a447e6ab",
+     "bytes": 44247,
+     "faixa": {
+      "altura_px": 44,
+      "linhas_de_texto": 1,
+      "rotulo_do_modo_sobre_a_borda_superior": true,
+      "trilha_na_borda_inferior": true,
+      "popover_proveniencia_dentro_da_caixa": true,
+      "selo_repetido_na_linha": false,
+      "ponto_pulsante": true,
+      "texto": "Reprodução em andamentoAmostra 25 de 169Dia 2 · 00:00 UTCProcessamento: ativo"
+     },
+     "documento_lang": "pt-BR"
+    },
+    {
+     "arquivo": "df02-avaliador-tela1-1536x864.png",
+     "rota": "/",
+     "resolucao": [
+      1536,
+      864
+     ],
+     "sha256": "049f8bda467bba9ae735cad96126a9eac5a42a190ad8989834dd26b62198209a",
+     "bytes": 45339,
+     "faixa": {
+      "altura_px": 44,
+      "linhas_de_texto": 1,
+      "rotulo_do_modo_sobre_a_borda_superior": true,
+      "trilha_na_borda_inferior": true,
+      "popover_proveniencia_dentro_da_caixa": true,
+      "selo_repetido_na_linha": false,
+      "ponto_pulsante": true,
+      "texto": "Reprodução em andamentoAmostra 26 de 169Dia 2 · 01:00 UTCProcessamento: ativo"
+     },
+     "documento_lang": "pt-BR"
+    },
+    {
+     "arquivo": "df02-avaliador-tela2-1600x1250.png",
+     "rota": "/simulacao",
+     "resolucao": [
+      1600,
+      1250
+     ],
+     "sha256": "5a65d966752f9ff782af6c490ca12863f1005cd99b715e7e3e90fb5a350374db",
+     "bytes": 49706,
+     "faixa": {
+      "altura_px": 44,
+      "linhas_de_texto": 1,
+      "rotulo_do_modo_sobre_a_borda_superior": true,
+      "trilha_na_borda_inferior": true,
+      "popover_proveniencia_dentro_da_caixa": true,
+      "selo_repetido_na_linha": false,
+      "ponto_pulsante": true,
+      "texto": "Reprodução em andamentoAmostra 27 de 169Dia 2 · 02:00 UTCProcessamento: ativo"
+     },
+     "documento_lang": "pt-BR"
+    }
+   ]
+  },
+  {
+   "descricao": "Operador (AQUAGRAPH_MODO_OPERADOR=1): AQUAGRAPH_DEMO_S_POR_AMOSTRA=1; no cursor 47 o painel 'Controle da demonstração' pausa a reprodução (clique em Pausar por CDP); depois, o popover Proveniência aberto.",
+   "navegador": "Chrome/156.0.8078.74",
+   "health_ok_em_s": 2.5,
+   "excecoes_streamlit_na_tela": 0,
+   "capturas": [
+    {
+     "arquivo": "df02-operador-tela1-1366x768.png",
+     "rota": "/",
+     "resolucao": [
+      1366,
+      768
+     ],
+     "sha256": "6a64ca2fba12ae9f266db6b4ea1187a8375a9ac6b155b1b13da77cf46496facf",
+     "bytes": 55529,
+     "faixa": {
+      "altura_px": 44,
+      "linhas_de_texto": 1,
+      "rotulo_do_modo_sobre_a_borda_superior": true,
+      "trilha_na_borda_inferior": true,
+      "popover_proveniencia_dentro_da_caixa": true,
+      "selo_repetido_na_linha": false,
+      "ponto_pulsante": false,
+      "texto": "Reprodução pausadaAmostra 48 de 169Dia 2 · 23:00 UTCProcessamento: ativo"
+     },
+     "documento_lang": "pt-BR"
+    },
+    {
+     "arquivo": "df02-operador-tela1-1600x1250.png",
+     "rota": "/",
+     "resolucao": [
+      1600,
+      1250
+     ],
+     "sha256": "b15d87e0198ed3715a9337957400625afd8a9351fafff3f05aeca40dda22f81b",
+     "bytes": 59948,
+     "faixa": {
+      "altura_px": 44,
+      "linhas_de_texto": 1,
+      "rotulo_do_modo_sobre_a_borda_superior": true,
+      "trilha_na_borda_inferior": true,
+      "popover_proveniencia_dentro_da_caixa": true,
+      "selo_repetido_na_linha": false,
+      "ponto_pulsante": false,
+      "texto": "Reprodução pausadaAmostra 48 de 169Dia 2 · 23:00 UTCProcessamento: ativo"
+     },
+     "documento_lang": "pt-BR"
+    },
+    {
+     "arquivo": "df02-operador-tela2-1366x768.png",
+     "rota": "/simulacao",
+     "resolucao": [
+      1366,
+      768
+     ],
+     "sha256": "8113c41453beb2b00e49159095b7a36feeff2a2d19f93d7976bbdb75b3ed08ef",
+     "bytes": 57349,
+     "faixa": {
+      "altura_px": 44,
+      "linhas_de_texto": 1,
+      "rotulo_do_modo_sobre_a_borda_superior": true,
+      "trilha_na_borda_inferior": true,
+      "popover_proveniencia_dentro_da_caixa": true,
+      "selo_repetido_na_linha": false,
+      "ponto_pulsante": false,
+      "texto": "Reprodução pausadaAmostra 48 de 169Dia 2 · 23:00 UTCProcessamento: ativo"
+     },
+     "documento_lang": "pt-BR"
+    },
+    {
+     "arquivo": "df02-operador-proveniencia-1366x768.png",
+     "rota": "/",
+     "resolucao": null,
+     "sha256": "b5141c512f46ecd827cf0e83af71f7bacd70566d5822a7278cda50fadf0dfcdc",
+     "bytes": 86119,
+     "acao": "Proveniência"
+    }
+   ]
+  }
+ ]
+}

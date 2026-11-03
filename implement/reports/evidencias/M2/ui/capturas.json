@@ -3,14 +3,14 @@
   "tarefa": "TUI-08",
   "roteiro": {
     "arquivo": "tools/roteiro_capturas.json",
-    "sha256_lf": "bcfc8388e6601f80cdc2f353e8e26a0b2d3756523e49e4f750720e5f2a762243",
+    "sha256_lf": "f62bec8d8f9ca33b6d37b2af9720667af60fad51dcb83e2d39919a7c8641ab11",
     "descricao": "M2 (TUI-08): casca e faixa mínima da TUI-02 sobre a pilha local real (schema aquagraph_capturas). Alvo 1, pausado: Tela 1 em 1600x1250, 1366x768 e 1536x864, Tela 2 e o popover Proveniência. Alvo 2, em andamento: a faixa avançando no navegador sem recarregar a página (fragmento de 1 s). Os alvos do M5 em diante (CA-003 no cursor 4, N-10 no 23, tela de referência no 47) entram com as fatias que os desenham."
   },
-  "inicio": "2026-11-03T10:48:29+00:00",
-  "fim": "2026-11-03T10:53:13+00:00",
+  "inicio": "2026-11-03T15:26:46+00:00",
+  "fim": "2026-11-03T15:31:03+00:00",
   "commit": {
-    "head": "d4d0364",
-    "src_igual_ao_commit": true,
+    "head": "433099b",
+    "src_igual_ao_commit": false,
     "arvore_modificada": true
   },
   "versoes": {
@@ -26,8 +26,8 @@
     "preparada_nesta_execucao": true,
     "cenario": "net3-reference-v1",
     "preparacao": "net3-preparation-c27d1b287d984975aaf955f37bf10eed",
-    "replay_id": "replay-596ed373184841578bcf6cabdd776890",
-    "url_base": "http://127.0.0.1:50071",
+    "replay_id": "replay-60e6ba22d7a245589724e34610b325b5",
+    "url_base": "http://127.0.0.1:50749",
     "health": {
       "inicio": "ok",
       "fim": "ok"
@@ -52,25 +52,25 @@
       "sessoes_da_pilha": 0,
       "outras_sessoes": 0
     },
-    "logs": "%AQUAGRAPH_DIR_DADOS%\\capturas\\20261103T104829Z (fora do repositório)"
+    "logs": "%AQUAGRAPH_DIR_DADOS%\\capturas\\20261103T152646Z (fora do repositório)"
   },
   "capturas": [
     {
       "id": "m2-tela1-pausada",
       "arquivo": "m2-tela1-pausada-1600x1250.png",
-      "descricao": "Tela 1 com a faixa mínima pausada no cursor-alvo: estado, amostra, instante simulado, processamento e selo; popover fechado.",
-      "url": "http://127.0.0.1:50071/",
+      "descricao": "Tela 1 com a faixa pausada no cursor-alvo, numa linha (DF-02): estado, amostra, instante simulado e processamento; o selo fica no popover Proveniência, fechado.",
+      "url": "http://127.0.0.1:50749/",
       "resolucao": "1600x1250",
-      "horario": "2026-11-03T10:50:25+00:00",
+      "horario": "2026-11-03T15:28:28+00:00",
       "cursor": 1,
       "cursor_antes": 1,
       "estado": "pausada",
       "instante_simulado": "2026-11-01T01:00:00+00:00",
       "processamento": "ativo",
       "amostra_exibida": 2,
-      "faixa": "Modo demonstração — telemetria simuladaSimulado — Net3/WNTRReprodução pausadaAmostra 2 de 169Dia 1 · 01:00 UTCProcessamento: ativoD1D2D3D4D5D6D7D8",
-      "bytes": 52412,
-      "sha256": "69bd84694a54c9dd7aa5403988e90de09f9a7156cf8471069f4d680920b4b927",
+      "faixa": "Reprodução pausadaAmostra 2 de 169Dia 1 · 01:00 UTCProcessamento: ativo",
+      "bytes": 47481,
+      "sha256": "96d140576c619fefd7919b9eb4f58d5531e4064b11d3ee3d6b1b0d422f2c4f7b",
       "verificacoes": [
         {
           "nome": "sentinela",
@@ -105,7 +105,7 @@
         {
           "nome": "contem",
           "resultado": "passou",
-          "detalhe": "Simulado — Net3/WNTR"
+          "detalhe": "Proveniência"
         },
         {
           "nome": "contem",
@@ -135,7 +135,7 @@
         {
           "nome": "faixa_presente",
           "resultado": "passou",
-          "detalhe": "Modo demonstração — telemetria simuladaSimulado — Net3/WNTRReprodução pausadaAmostra 2 de 169Dia 1 · 01:00 UTCProcessamento: ativoD1D2D3D4D5D6D7D8"
+          "detalhe": "Reprodução pausadaAmostra 2 de 169Dia 1 · 01:00 UTCProcessamento: ativo"
         },
         {
           "nome": "faixa_amostra",
@@ -172,19 +172,19 @@
     {
       "id": "m2-tela1-pausada",
       "arquivo": "m2-tela1-pausada-1366x768.png",
-      "descricao": "Tela 1 com a faixa mínima pausada no cursor-alvo: estado, amostra, instante simulado, processamento e selo; popover fechado.",
-      "url": "http://127.0.0.1:50071/",
+      "descricao": "Tela 1 com a faixa pausada no cursor-alvo, numa linha (DF-02): estado, amostra, instante simulado e processamento; o selo fica no popover Proveniência, fechado.",
+      "url": "http://127.0.0.1:50749/",
       "resolucao": "1366x768",
-      "horario": "2026-11-03T10:50:36+00:00",
+      "horario": "2026-11-03T15:28:36+00:00",
       "cursor": 1,
       "cursor_antes": 1,
       "estado": "pausada",
       "instante_simulado": "2026-11-01T01:00:00+00:00",
       "processamento": "ativo",
       "amostra_exibida": 2,
-      "faixa": "Modo demonstração — telemetria simuladaSimulado — Net3/WNTRReprodução pausadaAmostra 2 de 169Dia 1 · 01:00 UTCProcessamento: ativoD1D2D3D4D5D6D7D8",
-      "bytes": 47988,
-      "sha256": "985b23e779b5f23bfdd84e03c0e040967bbebc3b5d50c5aced0e843034720dd6",
+      "faixa": "Reprodução pausadaAmostra 2 de 169Dia 1 · 01:00 UTCProcessamento: ativo",
+      "bytes": 43639,
+      "sha256": "5c1af6875bf0e1e68154ac001b2673513b84c666d6240b995c8c05c16a0bc08c",
       "verificacoes": [
         {
           "nome": "sentinela",
@@ -219,7 +219,7 @@
         {
           "nome": "contem",
           "resultado": "passou",
-          "detalhe": "Simulado — Net3/WNTR"
+          "detalhe": "Proveniência"
         },
         {
           "nome": "contem",
@@ -249,7 +249,7 @@
         {
           "nome": "faixa_presente",
           "resultado": "passou",
-          "detalhe": "Modo demonstração — telemetria simuladaSimulado — Net3/WNTRReprodução pausadaAmostra 2 de 169Dia 1 · 01:00 UTCProcessamento: ativoD1D2D3D4D5D6D7D8"
+          "detalhe": "Reprodução pausadaAmostra 2 de 169Dia 1 · 01:00 UTCProcessamento: ativo"
         },
         {
           "nome": "faixa_amostra",
@@ -286,19 +286,19 @@
     {
       "id": "m2-tela1-pausada",
       "arquivo": "m2-tela1-pausada-1536x864.png",
-      "descricao": "Tela 1 com a faixa mínima pausada no cursor-alvo: estado, amostra, instante simulado, processamento e selo; popover fechado.",
-      "url": "http://127.0.0.1:50071/",
+      "descricao": "Tela 1 com a faixa pausada no cursor-alvo, numa linha (DF-02): estado, amostra, instante simulado e processamento; o selo fica no popover Proveniência, fechado.",
+      "url": "http://127.0.0.1:50749/",
       "resolucao": "1536x864",
-      "horario": "2026-11-03T10:50:47+00:00",
+      "horario": "2026-11-03T15:28:45+00:00",
       "cursor": 1,
       "cursor_antes": 1,
       "estado": "pausada",
       "instante_simulado": "2026-11-01T01:00:00+00:00",
       "processamento": "ativo",
       "amostra_exibida": 2,
-      "faixa": "Modo demonstração — telemetria simuladaSimulado — Net3/WNTRReprodução pausadaAmostra 2 de 169Dia 1 · 01:00 UTCProcessamento: ativoD1D2D3D4D5D6D7D8",
-      "bytes": 49270,
-      "sha256": "4aa968136ec995d89c9902dc5d405f9566394907ef8d1d245ed20e02d5c9dd16",
+      "faixa": "Reprodução pausadaAmostra 2 de 169Dia 1 · 01:00 UTCProcessamento: ativo",
+      "bytes": 44616,
+      "sha256": "055438e1a631efb70c364ec99f6243a6d1b444880c21276314c0c18446a92219",
       "verificacoes": [
         {
           "nome": "sentinela",
@@ -333,7 +333,7 @@
         {
           "nome": "contem",
           "resultado": "passou",
-          "detalhe": "Simulado — Net3/WNTR"
+          "detalhe": "Proveniência"
         },
         {
           "nome": "contem",
@@ -363,7 +363,7 @@
         {
           "nome": "faixa_presente",
           "resultado": "passou",
-          "detalhe": "Modo demonstração — telemetria simuladaSimulado — Net3/WNTRReprodução pausadaAmostra 2 de 169Dia 1 · 01:00 UTCProcessamento: ativoD1D2D3D4D5D6D7D8"
+          "detalhe": "Reprodução pausadaAmostra 2 de 169Dia 1 · 01:00 UTCProcessamento: ativo"
         },
         {
           "nome": "faixa_amostra",
@@ -401,18 +401,18 @@
       "id": "m2-tela2-pausada",
       "arquivo": "m2-tela2-pausada.png",
       "descricao": "Tela 2 abre com a mesma faixa (cap. 4 §4.6.1) e o aviso honesto de que nada é simulado nesta versão.",
-      "url": "http://127.0.0.1:50071/simulacao",
+      "url": "http://127.0.0.1:50749/simulacao",
       "resolucao": "1600x1250",
-      "horario": "2026-11-03T10:50:59+00:00",
+      "horario": "2026-11-03T15:28:51+00:00",
       "cursor": 1,
       "cursor_antes": 1,
       "estado": "pausada",
       "instante_simulado": "2026-11-01T01:00:00+00:00",
       "processamento": "ativo",
       "amostra_exibida": 2,
-      "faixa": "Modo demonstração — telemetria simuladaSimulado — Net3/WNTRReprodução pausadaAmostra 2 de 169Dia 1 · 01:00 UTCProcessamento: ativoD1D2D3D4D5D6D7D8",
-      "bytes": 53574,
-      "sha256": "d5a942e9b84511bce5dca36ec9b67f7df0ebdfffeb63489c9da0a3d25f5f8d73",
+      "faixa": "Reprodução pausadaAmostra 2 de 169Dia 1 · 01:00 UTCProcessamento: ativo",
+      "bytes": 49122,
+      "sha256": "390af6b747eca6c95510444e0ed1a38910debe5ac69e85ee2a29fbe642ab6a5a",
       "verificacoes": [
         {
           "nome": "sentinela",
@@ -457,7 +457,7 @@
         {
           "nome": "faixa_presente",
           "resultado": "passou",
-          "detalhe": "Modo demonstração — telemetria simuladaSimulado — Net3/WNTRReprodução pausadaAmostra 2 de 169Dia 1 · 01:00 UTCProcessamento: ativoD1D2D3D4D5D6D7D8"
+          "detalhe": "Reprodução pausadaAmostra 2 de 169Dia 1 · 01:00 UTCProcessamento: ativo"
         },
         {
           "nome": "faixa_amostra",
@@ -494,19 +494,19 @@
     {
       "id": "m2-proveniencia",
       "arquivo": "m2-proveniencia.png",
-      "descricao": "Popover Proveniência aberto: velocidade, cenário, preparação, reprodução e instante ISO (IDs técnicos só aqui).",
-      "url": "http://127.0.0.1:50071/",
+      "descricao": "Popover Proveniência aberto: selo Simulado — Net3/WNTR, velocidade, cenário, preparação, reprodução e instante ISO (IDs técnicos só aqui).",
+      "url": "http://127.0.0.1:50749/",
       "resolucao": "1600x1250",
-      "horario": "2026-11-03T10:51:10+00:00",
+      "horario": "2026-11-03T15:29:00+00:00",
       "cursor": 1,
       "cursor_antes": 1,
       "estado": "pausada",
       "instante_simulado": "2026-11-01T01:00:00+00:00",
       "processamento": "ativo",
       "amostra_exibida": 2,
-      "faixa": "Modo demonstração — telemetria simuladaSimulado — Net3/WNTRReprodução pausadaAmostra 2 de 169Dia 1 · 01:00 UTCProcessamento: ativoD1D2D3D4D5D6D7D8",
-      "bytes": 84544,
-      "sha256": "62683cabfa80daad697b53b2a6b9711c828b6e50a8f6214455ba0e6517092c89",
+      "faixa": "Reprodução pausadaAmostra 2 de 169Dia 1 · 01:00 UTCProcessamento: ativo",
+      "bytes": 80647,
+      "sha256": "6738ec532a0180a1929e10b2921580e2c4915e240ecb1a118885f99c1862dae2",
       "verificacoes": [
         {
           "nome": "sentinela",
@@ -531,6 +531,11 @@
         {
           "nome": "contem",
           "resultado": "passou",
+          "detalhe": "Simulado — Net3/WNTR"
+        },
+        {
+          "nome": "contem",
+          "resultado": "passou",
           "detalhe": "1 h simulada = 1 min (60×)"
         },
         {
@@ -546,7 +551,7 @@
         {
           "nome": "faixa_presente",
           "resultado": "passou",
-          "detalhe": "Modo demonstração — telemetria simuladaSimulado — Net3/WNTRReprodução pausadaAmostra 2 de 169Dia 1 · 01:00 UTCProcessamento: ativoD1D2D3D4D5D6D7D8"
+          "detalhe": "Reprodução pausadaAmostra 2 de 169Dia 1 · 01:00 UTCProcessamento: ativo"
         },
         {
           "nome": "faixa_amostra",
@@ -584,18 +589,18 @@
       "id": "m2-faixa-avancando",
       "arquivo": "m2-faixa-avancando-antes.png",
       "descricao": "Reprodução em andamento: captura 'antes', espera a próxima liberação na mesma página (sem recarregar) e captura de novo; a amostra exibida avança uma posição.",
-      "url": "http://127.0.0.1:50071/",
+      "url": "http://127.0.0.1:50749/",
       "resolucao": "1600x1250",
-      "horario": "2026-11-03T10:52:18+00:00",
+      "horario": "2026-11-03T15:30:08+00:00",
       "cursor": 2,
       "cursor_antes": 2,
       "estado": "executando",
       "instante_simulado": "2026-11-01T02:00:00+00:00",
       "processamento": "ativo",
       "amostra_exibida": 3,
-      "faixa": "Modo demonstração — telemetria simuladaSimulado — Net3/WNTRReprodução em andamentoAmostra 3 de 169Dia 1 · 02:00 UTCProcessamento: ativoD1D2D3D4D5D6D7D8",
-      "bytes": 52924,
-      "sha256": "dacda3bdb2473f15beb27870e0eda641589b1e86c66d2a24beab3f7e3f648144",
+      "faixa": "Reprodução em andamentoAmostra 3 de 169Dia 1 · 02:00 UTCProcessamento: ativo",
+      "bytes": 47999,
+      "sha256": "ca1e104ced3453430a0a913c80b865ea35fb16111cb5bb3ba87283d692b9cb8a",
       "etapa": "antes",
       "verificacoes": [
         {
@@ -621,7 +626,7 @@
         {
           "nome": "contem",
           "resultado": "passou",
-          "detalhe": "Simulado — Net3/WNTR"
+          "detalhe": "Proveniência"
         },
         {
           "nome": "nao_contem",
@@ -636,7 +641,7 @@
         {
           "nome": "faixa_presente",
           "resultado": "passou",
-          "detalhe": "Modo demonstração — telemetria simuladaSimulado — Net3/WNTRReprodução em andamentoAmostra 3 de 169Dia 1 · 02:00 UTCProcessamento: ativoD1D2D3D4D5D6D7D8"
+          "detalhe": "Reprodução em andamentoAmostra 3 de 169Dia 1 · 02:00 UTCProcessamento: ativo"
         },
         {
           "nome": "faixa_amostra",
@@ -669,21 +674,21 @@
       "id": "m2-faixa-avancando",
       "arquivo": "m2-faixa-avancando.png",
       "descricao": "Reprodução em andamento: captura 'antes', espera a próxima liberação na mesma página (sem recarregar) e captura de novo; a amostra exibida avança uma posição.",
-      "url": "http://127.0.0.1:50071/",
+      "url": "http://127.0.0.1:50749/",
       "resolucao": "1600x1250",
-      "horario": "2026-11-03T10:53:13+00:00",
+      "horario": "2026-11-03T15:31:03+00:00",
       "cursor": 3,
       "cursor_antes": 3,
       "estado": "executando",
       "instante_simulado": "2026-11-01T03:00:00+00:00",
       "processamento": "ativo",
       "amostra_exibida": 4,
-      "faixa": "Modo demonstração — telemetria simuladaSimulado — Net3/WNTRReprodução em andamentoAmostra 4 de 169Dia 1 · 03:00 UTCProcessamento: ativoD1D2D3D4D5D6D7D8",
-      "bytes": 52916,
-      "sha256": "5ff657e387cdeb747f3fb7cdac393e5e00329fdb15aadf90a58537e7984048af",
+      "faixa": "Reprodução em andamentoAmostra 4 de 169Dia 1 · 03:00 UTCProcessamento: ativo",
+      "bytes": 47994,
+      "sha256": "33a92b02c3b61bb4f1cd85995e428a60fdb32a7439551f9e6007f2e81ac30557",
       "amostra_inicial": 3,
       "amostra_final": 4,
-      "segundos_ate_avancar": 49.4,
+      "segundos_ate_avancar": 50.3,
       "verificacoes": [
         {
           "nome": "sentinela",
@@ -693,7 +698,7 @@
         {
           "nome": "faixa_avancou",
           "resultado": "passou",
-          "detalhe": "amostra 3 -> 4 em 49 s (prazo 100 s)"
+          "detalhe": "amostra 3 -> 4 em 50 s (prazo 100 s)"
         },
         {
           "nome": "sem_recarregar",
@@ -718,7 +723,7 @@
         {
           "nome": "contem",
           "resultado": "passou",
-          "detalhe": "Simulado — Net3/WNTR"
+          "detalhe": "Proveniência"
         },
         {
           "nome": "nao_contem",
@@ -733,7 +738,7 @@
         {
           "nome": "faixa_presente",
           "resultado": "passou",
-          "detalhe": "Modo demonstração — telemetria simuladaSimulado — Net3/WNTRReprodução em andamentoAmostra 4 de 169Dia 1 · 03:00 UTCProcessamento: ativoD1D2D3D4D5D6D7D8"
+          "detalhe": "Reprodução em andamentoAmostra 4 de 169Dia 1 · 03:00 UTCProcessamento: ativo"
         },
         {
           "nome": "faixa_amostra",

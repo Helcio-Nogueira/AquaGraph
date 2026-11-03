@@ -6,6 +6,9 @@
   --ag-t1:#E6EDF5; --ag-t2:#A5B4C6; --ag-t3:#8797AB; --ag-acento:#22D3EE; --ag-sobre-acento:#04212B;
   --ag-critico:#EF4444; --ag-alto:#F97316; --ag-atencao:#EAB308; --ag-normal:#22C55E; --ag-info:#64748B;
   --ag-sim:#38BDF8; --ag-mod:#CBD5E1; --ag-sint:#A78BFA; --ag-ilus:#F472B6; --ag-est:#2DD4BF; --ag-desc:#94A3B8;
+  --ag-q-desat:#FDE047; --ag-q-inv:#FCA5A5; --ag-ilus-texto:#FBCFE8;
+  --ag-chip-critico:#FCA5A5; --ag-chip-alto:#FDBA74; --ag-chip-atencao:#FDE047; --ag-chip-normal:#86EFAC;
+  --ag-chip-info:#CBD5E1;
   --ag-raio:.5rem;
 }
 .ag-overline{font-size:.75rem;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--ag-t3);margin:0}
@@ -17,15 +20,18 @@
   font-size:.75rem;font-weight:600;letter-spacing:.06em;text-transform:uppercase;line-height:1.5;white-space:nowrap}
 .ag-selo::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
 .ag-selo--simulado{color:var(--ag-sim)} .ag-selo--sintetico{color:var(--ag-sint)} .ag-selo--estimado{color:var(--ag-est)}
+.ag-selo--modelo{color:var(--ag-mod)}
 .ag-selo--experimental{color:var(--ag-mod);border-style:dashed}
 .ag-selo--ilustrativo{color:var(--ag-ilus);border-style:dashed;
   background:repeating-linear-gradient(135deg,rgba(244,114,182,.16) 0 6px,transparent 6px 12px)}
 
 /* Qualidade do dado (RNF-003) */
-.ag-quadrupla{font-size:.85rem;color:var(--ag-t2);margin:0}
+.ag-quadrupla{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;font-size:.85rem;color:var(--ag-t2);margin:0}
 .ag-q{display:inline-flex;gap:4px;align-items:center;border:1px dotted currentColor;border-radius:6px;padding:0 6px}
-.ag-q--desatualizada{color:#FDE047} .ag-q--invalida{color:#FCA5A5} .ag-q--neutra{color:var(--ag-t2)}
+.ag-q--desatualizada{color:var(--ag-q-desat)} .ag-q--invalida{color:var(--ag-q-inv)}
+.ag-q--suspeita{color:var(--ag-t2)} .ag-q--indisponivel{color:var(--ag-t2)} .ag-q--neutra{color:var(--ag-t2)}
 .ag-desconhecido{color:var(--ag-desc);font-style:italic;border-bottom:1px dashed var(--ag-desc)}
+.ag-ausente{color:var(--ag-desc);font-style:italic}
 
 /* Banner prioritário e blocos com borda de severidade */
 .ag-banner{display:flex;gap:12px;align-items:flex-start;background:var(--ag-s1);border:1px solid var(--ag-borda);
@@ -34,24 +40,41 @@
 .ag-banner__texto{color:var(--ag-t2);margin:2px 0 0 0;font-size:.9rem}
 .ag-sev--critico{--ag-sev:var(--ag-critico)} .ag-sev--alto{--ag-sev:var(--ag-alto)}
 .ag-sev--atencao{--ag-sev:var(--ag-atencao)} .ag-sev--normal{--ag-sev:var(--ag-normal)} .ag-sev--info{--ag-sev:var(--ag-info)}
-.ag-ilustrativo{border:1px dashed var(--ag-ilus);border-radius:var(--ag-raio);padding:8px 12px;color:#FBCFE8;
+.ag-ilustrativo{border:1px dashed var(--ag-ilus);border-radius:var(--ag-raio);padding:8px 12px;color:var(--ag-ilus-texto);
   background:repeating-linear-gradient(135deg,rgba(244,114,182,.10) 0 8px,transparent 8px 16px)}
+/* DF-02: banner — corpo, rótulo do nível (texto + cor, nunca só cor) e falha de dados com borda neutra (cap. 4 §4.8) */
+.ag-banner__corpo{display:flex;flex-direction:column;gap:4px;min-width:0}
+.ag-banner__nivel{font-size:.75rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;margin:0}
+.ag-nivel--critico{color:var(--ag-chip-critico)} .ag-nivel--alto{color:var(--ag-chip-alto)}
+.ag-nivel--atencao{color:var(--ag-chip-atencao)} .ag-nivel--normal{color:var(--ag-chip-normal)}
+.ag-nivel--informativo{color:var(--ag-chip-info)} .ag-nivel--falha{color:var(--ag-t1)}
+.ag-banner__corpo .ag-selo{align-self:flex-start}
+.ag-sev--falha{--ag-sev:var(--ag-borda-forte)}
 
-/* Faixa de reprodução */
-.ag-replay{background:var(--ag-s1);border:1px solid var(--ag-borda);border-radius:var(--ag-raio);padding:10px 14px}
-.ag-replay__linha{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;color:var(--ag-t2);font-size:.85rem}
-.ag-replay__modo{color:var(--ag-t1);font-weight:700;letter-spacing:.04em;text-transform:uppercase;font-size:.78rem}
-.ag-replay__trilha{position:relative;height:6px;background:var(--ag-s2);border-radius:999px;margin:8px 0 4px 0;overflow:hidden}
-.ag-replay__liberado{position:absolute;inset:0 auto 0 0;background:var(--ag-acento);border-radius:999px}
-.ag-replay__marcas{display:flex;justify-content:space-between;font-size:.75rem;color:var(--ag-t3)}
+/* Faixa de reprodução (DF-02, achado B1): uma linha de texto. O contêiner .st-key-ag-faixa é a caixa (filhos sem
+   espaço entre si): o rótulo do modo fica sobre a borda superior (bloco de altura zero), a linha leva o popover
+   Proveniência à direita e a trilha fina (2 px, liberada só até o cursor) cobre a borda inferior. */
+.st-key-ag-faixa{background:var(--ag-s1);border:1px solid var(--ag-borda);border-radius:var(--ag-raio);padding:0 8px}
+.st-key-ag-faixa-linha{padding:9px 0 7px 6px}
+.st-key-ag-faixa-proveniencia button{min-height:0;padding:0 6px;font-size:.85rem;line-height:1.6}
+.ag-replay__borda{display:flex;align-items:flex-start;height:0}
+.ag-replay__modo{display:inline-block;transform:translateY(-50%);margin-left:2px;background:var(--ag-bg);padding:0 6px;
+  color:var(--ag-t1);font-weight:700;letter-spacing:.06em;text-transform:uppercase;font-size:.75rem;line-height:1.2;
+  white-space:nowrap}
+.ag-replay__linha{display:flex;flex-wrap:wrap;gap:2px 16px;align-items:center;color:var(--ag-t2);font-size:.85rem;line-height:1.6}
+.ag-replay__trilha{position:relative;height:2px;margin:0 0 -1px 0;background:var(--ag-borda)}
+.ag-replay__liberado{position:absolute;inset:0 auto 0 0;background:var(--ag-acento)}
+.ag-replay__marca{position:absolute;top:-3px;width:1px;height:5px;background:var(--ag-borda-forte)}
 .ag-pulso{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ag-acento);animation:ag-pulso 2s ease-in-out infinite}
 @keyframes ag-pulso{0%,100%{opacity:1}50%{opacity:.35}}
 @media (prefers-reduced-motion:reduce){.ag-pulso{animation:none}}
-/* TUI-02: cabeça da faixa (modo + selo), estado com marcador de forma e número tabular */
-.ag-replay__cabeca{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px 12px;margin:0 0 6px 0}
 .ag-replay__estado{display:inline-flex;align-items:center;gap:6px;color:var(--ag-t1);font-weight:600}
 .ag-replay__parado{display:inline-block;width:8px;height:8px;border-radius:2px;background:var(--ag-t3)}
 .ag-replay__falha{display:inline-block;width:8px;height:8px;border-radius:2px;background:var(--ag-critico)}
+/* DF-02, achado B3: status do sistema com marcador próprio (não a classe de qualidade do dado) */
+.ag-status{display:inline-flex;align-items:center;gap:6px}
+.ag-status--falha{color:var(--ag-t1);font-weight:600}
+.ag-status--falha::before{content:"";width:6px;height:6px;border:2px solid var(--ag-critico);border-radius:2px}
 
 /* Linha do tempo de eventos (Aprende) */
 .ag-tl{list-style:none;margin:0;padding:0 0 0 18px;border-left:2px solid var(--ag-borda)}
@@ -68,6 +91,7 @@
 .st-key-ag-detalhe{min-height:520px}
 [class*="st-key-ag-cta-"] button,[class*="st-key-ag-cta-"] button *{color:var(--ag-sobre-acento)}
 .ag-fim-pagina{display:none}
+.st-key-ag-idioma{display:none}
 .ag-detalhes{display:flex;flex-direction:column;gap:2px;min-width:16rem}
 .ag-detalhes .ag-overline{margin-top:8px}
 .ag-detalhes .ag-selo{align-self:flex-start}

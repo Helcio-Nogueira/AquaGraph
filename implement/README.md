@@ -100,11 +100,17 @@ as views; cap. 2 §2.6.4): o `AQUAGRAPH_DB_USUARIO`/`AQUAGRAPH_DB_PAPEL` do ambi
 o dono, `aquagraph_dev`) não vale para ele, e a senha vem do `pgpass-processos.conf`. Ao abrir a página, ele confere a
 sessão (`session_user` = o login, papel `none`, sem ser membro de `aquagraph_dev`); se não for essa, para com a
 mensagem do motivo (REV-M2.a). Duas telas: "Monitoramento Operacional" (`/`) e "Simulação e
-Testes" (`/simulacao`, ainda placeholder). A faixa "Modo demonstração — telemetria simulada" mostra o estado da
-reprodução, `Amostra k de N`, `Dia N · HH:MM UTC` e o processamento, lidos de `ReplayService.estado_operacional()` num
-fragmento de 1 s; a interface monta o serviço só com a leitura restrita ao cursor e os sinais de vida, não tem controle
-algum para avaliadores (DEC-042) e recarregar a página (F5) não altera o cursor. Sem banco ou com o worker parado, a
-faixa mostra "Falha ao obter os dados da reprodução." ou "Processamento indisponível" (CA-042), nunca um zero.
+Testes" (`/simulacao`, ainda placeholder). A faixa ocupa uma linha (DF-02): o rótulo "Modo demonstração — telemetria
+simulada" na borda superior, o estado da reprodução, `Amostra k de N`, `Dia N · HH:MM UTC` e o processamento na linha,
+o popover "Proveniência" (selo, velocidade e IDs) à direita e a trilha fina, liberada só até o cursor, na borda
+inferior; tudo lido de `ReplayService.estado_operacional()` num fragmento de 1 s. A interface monta o serviço só com a
+leitura restrita ao cursor e os sinais de vida, não tem controle algum para avaliadores (DEC-042) e recarregar a página
+(F5) não altera o cursor. Sem banco ou com o worker parado, a faixa mostra "Falha ao obter os dados da reprodução." ou
+"Processamento indisponível" como falha (CA-042), nunca um zero. O documento é marcado `lang="pt-BR"` (DF-02).
+Biblioteca de componentes (DF-02; cap. 4 §4.4): `src/ui/components/` — `textos.py` (textos canônicos, DEC-051),
+`formatting.py` (pt-BR), `vm.py` (view-models), `badges.py` (selos, chips, quádrupla, ausências), `states.py`,
+`cards.py` (KPIs, banner, texto dos alertas), `tabela.py` e `theme.py` (tokens e contraste AA); os componentes só
+formatam view-models (AGENTS §3.1). Teste: `tests/test_ui_components.py`.
 
 Capturas de tela (TUI-08; cap. 4 §4.10.4; `tools/capturar_telas.py` + `tools/roteiro_capturas.json`): ferramenta de
 evidência, com Chrome ou Edge headless por CDP (`websockets==17.4`, DEC-027; nenhum módulo de `src/` a usa), sobre a
@@ -141,8 +147,12 @@ $env:AQUAGRAPH_PERSISTENCIA = 'demo'
   20261101, `demo-net3@1.0.0+s20261101`), selo `Sintético — dado demonstrativo`.
 - Relógio de demonstração no processo, compartilhado entre as sessões: começa na amostra 0 quando a primeira página é aberta
   (é quando o processo cria o contexto) e libera **1 amostra por minuto** (`AQUAGRAPH_DEMO_S_POR_AMOSTRA`, divisor de 3600, ex.: `5` para ensaiar). Recarregar a página
-  (F5) não avança; o cursor só depende do tempo decorrido. Pausar, retomar e reiniciar (nova reprodução, amostra 0)
-  são do operador da demo (`ControleDemonstracao`; painel na DF-02). Nada além do cursor é consultado (RNF-014).
+  (F5) não avança; o cursor só depende do tempo decorrido. Nada além do cursor é consultado (RNF-014).
+- Operador da demo (DF-02; DEC-042): com `$env:AQUAGRAPH_MODO_OPERADOR = '1'` na partida, a barra lateral mostra o
+  painel **"Controle da demonstração"**, que pausa, retoma, reinicia (nova reprodução, amostra 1) e muda a velocidade
+  (60, 30, 10, 5 ou 1 s por hora simulada, sem salto no tempo) **pelo serviço** `ControleDemonstracao`; vale para todas
+  as sessões. Sem a variável (padrão), avaliadores não veem controle algum. `AQUAGRAPH_DEMO_S_POR_AMOSTRA` só é lida
+  no perfil `demo`.
 
 ## 3. Configuração (cap. 2 §2.7.2; `src/config.py`)
 

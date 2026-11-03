@@ -16,11 +16,18 @@ as mesmas regras puras abaixo, e substitui a demo sem reescrever telas (DEC-054,
 O `Alerta` espelha o tipo B do cap. 3 §3.3.16 (derivado na consulta, não persistido) e fica aqui até a TCV-03/05, que
 o move para `src/domain/analise.py` (mudança síncrona na UI, nos testes e na demo; AGENTS §3, regra 7). Acréscimo:
 `localizacao_id`, o nó ou trecho onde o elemento do alerta está (os anéis do mapa precisam dele; cap. 4 §4.5.3).
+
+Texto (DF-02; DEC-051; revisão do DF-01, nota b): o serviço devolve **dados**, nunca frases. O campo `mensagem` do
+cap. 3 §3.3.16-B ("Texto de DEC-051") é composto pela UI com os textos canônicos de `src/ui/components/textos.py`, a
+partir de `tipo`, `elemento_id`, `localizacao_id`, `duracao` (tempo simulado desde `desde`, calculado aqui), `valor` e
+`unidade` (leitura suspeita ou inválida) e `estado_item` (status da ocorrência). Assim nenhum texto de interface vive
+fora do catálogo único (cap. 4 §4.7).
 """
 
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+import math
 from typing import Literal, Protocol, runtime_checkable
 
 from src.config import SEVERIDADES, Regras
@@ -56,12 +63,14 @@ class Alerta:
     elemento_tipo: str
     elemento_id: str
     localizacao_id: str | None               # nó ou trecho do elemento (sensor → local; ocorrência → None)
-    mensagem: str                            # descrição factual do dado (o texto da linha é da UI, DEC-051)
     desde: datetime                          # tempo simulado
     avaliado_em: datetime                    # o "agora" simulado da avaliação
     regra_id: str
     versao_regras: str
     proveniencia: Proveniencia               # herda a classe mais restritiva das entradas (cap. 3 §3.6.2)
+    valor: float | None = None               # leitura suspeita/inválida: o valor preservado (DEC-034)
+    unidade: str | None = None               # unidade do valor (mca, L/s, m)
+    estado_item: str | None = None           # ocorrência: status (aberta | em_investigacao)
 
     def __post_init__(self) -> None:
         if self.tipo not in TIPOS_ALERTA:
@@ -80,6 +89,18 @@ class Alerta:
             raise ValueError("desde não pode passar do instante avaliado (RNF-014)")
         if not isinstance(self.proveniencia, Proveniencia):
             raise TypeError("proveniencia deve ser Proveniencia")
+        if (self.valor is None) != (self.unidade is None):
+            raise ValueError("valor e unidade existem juntos ou faltam juntos")
+        if self.valor is not None and (isinstance(self.valor, bool) or not isinstance(self.valor, (int, float))
+                                       or not math.isfinite(self.valor)):
+            raise ValueError("valor deve ser número finito ou None")
+        if self.estado_item is not None and self.tipo != "ocorrencia_aberta":
+            raise ValueError("estado_item só existe em alerta de ocorrência")
+
+    @property
+    def duracao(self) -> timedelta:
+        """Há quanto tempo simulado a situação existe (`avaliado_em − desde`): a UI mostra, não calcula."""
+        return self.avaliado_em - self.desde
 
 
 @runtime_checkable

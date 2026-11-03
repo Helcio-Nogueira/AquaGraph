@@ -19,7 +19,7 @@ representa; a TCV-04/05 cria a `Leitura` v2 no domínio e o Protocolo passa a de
 """
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 import math
 from typing import Protocol, runtime_checkable
 
@@ -85,6 +85,12 @@ class LeituraTelemetria:
             raise ValueError(f"fonte fora do vocabulário: {self.fonte!r}")
         if not isinstance(self.proveniencia, Proveniencia):
             raise TypeError("proveniencia deve ser Proveniencia")
+
+    @property
+    def idade(self) -> timedelta:
+        """Tempo simulado entre a leitura e o "agora" da avaliação (DF-02): a duração de "Desatualizada há …"
+        vem daqui, do serviço, e não de um cálculo na UI (cap. 4 §4.2.4)."""
+        return self.atualidade_avaliada_em - self.timestamp
 
 
 @runtime_checkable

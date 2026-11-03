@@ -74,11 +74,12 @@ def estado_do_banco(estado="pausada", cursor=1, processamento="ativo"):
 
 
 def faixa_exibida(estado="pausada", cursor=1, processamento="ativo"):
-    """O texto da faixa (`.ag-replay`) como o navegador o devolve: os textos canônicos colados."""
+    """O texto da faixa (`.ag-replay`) como o navegador o devolve: os textos canônicos colados (desde a DF-02, numa
+    linha: o modo, o estado, a amostra, o instante e o processamento; o selo fica no popover e os dias são divisas)."""
     instante = datetime(2026, 11, 1, cursor, tzinfo=timezone.utc)
-    return (textos.FAIXA_MODO + textos.SELO_SIMULADO + textos.ESTADOS_REPRODUCAO[estado]
+    return (textos.FAIXA_MODO + textos.ESTADOS_REPRODUCAO[estado]
             + textos.AMOSTRA.format(numero=cursor + 1, total=169) + rotulo_instante(instante)
-            + textos.PROCESSAMENTO[processamento] + "D1D2D3")
+            + textos.PROCESSAMENTO[processamento])
 
 
 class ResultadoFalso:

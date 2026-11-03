@@ -21,6 +21,13 @@ sessão e conferência da execução local.
   `demo`, o relógio de demonstração do processo (`ctx.replay`, compartilhado entre sessões; DEC-054); nos perfis
   `memoria` e `postgres`, o `ReplayService` só de leitura acima.
 - `consultar_reproducao()`: o view-model da faixa a partir de `estado_operacional()` — só consulta.
+- `controle_demonstracao(ctx)` (DF-02; DEC-042): o `ControleDemonstracao` do contexto **só** com
+  `AQUAGRAPH_MODO_OPERADOR=1` na partida (`ctx.config.modo_operador`) e no perfil `demo`; senão None, e a casca não
+  desenha painel nenhum (avaliadores só leem). `aplicar_controle`/`ajustar_velocidade`: os callbacks do painel, que
+  chamam **o serviço** (`pausar`, `retomar`, `reiniciar`, `ajustar_velocidade`); a UI nunca mexe no relógio por conta
+  própria. Comando fora de hora (o estado mudou entre o desenho e o clique) é recusado pelo serviço sem efeito e vira
+  um aviso (`st.toast`). Nos perfis `memoria` e `postgres`, o painel do operador (tarefas `controle_replay`) é da
+  TUI-04.
 - `exigir_execucao_local()`: para a página com `st.error` + `st.stop()` se o processo não roda a partir de
   `implement/` (o Streamlit só lê `<cwd>/.streamlit/config.toml`) ou se, no perfil `dev`, o servidor não escuta só
   em loopback. Sem shim de `sys.path` (DEC-024): `python -m streamlit` põe `implement/` no caminho.
@@ -36,11 +43,16 @@ from src.bootstrap import ContextoAplicacao, criar_contexto
 from src.config import RAIZ, Configuracao, carregar_configuracao
 from src.services.replay_service import ControleDemonstracao, LeituraReproducao, ReplayService
 from src.ui.components import replay_bar, textos
-from src.ui.components.vm import ReproducaoVM
+from src.ui.components.vm import ControleVM, ReproducaoVM
 
 
 APLICACAO = "aquagraph-app"
 """`application_name` das conexões do Web App."""
+
+OPERADOR_UI = "operador (painel da demonstração)"
+"""`solicitado_por` dos comandos do painel "Controle da demonstração" (log `demo.controle`)."""
+COMANDOS_DO_PAINEL = frozenset({"pausar", "retomar", "reiniciar"})
+"""Métodos de `ControleDemonstracao` que os botões do painel chamam (a velocidade tem callback próprio)."""
 
 LOGIN_WEB_APP = "aquagraph_app_login"
 """O único login do Web App no perfil `postgres`: membro só de `aquagraph_app`, sem `SET ROLE` (cap. 2 §2.6.4)."""
@@ -103,6 +115,56 @@ def consultar_reproducao() -> ReproducaoVM:
     servico = servico_reproducao(contexto())
     segundos = servico.segundos_por_amostra if isinstance(servico, ControleDemonstracao) else None
     return replay_bar.vm_reproducao(servico.estado_operacional(), segundos_por_amostra=segundos)
+
+
+def controle_demonstracao(ctx: ContextoAplicacao | None = None) -> ControleDemonstracao | None:
+    """O controle da demonstração para o painel do operador, ou None (sem modo operador, fora do perfil `demo` ou com
+    a configuração ilegível — nesse caso a faixa mostra a falha, CA-042)."""
+    if ctx is None:
+        try:
+            ctx = contexto()
+        except Exception:                                   # noqa: BLE001 — a faixa mostra a falha
+            return None
+    if not ctx.config.modo_operador or not isinstance(ctx.replay, ControleDemonstracao):
+        return None
+    return ctx.replay
+
+
+def consultar_controle(controle: ControleDemonstracao) -> ControleVM:
+    """View-model do painel: o estado corrente da reprodução (que decide as ações oferecidas) e as velocidades do
+    serviço de controle."""
+    return replay_bar.vm_controle(servico_reproducao(contexto()).estado_operacional(),
+                                  velocidade=controle.segundos_por_amostra, velocidades=controle.velocidades)
+
+
+def aplicar_controle(acao: str, controle: ControleDemonstracao | None = None) -> bool:
+    """Callback do painel: `pausar`, `retomar` ou `reiniciar`, sempre pelo serviço. Devolve se o comando valeu."""
+    controle = controle_demonstracao() if controle is None else controle
+    if controle is None or acao not in COMANDOS_DO_PAINEL:
+        return False
+    try:
+        resultado = getattr(controle, acao)(solicitado_por=OPERADOR_UI)
+    except ValueError:                                      # o estado mudou entre o desenho e o clique
+        st.toast(textos.CONTROLE_RECUSADO, icon=":material/info:")
+        return False
+    # o aviso diz o estado que o serviço devolveu (ex.: "Pausar" no fim da série conclui, não pausa)
+    aviso = textos.CONTROLE_REINICIADA if acao == "reiniciar" else textos.ESTADOS_REPRODUCAO[resultado.state]
+    st.toast(aviso, icon=":material/check_circle:")
+    return True
+
+
+def ajustar_velocidade(segundos: int, controle: ControleDemonstracao | None = None) -> bool:
+    """Callback do seletor de velocidade do painel, pelo serviço (`ControleDemonstracao.ajustar_velocidade`)."""
+    controle = controle_demonstracao() if controle is None else controle
+    if controle is None:
+        return False
+    try:
+        controle.ajustar_velocidade(segundos, solicitado_por=OPERADOR_UI)
+    except ValueError:
+        st.toast(textos.CONTROLE_RECUSADO, icon=":material/info:")
+        return False
+    st.toast(textos.CONTROLE_VELOCIDADE_AJUSTADA.format(segundos=segundos), icon=":material/check_circle:")
+    return True
 
 
 def _mesma_pasta(a: Path, b: Path) -> bool:

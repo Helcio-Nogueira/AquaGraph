@@ -124,12 +124,23 @@ class LeituraReproducao(Protocol):
 class ControleDemonstracao(Protocol):
     """Controle da reprodução pelo operador da demonstração (DF-01; perfil `demo`, DEC-054): pausar, retomar e
     reiniciar o relógio de demonstração do processo, compartilhado entre as sessões. Reiniciar é sempre uma
-    **nova** reprodução, com novo ID, a partir da amostra 0 (CA-052). O painel "Controle da demonstração" (DF-02) o
-    usa; nos perfis `memoria` e `postgres`, o operador registra tarefas `controle_replay` por `ReplayService.pedir`
-    (DEC-042)."""
+    **nova** reprodução, com novo ID, a partir da amostra 0 (CA-052). O painel "Controle da demonstração" (DF-02, só
+    com `AQUAGRAPH_MODO_OPERADOR=1`) o usa; nos perfis `memoria` e `postgres`, o operador registra tarefas
+    `controle_replay` por `ReplayService.pedir` (DEC-042).
+
+    `ajustar_velocidade` (DF-02): muda o ritmo das próximas liberações da demonstração, sem salto no tempo (o cursor e
+    a fração decorrida se conservam); `velocidades` são as opções que o painel oferece. Desvio declarado da DEC-042,
+    item 1 (60× fixo), restrito ao perfil `demo`."""
 
     @property
     def segundos_por_amostra(self) -> int:
+        ...
+
+    @property
+    def velocidades(self) -> tuple[int, ...]:
+        ...
+
+    def ajustar_velocidade(self, segundos_por_amostra: int, *, solicitado_por: str) -> EstadoReproducao:
         ...
 
     def pausar(self, *, solicitado_por: str) -> EstadoReproducao:

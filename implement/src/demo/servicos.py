@@ -242,14 +242,17 @@ class AlertasDemo(_BaseDemo):
         conjunto = next(entrada.conjunto_id for entrada in entradas if entrada.classe == classe)
         return Proveniencia(classe=classe, conjunto_id=conjunto, gerado_por=self._dados.catalogo.gerado_por)
 
-    def _alerta(self, tipo: str, elemento_tipo: str, elemento_id: str, *, localizacao_id: str | None, mensagem: str,
+    def _alerta(self, tipo: str, elemento_tipo: str, elemento_id: str, *, localizacao_id: str | None,
                 desde: datetime, avaliado_em: datetime, regra_id: str, proveniencia: Proveniencia,
-                severidade_item: str | None = None) -> Alerta:
+                severidade_item: str | None = None, valor: float | None = None, unidade: str | None = None,
+                estado_item: str | None = None) -> Alerta:
+        """Alerta com **dados** (tipo, elemento, local, valor, status); o texto é composto pela UI (DEC-051)."""
         return Alerta(id=id_alerta(tipo, elemento_id), tipo=tipo,
                       severidade=severidade_do_tipo(tipo, self._regras, severidade_item=severidade_item),
                       setor_id=SETOR_ID, elemento_tipo=elemento_tipo, elemento_id=elemento_id,
-                      localizacao_id=localizacao_id, mensagem=mensagem, desde=desde, avaliado_em=avaliado_em,
-                      regra_id=regra_id, versao_regras=self._regras.versao, proveniencia=proveniencia)
+                      localizacao_id=localizacao_id, desde=desde, avaliado_em=avaliado_em,
+                      regra_id=regra_id, versao_regras=self._regras.versao, proveniencia=proveniencia,
+                      valor=valor, unidade=unidade, estado_item=estado_item)
 
     def _alertas_sensor(self, sensor: SensorDetail, instante: datetime) -> list[Alerta]:
         local = sensor.localizacao_no_id or sensor.localizacao_trecho_id
@@ -259,32 +262,27 @@ class AlertasDemo(_BaseDemo):
             desde = sensor.ultima_comunicacao or instante
             entradas = [sensor.proveniencia] + ([sensor.ultima_leitura_disponivel.proveniencia]
                                                 if sensor.ultima_leitura_disponivel else [])
-            horas = int((instante - desde).total_seconds() // 3600)
             alertas.append(self._alerta(
                 "sensor_sem_comunicacao", "sensor", sensor.id, localizacao_id=local, desde=desde, avaliado_em=instante,
-                mensagem=f"Sensor {sensor.id} sem comunicação há {horas} h (tempo simulado)",
                 regra_id=atualidade["regra_comunicacao"], proveniencia=self._proveniencia(*entradas)))
             return alertas                                      # sem comunicação: a desatualização já está implícita
         if sensor.status_comunicacao == "intermitente":
             alertas.append(self._alerta(
                 "sensor_intermitente", "sensor", sensor.id, localizacao_id=local, desde=instante,
-                avaliado_em=instante, mensagem=f"Sensor {sensor.id} com comunicação intermitente (cadastro)",
-                regra_id=REGRA_SENSOR_INTERMITENTE, proveniencia=self._proveniencia(sensor.proveniencia)))
+                avaliado_em=instante, regra_id=REGRA_SENSOR_INTERMITENTE,
+                proveniencia=self._proveniencia(sensor.proveniencia)))
         disponivel = sensor.ultima_leitura_disponivel
         if disponivel is not None and disponivel.atualidade == "desatualizada":
-            horas = int((instante - disponivel.timestamp).total_seconds() // 3600)
             alertas.append(self._alerta(
                 "leitura_desatualizada", "sensor", sensor.id, localizacao_id=local, desde=disponivel.timestamp,
-                avaliado_em=instante, mensagem=f"Última leitura do sensor {sensor.id} há {horas} h (tempo simulado)",
-                regra_id=atualidade["regra_atualidade"],
+                avaliado_em=instante, regra_id=atualidade["regra_atualidade"],
                 proveniencia=self._proveniencia(sensor.proveniencia, disponivel.proveniencia)))
         ultima = sensor.ultima_leitura
         if ultima is not None and ultima.validade in ("suspeita", "invalida"):
             tipo = "leitura_suspeita" if ultima.validade == "suspeita" else "leitura_invalida"
             alertas.append(self._alerta(
                 tipo, "sensor", sensor.id, localizacao_id=local, desde=ultima.timestamp, avaliado_em=instante,
-                mensagem=f"Leitura {ultima.validade} do sensor {sensor.id}: {ultima.valor} {ultima.unidade}",
-                regra_id=self._regras["validacao_fisica"]["regra_id"],
+                valor=ultima.valor, unidade=ultima.unidade, regra_id=self._regras["validacao_fisica"]["regra_id"],
                 proveniencia=self._proveniencia(sensor.proveniencia, ultima.proveniencia)))
         return alertas
 
@@ -301,12 +299,12 @@ class AlertasDemo(_BaseDemo):
             alertas.append(self._alerta(
                 "ocorrencia_aberta", "ocorrencia", ocorrencia.id, localizacao_id=None,
                 desde=ocorrencia.timestamp_deteccao, avaliado_em=instante, severidade_item=ocorrencia.severidade,
-                mensagem=f"Ocorrência {ocorrencia.id} ({ocorrencia.status})", regra_id=REGRA_OCORRENCIA_ABERTA,
+                estado_item=ocorrencia.status, regra_id=REGRA_OCORRENCIA_ABERTA,
                 proveniencia=self._proveniencia(self._dados.proveniencia_sintetica)))
         if reproducao is not None and reproducao.state == "falhou":
             alertas.append(self._alerta(
                 "reproducao_falhou", "reproducao", reproducao.replay_id, localizacao_id=None, desde=instante,
-                avaliado_em=instante, mensagem="Reprodução interrompida por falha", regra_id=REGRA_REPRODUCAO_FALHOU,
+                avaliado_em=instante, regra_id=REGRA_REPRODUCAO_FALHOU,
                 proveniencia=self._proveniencia(self._dados.proveniencia_hidraulica)))
         return ordenar_alertas(alertas), sensores
 

@@ -236,7 +236,13 @@ class ServicosDemoTests(unittest.TestCase):
         self.assertEqual([a.localizacao_id for a in alertas], [None, "T-149", "N-10"])
         self.assertEqual(setor.banner, alertas[0])
         self.assertEqual(setor.banner.proveniencia.classe, "sintetico")
-        self.assertIn("71 h", alertas[1].mensagem)                   # Oct 31 00:00 → Nov 2 23:00
+        # DF-02 (revisão do DF-01, nota b): o serviço devolve dados, não frases; a UI compõe o texto (DEC-051)
+        self.assertFalse(hasattr(alertas[1], "mensagem"))
+        self.assertEqual(alertas[1].duracao, timedelta(hours=71))     # Oct 31 00:00 → Nov 2 23:00 (tempo simulado)
+        self.assertEqual((alertas[0].estado_item, alertas[0].valor), ("em_investigacao", None))
+        self.assertEqual((alertas[1].valor, alertas[1].unidade, alertas[1].estado_item), (None, None, None))
+        self.assertLess(alertas[2].valor, 0)                           # pressão negativa do modelo, preservada
+        self.assertEqual(alertas[2].unidade, "mca")
 
     def test_demo_sem_banner_quando_nenhum_alerta_atinge_o_minimo(self):
         """DEC-042: o banner só aparece com severidade ≥ `banner_minimo` (`alerta`)."""

@@ -16,15 +16,20 @@
 - **sem futuro:** o estado expõe só o cursor e o instante simulado da amostra do cursor (RNF-014); quem lê dados usa
   `cursor_de(replay_id)`;
 - **controle do operador da demo:** `pausar` (processa o devido e congela), `retomar`, `reiniciar` (encerra a
-  execução corrente e cria uma **nova**, com novo ID, a partir da amostra 0 — CA-052; não há salto no tempo nem
-  mudança de velocidade em execução, DEC-017/DEC-042). Ao fim da série, `concluida`, sem reinício automático (CA-051).
+  execução corrente e cria uma **nova**, com novo ID, a partir da amostra 0 — CA-052) e `ajustar_velocidade` (DF-02:
+  só no perfil `demo`, pelo painel "Controle da demonstração"). Mudar a velocidade não salta no tempo: o cursor e a
+  fração já decorrida da amostra corrente se conservam, e só o ritmo das próximas liberações muda; a amostra *i*
+  continua sendo liberada só depois da *i*−1 (desvio declarado da DEC-042, item 1, restrito à demonstração — a
+  reprodução real segue com 60× fixo). Ao fim da série, `concluida`, sem reinício automático (CA-051);
+- **sem acesso à série pela interface pública** (revisão do DF-01, nota a; RNF-014): a preparação inteira fica no
+  atributo privado `_preparacao`; nenhum método ou propriedade pública devolve amostras, só o estado no cursor.
 
 `processamento` é sempre `ativo`: na demo, quem libera as amostras é este relógio, no próprio processo; não há worker
 a perder o sinal (a faixa mostra o modo demonstração; cap. 4 §4.6.7).
 """
 
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 import logging
 import threading
 
@@ -36,6 +41,8 @@ from src.services.replay_service import novo_replay_id
 
 
 SOLICITANTE_PADRAO = "perfil-demo"
+VELOCIDADES_PADRAO = (60, 30, 10, 5, 1)
+"""Segundos reais por amostra horária oferecidos ao operador da demo (60 = DEC-017; os outros, para ensaio)."""
 log = logging.getLogger("aquagraph.demo")
 
 
@@ -54,10 +61,8 @@ class RelogioDemonstracao:
                  iniciar: bool = True, solicitado_por: str = SOLICITANTE_PADRAO) -> None:
         if not callable(relogio):
             raise TypeError("relogio deve ser chamável e devolver datetime com timezone")
-        if type(segundos_por_amostra) is not int or segundos_por_amostra < 1 \
-                or preparacao.sample_step_s % segundos_por_amostra:
-            raise ValueError(f"segundos_por_amostra deve ser inteiro positivo que divida {preparacao.sample_step_s}")
         self._preparacao = preparacao
+        self._validar_velocidade(segundos_por_amostra)
         self._relogio = relogio
         self._regras = regras
         self._segundos = segundos_por_amostra
@@ -72,11 +77,22 @@ class RelogioDemonstracao:
 
     @property
     def segundos_por_amostra(self) -> int:
+        """Velocidade corrente: segundos reais por amostra horária (60 = DEC-017)."""
         return self._segundos
 
     @property
-    def preparacao(self) -> PreparacaoValidada:
-        return self._preparacao
+    def velocidades(self) -> tuple[int, ...]:
+        """Velocidades que o painel oferece (segundos reais por amostra, da mais lenta para a mais rápida): as
+        padrão que dividem o passo da preparação, mais a configurada em `AQUAGRAPH_DEMO_S_POR_AMOSTRA`."""
+        passo = self._preparacao.sample_step_s
+        opcoes = {segundos for segundos in VELOCIDADES_PADRAO if passo % segundos == 0} | {self._segundos}
+        return tuple(sorted(opcoes, reverse=True))
+
+    def _validar_velocidade(self, segundos_por_amostra) -> None:
+        if type(segundos_por_amostra) is not int or segundos_por_amostra < 1 \
+                or self._preparacao.sample_step_s % segundos_por_amostra:
+            raise ValueError(
+                f"segundos_por_amostra deve ser inteiro positivo que divida {self._preparacao.sample_step_s}")
 
     def _agora(self) -> datetime:
         agora = self._relogio()
@@ -207,3 +223,36 @@ class RelogioDemonstracao:
                 self._aplicar(atual, lambda relogio, agora: relogio.encerrar(agora), "encerrar", solicitado_por)
             self._criar()
             return self.iniciar(solicitado_por=solicitado_por)
+
+    def ajustar_velocidade(self, segundos_por_amostra: int, *, solicitado_por: str) -> EstadoReproducao:
+        """Muda o ritmo das próximas liberações (DF-02; só a demonstração). Processa o devido no ritmo antigo e
+        reescala o tempo ativo para o novo: o cursor e a fração decorrida da amostra corrente se conservam (sem salto
+        no tempo, sem amostra futura). Em `pendente` ou num estado terminal, vale para a próxima execução."""
+        if not isinstance(solicitado_por, str) or not solicitado_por.strip():
+            raise ValueError("solicitado_por deve ser texto não vazio")
+        self._validar_velocidade(segundos_por_amostra)
+        with self._trava:
+            execucao = self._execucoes[self._atual]
+            self._sincronizar(execucao)
+            relogio = execucao.relogio
+            if relogio.state in ("executando", "pausada"):
+                antigo = relogio.periodo_real
+                decorrido = relogio.active_elapsed - antigo * relogio.cursor          # 0 ≤ decorrido < antigo
+                fracao = decorrido * segundos_por_amostra // self._segundos
+                execucao.relogio = ReplayClock.reidratar(
+                    relogio.replay_id, relogio.preparation_id, relogio.sample_count, state=relogio.state,
+                    cursor=relogio.cursor,
+                    active_elapsed=timedelta(seconds=segundos_por_amostra) * relogio.cursor + fracao,
+                    last_real_at=relogio.last_real_at,
+                    acceleration=relogio.sample_step_s // segundos_por_amostra, sample_step_s=relogio.sample_step_s)
+            elif relogio.state == "pendente":                                   # ainda não iniciou: só o ritmo
+                execucao.relogio = ReplayClock(relogio.replay_id, relogio.preparation_id, relogio.sample_count,
+                                               acceleration=relogio.sample_step_s // segundos_por_amostra,
+                                               sample_step_s=relogio.sample_step_s)
+            execucao.revision += 1
+            anterior, self._segundos = self._segundos, segundos_por_amostra
+            log.info("controle da demonstração", extra={
+                "evento": "demo.controle", "replay_id": relogio.replay_id, "acao": "velocidade",
+                "solicitado_por": solicitado_por, "cursor": relogio.cursor, "estado": relogio.state,
+                "segundos_por_amostra": segundos_por_amostra, "anterior": anterior})
+            return self._estado(execucao)
