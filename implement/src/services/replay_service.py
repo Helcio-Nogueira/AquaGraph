@@ -26,7 +26,6 @@ como `agora` em cada operação.
 
 `aplicar_controle` e `liberar` recebem argumentos explícitos em vez de uma `AnalyticalTask`; os handlers da
 TOP-06.a fazem a ponte (`controle_replay` -> `aplicar_controle`, `liberacao_replay` -> `liberar`, com `tarefa_id`).
-`estado_operacional` entra com a TOP-15.
 
 Ponte com a fila (TOP-01; cap. 2 §2.5.3; DEC-041, item 3; DEC-042), pela porta `TaskRepository` (`repos.tarefas`):
 - `pedir(replay_id, acao, solicitado_por=…)`: registra uma tarefa `controle_replay` (origem `interface`), com
@@ -44,6 +43,16 @@ Ponte com a fila (TOP-01; cap. 2 §2.5.3; DEC-041, item 3; DEC-042), pela porta 
 - `estado_ativo()` (TNET3-10): leitura da UI e dos serviços pela porta `ReplayReadRepository`
   (`repos.replay_leitura`), restrita ao cursor (RNF-014). Quem só consulta (o Web App) pode montar o serviço só
   com `replay_leitura`; os comandos exigem `repos.replay`.
+- `estado_operacional()` (TOP-15; cap. 2 §2.7.3; CA-042): o `EstadoOperacionalDTO` da faixa — `estado_ativo()` mais
+  o processamento, pela porta `HeartbeatRepository` (`repos.heartbeats`; no PostgreSQL, a view `v_status_sistema`,
+  que o login do Web App lê). O limiar fica **aqui**, não na UI: `processamento = "indisponivel"` quando o sinal mais
+  recente de um worker (componente `worker`) tem mais de `[operacao] worker_sem_sinal_s` (10 s) — ou quando nenhum
+  worker deu sinal —, com `segundos_sem_sinal`. A idade é medida com o relógio injetado ou, com `relogio=None`, com
+  o relógio do sistema em UTC: o mesmo relógio de parede que o worker usa ao gravar `visto_em` (os processos rodam
+  na mesma máquina). Sinal do agendador não conta como processamento. Só consulta: nada é gravado.
+
+Eventos de log (cap. 2 §2.7.3; `src/observabilidade.py`): `replay.pedido` (`pedir`), `replay.tick` (`liberar`),
+`replay.falhou` (`falhar`) e `tarefa.enfileirada` (`registrar_liberacoes_devidas`, só as tarefas novas).
 """
 
 from collections.abc import Callable
@@ -52,8 +61,9 @@ import logging
 from typing import Literal
 import uuid
 
-from src.domain.replay import EstadoReproducao, ReproducaoInexistente
+from src.domain.replay import EstadoOperacionalDTO, EstadoReproducao, ReproducaoInexistente
 from src.domain.tarefas import PRIORIDADE_REPLAY, AnalyticalTask, nova_tarefa
+from src.observabilidade import COMPONENTE_WORKER
 from src.persistence.ports import Relogio, Repositorios
 from src.replay.clock import ESTADOS_ATIVOS, ReplayClock
 
@@ -240,7 +250,7 @@ class ReplayService:
             chave_idempotencia=chave_controle(replay_id, acao, estado.revision), agora=self._instante_registro(),
             prioridade=PRIORIDADE_REPLAY)
         registrada, criada = tarefas.enqueue(tarefa)
-        log.info("controle pedido", extra={"evento": "replay.controle_pedido", "replay_id": replay_id, "acao": acao,
+        log.info("controle pedido", extra={"evento": "replay.pedido", "replay_id": replay_id, "acao": acao,
                                            "tarefa_id": registrada.id, "nova": criada})
         return registrada
 
@@ -276,7 +286,7 @@ class ReplayService:
             registrada, criada = tarefas.enqueue(tarefa)
             if criada:
                 novas.append(registrada)
-                log.info("liberação registrada", extra={"evento": "replay.liberacao_registrada",
+                log.info("liberação registrada", extra={"evento": "tarefa.enfileirada", "tipo": registrada.tipo,
                                                         "replay_id": replay_id, "indice_devido": devido,
                                                         "tarefa_id": registrada.id})
         return novas
@@ -303,3 +313,27 @@ class ReplayService:
         if leitura is None:
             raise TypeError("estado_ativo exige o repositório de leitura (ReplayReadRepository em repos.replay_leitura)")
         return leitura.ativo()
+
+    def _limite_sem_sinal_s(self) -> float:
+        if self._regras is None:
+            raise TypeError("estado_operacional exige as regras ([operacao] worker_sem_sinal_s; cap. 2 §2.7.3)")
+        return float(self._regras["operacao"]["worker_sem_sinal_s"])
+
+    def estado_operacional(self) -> EstadoOperacionalDTO:
+        """Reprodução de referência + processamento, para a faixa da Tela 1 (cap. 2 §2.7.3; CA-042).
+
+        `processamento = "indisponivel"` quando o heartbeat mais recente de um worker tem mais de
+        `[operacao] worker_sem_sinal_s` (ou não há nenhum); `segundos_sem_sinal` é a idade desse heartbeat (None se
+        nenhum worker deu sinal; um `visto_em` no futuro conta como 0). Só consulta.
+        """
+        sinais = getattr(self._repos, "heartbeats", None)
+        if sinais is None:
+            raise TypeError("estado_operacional exige os sinais de vida (HeartbeatRepository em repos.heartbeats)")
+        limite = self._limite_sem_sinal_s()
+        replay = self.estado_ativo()
+        agora = self._instante_registro()
+        vistos = [sinal.visto_em for sinal in sinais.status() if sinal.componente == COMPONENTE_WORKER]
+        segundos = None if not vistos else max(0.0, (agora - max(vistos)).total_seconds())
+        ativo = segundos is not None and segundos <= limite
+        return EstadoOperacionalDTO(replay=replay, processamento="ativo" if ativo else "indisponivel",
+                                    segundos_sem_sinal=segundos, limite_sem_sinal_s=limite, consultado_em=agora)

@@ -1,8 +1,12 @@
-"""TOP-06.a e TOP-06.b (cap. 2 §2.5.6, §2.1 e §2.6.7; `contracts/README.md` §5.4 v2; DEC-041, item 3; DEC-042;
+"""TOP-06.a, TOP-06.b, TOP-06.d e TOP-15 (cap. 2 §2.5.6, §2.1 e §2.6.7; `contracts/README.md` §5.4 v2; DEC-041, item 3; DEC-042;
 CA-019, CA-037, CA-041): o worker da fila `AnalyticalTask`.
 
 `Worker.run_once()` é um ciclo do laço de 1 s (cap. 2 §2.5.6):
-1. heartbeat do processo — entra com a TOP-15 (`process_heartbeats`);
+1. sinal de vida do processo (TOP-15; cap. 2 §2.7.3): `HeartbeatRepository.beat("worker", executor_id, agora, …)`
+   em `process_heartbeats` no primeiro ciclo e depois a cada `heartbeat_s` (5 s). É por ele que
+   `ReplayService.estado_operacional()` decide se o processamento está `ativo` ou `indisponivel` (CA-042). Um sinal
+   que falha (ex.: banco indisponível) é registrado (`processo.sinal_falhou`) e tentado de novo no ciclo seguinte,
+   sem impedir o resto do ciclo; sem `repos.heartbeats` (repositórios parciais de teste), o passo é pulado;
 2. tarefas **leves** do replay (`controle_replay`, `liberacao_replay`): reivindicadas uma a uma com
    `TaskRepository.claim(executor_id, agora, TIPOS_LEVES)`, na ordem da fila (prioridade, antiguidade, ID), e
    executadas **inline**, no processo principal, uma depois da outra, até a fila de leves esvaziar (no máximo
@@ -27,8 +31,10 @@ sinalizado ou um Ctrl+C; um ciclo que falha (ex.: banco indisponível) é regist
 segue. `main()` (`python -B -m src.tasks.worker`) monta o worker pela fábrica `montar` — padrão `montar_pela_raiz`:
 contexto do perfil `postgres` da raiz de composição com o papel `aquagraph_worker` (`application_name`
 `aquagraph-worker`) e o `SubprocessExecutor` com os logs do filho em `AQUAGRAPH_DIR_DADOS/logs`. Saída: 0 = parado;
-1 = configuração ou montagem impossível (nada reivindicado). O heartbeat do processo (passo 1 do ciclo) entra na
-TOP-15. O lançador `tools/aquagraph_dev.ps1 -Componente worker` sobe o processo com o usuário `aquagraph_dev`.
+1 = configuração ou montagem impossível (nada reivindicado). Com `configurar_log=True` (o `python -m`), os logs do
+processo vão, em JSON por linha, para o stdout e para `AQUAGRAPH_DIR_DADOS/logs/worker-<pid>.log`
+(`src/observabilidade.py`, TOP-15). O lançador `tools/aquagraph_dev.ps1 -Componente worker` sobe o processo com o
+usuário `aquagraph_dev`.
 """
 
 from collections.abc import Callable, Mapping
@@ -44,6 +50,7 @@ import time
 
 from src.config import Configuracao, carregar_configuracao
 from src.domain.tarefas import TIPOS_LEVES, AnalyticalTask, TransicaoTarefaInvalida, atraso_nova_tentativa
+from src.observabilidade import COMPONENTE_WORKER, configurar_logs
 from src.persistence.ports import Relogio
 from src.tasks.executor import EstadoExecucao, Executor, SubprocessExecutor, executar_handler, resumo_erro
 from src.tasks.handlers import HANDLERS, Handler, RecursosTarefas, conferir_handlers, montar_recursos
@@ -115,6 +122,9 @@ class Worker:
         self._limite_leves = limite_leves_por_ciclo
         worker = getattr(getattr(contexto, "config", None), "worker", None)
         self._heartbeat = timedelta(seconds=getattr(worker, "heartbeat_s", HEARTBEAT_PADRAO_S))
+        self._sinais = getattr(getattr(contexto, "repos", None), "heartbeats", None)   # TOP-15
+        self._iniciado_em: datetime | None = None
+        self._ultimo_sinal: datetime | None = None
         self._pesada: AnalyticalTask | None = None
         self._ultimo_heartbeat: datetime | None = None
         self._inicio_pesada: datetime | None = None
@@ -137,7 +147,8 @@ class Worker:
     # -- ciclo ---------------------------------------------------------------------------------
 
     def run_once(self) -> CicloWorker:
-        """Um ciclo: leves inline e em ordem, acompanhamento da pesada e, se ocioso, início de outra."""
+        """Um ciclo: sinal de vida, leves inline e em ordem, acompanhamento da pesada e, se ocioso, início de outra."""
+        self._sinal_de_vida()
         leves = self._executar_leves()
         pesada = self._acompanhar_pesada()
         iniciada = self._iniciar_pesada() if self._pesada is None else None
@@ -159,6 +170,25 @@ class Worker:
                                                            "executor_id": self._executor_id,
                                                            "erro": resumo_erro(erro)})
             parar.wait(max(0.0, self.intervalo_s - (time.monotonic() - inicio)))
+
+    def _sinal_de_vida(self) -> None:
+        """Passo 1 do ciclo (TOP-15): heartbeat do processo no primeiro ciclo e depois a cada `heartbeat_s`."""
+        if self._sinais is None:
+            return
+        agora = self._agora()
+        if self._ultimo_sinal is not None and agora - self._ultimo_sinal < self._heartbeat:
+            return
+        if self._iniciado_em is None:
+            self._iniciado_em = agora
+        try:
+            self._sinais.beat(COMPONENTE_WORKER, self._executor_id, agora, pid=os.getpid(), host=socket.gethostname(),
+                              iniciado_em=self._iniciado_em)
+        except Exception as erro:                            # não impede o ciclo; tenta de novo no próximo
+            log.warning("sinal de vida não registrado", extra={"evento": "processo.sinal_falhou",
+                                                               "executor_id": self._executor_id,
+                                                               "erro": resumo_erro(erro)})
+            return
+        self._ultimo_sinal = agora
 
     def _executar_leves(self) -> tuple[TarefaProcessada, ...]:
         processadas: list[TarefaProcessada] = []
@@ -300,13 +330,19 @@ def montar_pela_raiz(config: Configuracao) -> MontagemWorker:
 
 def main(*, ambiente=None, arquivo_env: Path | None = None,
          montar: Callable[[Configuracao], MontagemWorker] | None = None,
-         parar: threading.Event | None = None) -> int:
-    """`python -B -m src.tasks.worker`: configuração do processo -> worker (`montar`) -> `run_forever` até Ctrl+C
-    (ou `parar`). Ao sair, encerra o filho do executor e descarta o engine."""
+         parar: threading.Event | None = None, configurar_log: bool = False) -> int:
+    """`python -B -m src.tasks.worker`: configuração do processo -> logs (`configurar_log`) -> worker (`montar`) ->
+    `run_forever` até Ctrl+C (ou `parar`). Ao sair, encerra o filho do executor e descarta o engine.
+
+    `configurar_log=True` (o ponto de entrada): JSON por linha no stdout e em `AQUAGRAPH_DIR_DADOS/logs/worker-<pid>.log`
+    (`configurar_logs`, TOP-15), com o nível e o formato de `AQUAGRAPH_LOG_NIVEL`/`AQUAGRAPH_LOG_FORMATO`."""
     try:
         config = carregar_configuracao(ambiente, arquivo_env)
+        if configurar_log:
+            configurar_logs(COMPONENTE_WORKER, diretorio_logs=Path(config.dir_dados) / "logs",
+                            nivel=config.log.nivel, formato=config.log.formato)
         worker, encerrar = (montar or montar_pela_raiz)(config)
-    except (ValueError, TypeError, NotImplementedError) as erro:
+    except (ValueError, TypeError, NotImplementedError, OSError) as erro:
         print(f"erro: {erro}", file=sys.stderr)
         return SAIDA_ERRO
     try:
@@ -320,5 +356,4 @@ def main(*, ambiente=None, arquivo_env: Path | None = None,
 
 
 if __name__ == "__main__":
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
-    sys.exit(main())
+    sys.exit(main(configurar_log=True))

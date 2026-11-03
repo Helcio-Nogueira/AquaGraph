@@ -64,7 +64,18 @@ Web App: `aquagraph_app_login`, sem papel) e `--server.address 127.0.0.1` no app
 `%LOCALAPPDATA%\AquaGraph\dados\logs\lancador-<componente>.log` e o PID para `...\dados\run\<componente>.json`;
 `-Acao Parar` encerra a árvore do processo. `-PrimeiroPlano` roda um componente neste terminal (Ctrl+C para). O app
 só sobe quando `src\ui\app.py` existir (TUI-02). Antes de subir os processos, o schema do `aquagraph_dev` precisa
-estar em head (`alembic upgrade head`).
+estar em head (`alembic upgrade head`; desde a TOP-15, `0002a`, com a view `v_status_sistema`).
+
+Logs e sinais de vida (TOP-15; cap. 2 §2.7.3; `src/observabilidade.py`): worker e agendador gravam uma linha JSON por
+registro (`ts` UTC, `nivel`, `componente`, `pid`, `evento`, `tarefa_id`, `replay_id`, `cenario_id`, `duracao_ms`,
+`mensagem` e os demais campos do evento) no stdout — que o lançador anexa ao `lancador-<componente>.log` — e no
+arquivo do próprio processo, `%LOCALAPPDATA%\AquaGraph\dados\logs\<componente>-<pid>.log` (5 MB × 3; ao iniciar,
+cada processo apaga os arquivos do seu componente com mais de 7 dias); o filho do executor grava em
+`worker-filho-<pid>.log`. Nenhum arquivo é compartilhado entre processos. Senhas de DSN, `password=`,
+`PGPASSWORD`, linhas do pgpass e chaves sensíveis em `parametros` saem como `***`. `AQUAGRAPH_LOG_NIVEL` e
+`AQUAGRAPH_LOG_FORMATO` (`json` | `texto`) valem para os dois processos. Worker e agendador registram um sinal de
+vida a cada 5 s em `process_heartbeats`; `ReplayService.estado_operacional()` diz `processamento = "indisponivel"`
+quando o worker está há mais de `[operacao] worker_sem_sinal_s` (10 s) sem sinal (CA-042).
 
 Regras: sempre `python -m …` a partir de `implement/`; `-B` em todo comando (sem `__pycache__` no
 OneDrive); a interface escuta só em `127.0.0.1`; no PowerShell 5.1, nada de `python -c` com aspas nem

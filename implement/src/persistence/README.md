@@ -201,7 +201,7 @@ implementações aplicam sob bloqueio, gravando a tarefa e o evento juntos.
 - **Esquema:** revisão `0002_tarefas_artefatos` (`down_revision = '0001a'`): `analytical_tasks` (campos do
   contrato + `limite_execucao_s`; CHECK dos enums e das invariantes de estado; UNIQUE `chave_idempotencia`;
   índices parciais da fila e da recuperação), `analytical_task_events` e `analysis_artifacts` (append-only por
-  gatilho) e `process_heartbeats` (usada na TOP-15). Espelho em `postgres/tabelas.py`.
+  gatilho) e `process_heartbeats` (sinais de vida, TOP-15: abaixo). Espelho em `postgres/tabelas.py`.
 - **`TaskRepository`** (`ports.py`): `enqueue` idempotente pela chave (`(existente, False)` sem efeito);
   `claim` atômico na ordem da fila (prioridade, antiguidade, ID; filtro de tipos; backoff respeitado);
   `heartbeat` só do dono; `complete`; `fail` (nova tentativa com backoff ou `falhou`); `recover_abandoned`
@@ -230,6 +230,25 @@ ferramenta.
 python -B -m unittest discover -s tests -p test_task_queue.py -v
 $env:AQUAGRAPH_EXIGIR_PG = "1"; python -B -m unittest discover -s tests -p test_pg_task_queue.py -v
 ```
+
+## Sinais de vida dos processos — TOP-15
+
+- **Porta `HeartbeatRepository`** (`ports.py`, atributo `heartbeats` de `Repositorios`): `beat(componente,
+  instancia, agora, pid=, host=, iniciado_em=, versao_codigo=None)` registra ou atualiza o sinal do processo
+  (`visto_em = agora`, relógio do processo que envia); `status()` devolve os `SinalProcesso` por
+  `(componente, instancia)`. Valores inválidos (texto vazio, pid não positivo, instante sem timezone) → `ValueError`.
+- **Esquema:** a tabela `process_heartbeats` é da `0002`; a revisão `0002a_status_sistema` cria a view
+  `v_status_sistema` (as mesmas colunas, sem filtro) com SELECT para os três papéis. O Web App lê os sinais só por
+  ela; a tabela-base continua só com os grants da 0002 (worker: SELECT, INSERT, UPDATE).
+- **`postgres/tarefas.py`:** `HeartbeatsPostgres` — `beat` = `INSERT … ON CONFLICT (componente, instancia) DO
+  UPDATE`; `status` lê `v_status_sistema`. **`memory.py`:** `HeartbeatsMemoria`, uma linha por chave, desfeita
+  pelo `transacao()`. **`bootstrap.py`:** `RepositoriosPostgres.heartbeats`.
+- Quem usa: o worker (passo 1 do `run_once`, a cada `heartbeat_s` = 5 s), o agendador (rotina `sinal_de_vida`,
+  5 s) e `ReplayService.estado_operacional()` (limiar `[operacao] worker_sem_sinal_s` no serviço; CA-042).
+
+Testes: o mixin `ContratoSinaisDeVida` (`tests/test_observabilidade.py`) roda contra a memória e contra o
+PostgreSQL, que confere também a revisão `0002a`, os privilégios da view e o login do Web App lendo o estado
+operacional sem acesso à tabela-base.
 
 # DataStore — T01-09
 

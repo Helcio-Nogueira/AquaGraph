@@ -1,4 +1,4 @@
-"""TOP-06.c (cap. 2 §2.5.6, §2.1 e §2.7.3; DEC-013; DEC-027, item 3; DEC-041, item 3; DEC-026, item 6; CA-039,
+"""TOP-06.c, TOP-06.d e TOP-15 (cap. 2 §2.5.6, §2.1 e §2.7.3; DEC-013; DEC-027, item 3; DEC-041, item 3; DEC-026, item 6; CA-039,
 CA-041): o agendador (`python -B -m src.tasks.scheduler`).
 
 O agendador **só registra tarefas** (idempotentes por `chave_idempotencia`); quem executa é o worker. Não abre
@@ -10,7 +10,10 @@ navegador, não depende da UI e não é iniciado por ela (CA-039). Rotinas (`ROT
   tarefas (DEC-041, item 3).
 - `reconciliar_tarefas`, a cada 30 s: `TaskRepository.recover_abandoned(agora, prazo_abandono_s)` — tarefas
   `executando` sem heartbeat há `[worker] prazo_abandono_s` (30 s) voltam à fila ou, sem tentativas, `falhou`
-  (CA-041).
+  (CA-041). Cada uma vira um evento `tarefa.abandonada` no log (TOP-15).
+- `sinal_de_vida`, a cada 5 s (TOP-15; cap. 2 §2.7.3): `HeartbeatRepository.beat("agendador", instancia, agora, …)`
+  em `process_heartbeats` (`instancia` = `agendador-<máquina>-<pid>`). Não registra tarefa. Sem `repos.heartbeats`
+  (repositórios parciais de teste), a rodada não faz nada.
 As rotinas propostas `ingestao_mocks` e `priorizacao` (cap. 2 §2.5.6, "proposto, não validado") entram com as
 fatias que criam os serviços e os handlers delas.
 
@@ -39,7 +42,9 @@ recebe da raiz de composição um engine já criado (só `connect()`, `exec_driv
 
 Saída de `main()`: 0 = parado (Ctrl+C); 1 = configuração, montagem ou banco indisponível na partida (nada
 registrado; o erro vai para o stderr e para o log, `agendador.falhou`); 2 = outro
-agendador ativo no mesmo schema (nada registrado).
+agendador ativo no mesmo schema (nada registrado). Com `configurar_log=True` (o `python -m`), os logs do processo vão,
+em JSON por linha, para o stdout e para `AQUAGRAPH_DIR_DADOS/logs/agendador-<pid>.log` (`src/observabilidade.py`,
+TOP-15); os do APScheduler, só a partir de WARNING.
 """
 
 from collections.abc import Callable, Sequence
@@ -47,8 +52,10 @@ from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 import hashlib
 import logging
+import os
 from pathlib import Path
 import re
+import socket
 import sys
 import time
 from typing import Any, Protocol, runtime_checkable
@@ -58,7 +65,8 @@ from apscheduler.schedulers.blocking import BlockingScheduler
 from apscheduler.triggers.interval import IntervalTrigger
 
 from src.config import Configuracao, ConfiguracaoBanco, carregar_configuracao
-from src.persistence.ports import Relogio, TaskRepository
+from src.observabilidade import COMPONENTE_AGENDADOR, configurar_logs
+from src.persistence.ports import HeartbeatRepository, Relogio, TaskRepository
 from src.services.replay_service import ReplayService
 
 
@@ -86,6 +94,9 @@ class RecursosAgendador:
     fila: TaskRepository
     relogio: Relogio                   # instante de `recover_abandoned` (o mesmo relógio dos heartbeats)
     prazo_abandono: timedelta
+    heartbeats: HeartbeatRepository | None = None      # TOP-15: sinal de vida do agendador
+    instancia: str = ""                                # agendador-<máquina>-<pid>
+    iniciado_em: datetime | None = None
 
 
 def montar_recursos_agendador(contexto: Any, *, relogio_replay: Relogio | None = None) -> RecursosAgendador:
@@ -105,7 +116,13 @@ def montar_recursos_agendador(contexto: Any, *, relogio_replay: Relogio | None =
     return RecursosAgendador(
         contexto=contexto,
         replay=ReplayService(repos, relogio=relogio_replay, regras=getattr(contexto, "regras", None)),
-        fila=repos.tarefas, relogio=relogio, prazo_abandono=timedelta(seconds=prazo))
+        fila=repos.tarefas, relogio=relogio, prazo_abandono=timedelta(seconds=prazo),
+        heartbeats=getattr(repos, "heartbeats", None), instancia=identificador_agendador(), iniciado_em=relogio())
+
+
+def identificador_agendador() -> str:
+    """`agendador-<máquina>-<pid>`: a instância do agendador em `process_heartbeats`."""
+    return f"agendador-{socket.gethostname()}-{os.getpid()}"
 
 
 def registrar_liberacoes(recursos: RecursosAgendador) -> list[str]:
@@ -118,7 +135,25 @@ def reconciliar_tarefas(recursos: RecursosAgendador) -> list[str]:
     agora = recursos.relogio()
     if not isinstance(agora, datetime) or agora.utcoffset() is None:
         raise ValueError("o relógio do contexto deve devolver datetime com timezone")
-    return recursos.fila.recover_abandoned(agora, recursos.prazo_abandono)
+    ids = recursos.fila.recover_abandoned(agora, recursos.prazo_abandono)
+    for tarefa_id in ids:
+        log.warning("tarefa abandonada reconciliada", extra={
+            "evento": "tarefa.abandonada", "tarefa_id": tarefa_id,
+            "prazo_abandono_s": recursos.prazo_abandono.total_seconds()})
+    return ids
+
+
+def registrar_sinal_de_vida(recursos: RecursosAgendador) -> list[str]:
+    """Rotina `sinal_de_vida` (TOP-15): heartbeat do agendador em `process_heartbeats`. Não registra tarefa: devolve
+    sempre a lista vazia (sem `repos.heartbeats`, não faz nada)."""
+    if recursos.heartbeats is None:
+        return []
+    agora = recursos.relogio()
+    if not isinstance(agora, datetime) or agora.utcoffset() is None:
+        raise ValueError("o relógio do contexto deve devolver datetime com timezone")
+    recursos.heartbeats.beat(COMPONENTE_AGENDADOR, recursos.instancia, agora, pid=os.getpid(),
+                             host=socket.gethostname(), iniciado_em=recursos.iniciado_em or agora)
+    return []
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -133,6 +168,7 @@ class Rotina:
 ROTINAS: tuple[Rotina, ...] = (
     Rotina(nome="liberacao_replay", intervalo=timedelta(seconds=1), funcao=registrar_liberacoes),      # DEC-041
     Rotina(nome="reconciliar_tarefas", intervalo=timedelta(seconds=30), funcao=reconciliar_tarefas),   # CA-041
+    Rotina(nome="sinal_de_vida", intervalo=timedelta(seconds=5), funcao=registrar_sinal_de_vida),      # TOP-15
 )
 
 
@@ -329,12 +365,18 @@ def montar_pela_raiz(config: Configuracao) -> MontagemAgendador:
 
 
 def main(*, ambiente=None, arquivo_env: Path | None = None,
-         montar: Callable[[Configuracao], MontagemAgendador] | None = None) -> int:
-    """`python -B -m src.tasks.scheduler`: configuração do processo -> trava e contexto (`montar`) -> `executar`."""
+         montar: Callable[[Configuracao], MontagemAgendador] | None = None, configurar_log: bool = False) -> int:
+    """`python -B -m src.tasks.scheduler`: configuração do processo -> logs (`configurar_log`) -> trava e contexto
+    (`montar`) -> `executar`. `configurar_log=True` (o ponto de entrada): JSON por linha no stdout e em
+    `AQUAGRAPH_DIR_DADOS/logs/agendador-<pid>.log` (TOP-15)."""
     try:
         config = carregar_configuracao(ambiente, arquivo_env)
+        if configurar_log:
+            configurar_logs(COMPONENTE_AGENDADOR, diretorio_logs=Path(config.dir_dados) / "logs",
+                            nivel=config.log.nivel, formato=config.log.formato)
+            logging.getLogger("apscheduler").setLevel(logging.WARNING)
         trava, montar_contexto = (montar or montar_pela_raiz)(config)
-    except (ValueError, TypeError, NotImplementedError) as erro:
+    except (ValueError, TypeError, NotImplementedError, OSError) as erro:
         print(f"erro: {erro}", file=sys.stderr)
         return SAIDA_ERRO
     try:
@@ -351,6 +393,4 @@ def main(*, ambiente=None, arquivo_env: Path | None = None,
 
 
 if __name__ == "__main__":
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
-    logging.getLogger("apscheduler").setLevel(logging.WARNING)
-    sys.exit(main())
+    sys.exit(main(configurar_log=True))

@@ -8,7 +8,7 @@ daqui; nenhum outro módulo de `src/` importa este (teste de arquitetura).
 Estado desta fatia:
 - perfil `memoria` (`AQUAGRAPH_PERSISTENCIA=memoria`; T00-18): `RepositoriosMemoria`, vazio ao nascer;
 - perfil `postgres` (TOP-06.d; só o que o worker, o agendador e o filho do executor usam): `RepositoriosPostgres`
-  com preparações, replay, leitura do replay, fila e artefatos sobre **um** engine do processo (`criar_engine` da
+  com preparações, replay, leitura do replay, fila, artefatos e sinais de vida (TOP-15) sobre **um** engine do processo (`criar_engine` da
   `ConfiguracaoBanco`, com o `papel` do processo e o `application_name` de `aplicacao`). Ainda não há
   `EntityRepository` PostgreSQL nem `transacao()` que abranja vários repositórios (cada repositório PostgreSQL abre
   a própria transação): os dois entram na TOP-08 e, até lá, levantam `NotImplementedError`, sem cair para memória
@@ -66,7 +66,7 @@ class RepositoriosPostgres:
 
     def __init__(self, engine: Any) -> None:
         from src.persistence.postgres.replay import PreparacoesPostgres, ReplayLeituraPostgres, ReplayPostgres
-        from src.persistence.postgres.tarefas import ArtefatosPostgres, TarefasPostgres
+        from src.persistence.postgres.tarefas import ArtefatosPostgres, HeartbeatsPostgres, TarefasPostgres
 
         self.engine = engine
         self.entidades = _NaoMontado("EntityRepository", "TOP-08")
@@ -75,6 +75,7 @@ class RepositoriosPostgres:
         self.replay_leitura = ReplayLeituraPostgres(engine)
         self.tarefas = TarefasPostgres(engine)
         self.artefatos = ArtefatosPostgres(engine)
+        self.heartbeats = HeartbeatsPostgres(engine)                 # TOP-15: process_heartbeats / v_status_sistema
 
     def transacao(self):
         raise NotImplementedError("transação entre repositórios PostgreSQL ainda não existe: entra na TOP-08 "

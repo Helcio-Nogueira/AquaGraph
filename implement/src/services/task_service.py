@@ -13,6 +13,9 @@ Ponto único de registro e consulta de tarefas para a UI, o agendador, o worker 
 
 A reivindicação, o heartbeat, a conclusão, a falha e a reconciliação de abandonadas são do worker e do agendador
 (TOP-06), direto na porta.
+
+Log (cap. 2 §2.7.3; TOP-15): `tarefa.enfileirada` quando a tarefa é nova; `tarefa.repetida` quando a chave já estava
+registrada.
 """
 
 from collections.abc import Mapping
@@ -69,7 +72,7 @@ class TaskService:
             limite_tentativas=self._limite_tentativas if limite_tentativas is None else limite_tentativas)
         registrada, criada = self._repos.tarefas.enqueue(tarefa, limite_execucao_s=self._limites_s.get(tipo))
         log.info("tarefa registrada" if criada else "tarefa já registrada (mesma chave)", extra={
-            "evento": "tarefa.registrada" if criada else "tarefa.repetida", "tarefa_id": registrada.id,
+            "evento": "tarefa.enfileirada" if criada else "tarefa.repetida", "tarefa_id": registrada.id,
             "tipo": registrada.tipo, "chave_idempotencia": registrada.chave_idempotencia})
         return registrada, criada
 

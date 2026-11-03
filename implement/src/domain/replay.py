@@ -15,7 +15,9 @@ v1/v2 (`contracts/README.md` §2): espelham colunas de `replay_runs`, `replay_re
 - Exceções de domínio: ID repetido (CA-052), segunda execução ativa (DEC-042, item 4), execução ou
   preparação inexistente e conflito de `revision` (controle otimista).
 
-O `EstadoOperacionalDTO` (faixa: replay + processamento) entra na TOP-15 (cap. 2 §2.2.3).
+- `EstadoOperacionalDTO` (TOP-15; cap. 2 §2.2.3, §2.5.3 e §2.7.3; CA-042): o que a faixa da Tela 1 consulta a cada
+  1 s — a reprodução de referência (estado, cursor, total, instante simulado) e o **processamento** (`ativo` ou
+  `indisponivel`, decidido no serviço pelo heartbeat do worker × `[operacao] worker_sem_sinal_s`).
 """
 
 from dataclasses import dataclass
@@ -97,6 +99,60 @@ class ResultadoLigacaoLiberado:
     velocidade_ms: float | None              # bomba: None (vazio), nunca zero
     perda_carga_m: float
     estado_codigo: int
+
+
+PROCESSAMENTO = ("ativo", "indisponivel")
+"""Estado do processamento na faixa (cap. 2 §2.7.3): `indisponivel` = nenhum worker deu sinal dentro do limiar."""
+
+
+@dataclass(frozen=True, kw_only=True)
+class EstadoOperacionalDTO:
+    """Estado operacional da reprodução para a faixa (`ReplayService.estado_operacional`; TOP-15; CA-042).
+
+    `replay`: a reprodução de referência (`v_replay_ativo`), ou None sem nenhuma execução. `processamento`:
+    `ativo` se o sinal mais recente de um worker tem no máximo `limite_sem_sinal_s`; senão `indisponivel` — e a UI
+    mostra estado de falha, não "sem alertas" (CA-042). `segundos_sem_sinal`: idade desse sinal em `consultado_em`
+    (None = nenhum worker jamais deu sinal).
+    """
+
+    replay: EstadoReproducao | None
+    processamento: str
+    segundos_sem_sinal: float | None
+    limite_sem_sinal_s: float
+    consultado_em: datetime
+
+    def __post_init__(self) -> None:
+        if self.processamento not in PROCESSAMENTO:
+            raise ValueError(f"processamento fora de {PROCESSAMENTO}: {self.processamento!r}")
+        if self.replay is not None and not isinstance(self.replay, EstadoReproducao):
+            raise TypeError("replay deve ser EstadoReproducao ou None")
+        if isinstance(self.limite_sem_sinal_s, bool) or not isinstance(self.limite_sem_sinal_s, (int, float))                 or self.limite_sem_sinal_s <= 0:
+            raise ValueError("limite_sem_sinal_s deve ser positivo")
+        if self.segundos_sem_sinal is not None and (
+                isinstance(self.segundos_sem_sinal, bool) or not isinstance(self.segundos_sem_sinal, (int, float))
+                or self.segundos_sem_sinal < 0):
+            raise ValueError("segundos_sem_sinal deve ser None ou número não negativo")
+        ativo = self.segundos_sem_sinal is not None and self.segundos_sem_sinal <= self.limite_sem_sinal_s
+        if (self.processamento == "ativo") != ativo:
+            raise ValueError("processamento incoerente com segundos_sem_sinal e o limite")
+        if not isinstance(self.consultado_em, datetime) or self.consultado_em.utcoffset() is None:
+            raise ValueError("consultado_em deve ser datetime com timezone")
+
+    @property
+    def estado_replay(self) -> str | None:
+        return None if self.replay is None else self.replay.state
+
+    @property
+    def cursor(self) -> int:
+        return -1 if self.replay is None else self.replay.cursor
+
+    @property
+    def total(self) -> int:
+        return 0 if self.replay is None else self.replay.sample_count
+
+    @property
+    def instante_simulado(self) -> datetime | None:
+        return None if self.replay is None else self.replay.instante_simulado_cursor
 
 
 class ReproducaoInexistente(LookupError):

@@ -24,6 +24,11 @@ Os instantes vêm do chamador (`agora`, com timezone), como na memória.
 
 `ArtefatosPostgres` — `ArtifactRepository`: INSERT append-only; PK ou UNIQUE (`sha256`, `localizacao`) repetidos
 (SQLSTATE 23505) -> `ArtefatoJaRegistrado`, sem efeito.
+
+`HeartbeatsPostgres` — `HeartbeatRepository` (TOP-15; cap. 2 §2.6.3 e §2.7.3): `beat` é um
+`INSERT … ON CONFLICT (componente, instancia) DO UPDATE` em `process_heartbeats` (papel `aquagraph_worker`), com
+`visto_em` = o `agora` do processo que envia o sinal; `status` lê a view `v_status_sistema` (revisão `0002a`), que o
+login do Web App também lê — a tabela-base fica fora do alcance dele (cap. 2 §2.6.4).
 """
 
 from collections.abc import Mapping
@@ -38,7 +43,7 @@ from src.domain import tarefas as fila
 from src.domain.tarefas import (
     AnalysisArtifact, AnalyticalTask, ArtefatoJaRegistrado, EventoTarefa, TarefaInexistente, TarefaJaRegistrada,
 )
-from src.persistence.ports import conferir_limite_execucao, conferir_tipos
+from src.persistence.ports import SinalProcesso, conferir_limite_execucao, conferir_tipos
 from src.persistence.postgres import tabelas
 
 
@@ -48,6 +53,7 @@ CHAVE_PRIMARIA_TAREFAS = "analytical_tasks_pkey"
 _T = tabelas.analytical_tasks
 _E = tabelas.analytical_task_events
 _A = tabelas.analysis_artifacts
+_H = tabelas.process_heartbeats
 _CAMPOS_TAREFA = tuple(campo for campo in _T.c.keys() if campo != "limite_execucao_s")
 
 
@@ -236,3 +242,31 @@ class ArtefatosPostgres:
         with self._engine.connect() as conexao:
             linha = conexao.execute(sa.select(_A).where(_A.c.id == artefato_id)).mappings().one_or_none()
         return None if linha is None else AnalysisArtifact(**linha)
+
+
+class HeartbeatsPostgres:
+    """`HeartbeatRepository` sobre o PostgreSQL: grava em `process_heartbeats` (`aquagraph_worker`) e lê pela view
+    `v_status_sistema` (também pelo login do Web App)."""
+
+    STATUS = sa.text("SELECT componente, instancia, pid, host, iniciado_em, visto_em, versao_codigo "
+                     "FROM v_status_sistema ORDER BY componente, instancia")
+
+    def __init__(self, engine: Engine) -> None:
+        self._engine = _exigir_engine(engine)
+
+    def beat(self, componente: str, instancia: str, agora: datetime, *, pid: int, host: str,
+             iniciado_em: datetime, versao_codigo: str | None = None) -> None:
+        sinal = SinalProcesso(componente=componente, instancia=instancia, pid=pid, host=host,
+                              iniciado_em=iniciado_em, visto_em=agora, versao_codigo=versao_codigo)
+        valores = {campo: getattr(sinal, campo) for campo in _H.c.keys()}
+        comando = pg_insert(_H).values(**valores)
+        comando = comando.on_conflict_do_update(
+            index_elements=[_H.c.componente, _H.c.instancia],
+            set_={campo: comando.excluded[campo] for campo in ("pid", "host", "iniciado_em", "visto_em",
+                                                                "versao_codigo")})
+        with self._engine.connect() as conexao, conexao.begin():
+            conexao.execute(comando)
+
+    def status(self) -> list[SinalProcesso]:
+        with self._engine.connect() as conexao:
+            return [SinalProcesso(**linha) for linha in conexao.execute(self.STATUS).mappings()]

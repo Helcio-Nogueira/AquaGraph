@@ -163,9 +163,12 @@ class FilaTarefasPostgresTests(ContratoFilaTarefas, CasoPostgres):
 
     @rastreia("RNF-009", "TOP-01")
     def test_pg_revisao_0002_sobre_a_0001a_cabeca_unica_e_objetos_criados(self):
-        cabecas = ScriptDirectory.from_config(config_alembic(self.banco, self.schema)).get_heads()
-        revisao = ScriptDirectory.from_config(config_alembic(self.banco, self.schema)).get_revision("0002")
-        self.assertEqual((cabecas, revisao.down_revision), (["0002"], "0001a"))
+        scripts = ScriptDirectory.from_config(config_alembic(self.banco, self.schema))
+        cabecas = scripts.get_heads()
+        revisao = scripts.get_revision("0002")
+        self.assertEqual((len(cabecas), revisao.down_revision), (1, "0001a"))
+        # Desde a TOP-15 a cabeça é a 0002a (v_status_sistema), que revisa a 0002.
+        self.assertIn("0002", {r.revision for r in scripts.iterate_revisions(cabecas[0], "base")})
         with self.novo_engine().connect() as conexao:
             versao = conexao.execute(sa.text(f'SELECT version_num FROM "{self.schema}".alembic_version')).scalars().all()
             tabelas = set(conexao.execute(sa.text(
@@ -173,7 +176,7 @@ class FilaTarefasPostgresTests(ContratoFilaTarefas, CasoPostgres):
             indices = set(conexao.execute(sa.text(
                 "SELECT indexname FROM pg_indexes WHERE schemaname = current_schema() "
                 "AND tablename = ANY(:t)"), {"t": list(TABELAS_0002)}).scalars())
-        self.assertEqual(versao, ["0002"])
+        self.assertEqual(versao, cabecas)
         self.assertLessEqual(set(TABELAS_0002), tabelas)
         self.assertLessEqual({"analytical_tasks_fila", "analytical_tasks_executando", "analysis_artifacts_execucao",
                               "analytical_tasks_chave_idempotencia_key"}, indices)

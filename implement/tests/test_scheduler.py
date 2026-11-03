@@ -231,13 +231,16 @@ class AgendadorMemoriaTests(ApoioAgendador, unittest.TestCase):
     # -- rotinas -------------------------------------------------------------------------------
 
     def test_agendador_rotinas_liberacao_1s_e_reconciliacao_30s_com_instancia_unica_e_coalesce(self):
+        # TOP-15: mais a rotina `sinal_de_vida` (heartbeat do agendador a cada 5 s; test_observabilidade).
         self.assertEqual([(rotina.nome, rotina.intervalo) for rotina in ROTINAS],
-                         [("liberacao_replay", timedelta(seconds=1)), ("reconciliar_tarefas", timedelta(seconds=30))])
+                         [("liberacao_replay", timedelta(seconds=1)), ("reconciliar_tarefas", timedelta(seconds=30)),
+                          ("sinal_de_vida", timedelta(seconds=5))])
         with self.em_thread() as rodando:
             jobs = {job.id: job for job in rodando.agendador.get_jobs()}
-            self.assertEqual(set(jobs), {"liberacao_replay", "reconciliar_tarefas"})
+            self.assertEqual(set(jobs), {"liberacao_replay", "reconciliar_tarefas", "sinal_de_vida"})
             self.assertEqual(jobs["liberacao_replay"].trigger.interval, timedelta(seconds=1))
             self.assertEqual(jobs["reconciliar_tarefas"].trigger.interval, timedelta(seconds=30))
+            self.assertEqual(jobs["sinal_de_vida"].trigger.interval, timedelta(seconds=5))
             for job in jobs.values():
                 self.assertEqual((job.max_instances, job.coalesce, job.misfire_grace_time), (1, True, None))
             self.assertEqual(type(rodando.agendador).__name__, "BlockingScheduler")

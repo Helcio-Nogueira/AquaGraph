@@ -1,4 +1,4 @@
-"""TOP-06.a e TOP-06.b (cap. 2 §2.5.6, §2.6.7, §2.7.3 e §2.9, R1): executores da tarefa **pesada** do worker.
+"""TOP-06.a, TOP-06.b e TOP-15 (cap. 2 §2.5.6, §2.6.7, §2.7.3 e §2.9, R1): executores da tarefa **pesada** do worker.
 
 - `Executor` (protocolo): `iniciar(tarefa)`, `consultar() -> EstadoExecucao` e `interromper()`. O worker inicia no
   máximo uma tarefa pesada por vez e a acompanha a cada ciclo (heartbeat, limite de execução, conclusão ou falha).
@@ -10,7 +10,9 @@
   processo e raiz de composição com o papel `aquagraph_worker`), lê a tarefa pela porta (`repos.tarefas.get`),
   executa o handler (o efeito é persistido pelo handler, no filho) e devolve o `EstadoExecucao` pelo `Pipe`; quem
   grava `complete`/`fail` na fila é o worker, no processo principal. O filho grava log no **próprio arquivo**,
-  `<diretorio_logs>/worker-filho-<pid>.log`, nunca no do pai (cap. 2 §2.7.3). `interromper()` (o worker o chama
+  `<diretorio_logs>/worker-filho-<pid>.log`, nunca no do pai (cap. 2 §2.7.3), em JSON por linha e sem segredos
+  (`configurar_logs("worker-filho", …)` de `src/observabilidade.py`, TOP-15; só no arquivo, não no stdout). O
+  contexto do filho usa o pool 1/1 (DEC-026, item 6) e o `application_name` `aquagraph-worker-filho`. `interromper()` (o worker o chama
   quando o limite de execução estoura ou a posse da tarefa se perde) faz `terminate()` — e `kill()` se o filho não
   sair no prazo — e sobe um filho novo; o mesmo acontece quando o filho cai durante uma tarefa (a tarefa falha de
   forma temporária, com nova tentativa). Evento `executor.filho_reiniciado` no log do pai.
@@ -22,16 +24,14 @@ com o relógio dele, e não pelo executor.
 """
 
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
-from datetime import datetime, timezone
-import json
+from dataclasses import dataclass, replace
 import logging
 import multiprocessing
-import os
 from pathlib import Path
 from typing import Literal, Protocol, runtime_checkable
 
 from src.domain.tarefas import AnalyticalTask
+from src.observabilidade import COMPONENTE_FILHO, arquivo_de_log, configurar_logs
 from src.tasks.handlers import HANDLERS, ErroDefinitivo, Handler, RecursosTarefas, ResultadoTarefa, montar_recursos
 
 
@@ -141,6 +141,10 @@ class InlineExecutor:
 
 PAPEL_FILHO = "aquagraph_worker"
 """Papel PostgreSQL do processo filho, o mesmo do worker (cap. 2 §2.1 e §2.6.4; DEC-026)."""
+APLICACAO_FILHO = "aquagraph-worker-filho"
+"""`application_name` das conexões do filho."""
+POOL_FILHO = (1, 1)
+"""Pool do filho (tamanho, extra): 1/1 (DEC-026, item 6; `ORCAMENTO_CONEXOES["filho"] = 2`)."""
 PRAZO_ENCERRAMENTO_S = 5.0
 """Espera por um filho que recebeu `terminate()` (ou o pedido de parada) antes do `kill()`."""
 
@@ -164,45 +168,19 @@ def recursos_do_filho(ambiente: Mapping[str, str] | None = None,
     if config.persistencia != "postgres":
         raise RuntimeError(f"o processo filho exige persistência compartilhada (perfil postgres), não "
                            f"{config.persistencia!r}: no perfil memoria use o InlineExecutor (cap. 2 §2.6.7)")
-    return montar_recursos(criar_contexto(config, papel=PAPEL_FILHO)), HANDLERS
+    banco = replace(config.banco, pool_tamanho=POOL_FILHO[0], pool_extra=POOL_FILHO[1])
+    contexto = criar_contexto(replace(config, banco=banco), papel=PAPEL_FILHO, aplicacao=APLICACAO_FILHO)
+    return montar_recursos(contexto), HANDLERS
 
 
 def arquivo_log_do_filho(diretorio_logs: Path | str, pid: int) -> Path:
     """`<diretorio_logs>/worker-filho-<pid>.log` (cap. 2 §2.7.3: um arquivo por processo)."""
-    return Path(diretorio_logs) / f"worker-filho-{pid}.log"
-
-
-class _LinhaJson(logging.Formatter):
-    """Uma linha JSON por registro, com os campos do cap. 2 §2.7.3 que o filho conhece (até a TOP-15 trazer o
-    `configurar_logs` comum)."""
-
-    CAMPOS = ("evento", "tarefa_id", "tipo", "situacao", "erro")
-
-    def format(self, registro: logging.LogRecord) -> str:
-        instante = datetime.fromtimestamp(registro.created, timezone.utc).isoformat(timespec="milliseconds")
-        linha = {"ts": instante.replace("+00:00", "Z"), "nivel": registro.levelname, "componente": "worker-filho",
-                 "pid": registro.process, "mensagem": registro.getMessage()}
-        for campo in self.CAMPOS:
-            valor = getattr(registro, campo, None)
-            if valor is not None:
-                linha[campo] = valor
-        if registro.exc_info:
-            linha["excecao"] = self.formatException(registro.exc_info)
-        return json.dumps(linha, ensure_ascii=False, default=str)
+    return arquivo_de_log(diretorio_logs, COMPONENTE_FILHO, pid)
 
 
 def _configurar_log_do_filho(diretorio_logs: str) -> logging.Logger:
-    """O logger `aquagraph` do filho grava só no arquivo do filho (nada vai para o arquivo do pai)."""
-    diretorio = Path(diretorio_logs)
-    diretorio.mkdir(parents=True, exist_ok=True)
-    manipulador = logging.FileHandler(arquivo_log_do_filho(diretorio, os.getpid()), encoding="utf-8")
-    manipulador.setFormatter(_LinhaJson())
-    raiz = logging.getLogger("aquagraph")
-    for antigo in list(raiz.handlers):
-        raiz.removeHandler(antigo)
-    raiz.addHandler(manipulador)
-    raiz.setLevel(logging.INFO)
-    raiz.propagate = False
+    """Os logs do filho vão só para o arquivo dele, em JSON por linha (nada vai para o arquivo do pai)."""
+    configurar_logs(COMPONENTE_FILHO, diretorio_logs=diretorio_logs, stdout=False)
     return logging.getLogger("aquagraph.worker.filho")
 
 
@@ -375,10 +353,10 @@ class SubprocessExecutor:
         filho.close()                                            # só o filho fica com a outra ponta: EOF se ele cair
         self._processo, self._conexao = processo, pai
         if motivo is None:
-            log.info("filho iniciado", extra={"evento": "executor.filho_iniciado", "pid": processo.pid})
+            log.info("filho iniciado", extra={"evento": "executor.filho_iniciado", "pid_filho": processo.pid})
             return
         self.reinicios += 1
-        log.warning("filho reiniciado", extra={"evento": "executor.filho_reiniciado", "pid": processo.pid,
+        log.warning("filho reiniciado", extra={"evento": "executor.filho_reiniciado", "pid_filho": processo.pid,
                                                "motivo": motivo})
 
     def _parar_processo(self) -> None:

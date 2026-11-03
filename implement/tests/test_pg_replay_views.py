@@ -69,6 +69,7 @@ VIEWS = (
     "v_replay_estado", "v_replay_ativo", "v_amostras_liberadas", "v_resultados_nos_liberados",
     "v_resultados_ligacoes_liberados",
 )
+VIEWS_DE_OUTRAS_REVISOES = ("v_status_sistema",)   # 0002a (TOP-15): conferida no test_observabilidade
 PRIVILEGIOS = ("SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE", "REFERENCES", "TRIGGER")
 SEM_PRIVILEGIO = "42501"          # insufficient_privilege
 COLUNA_NEUTRA = {                 # coluna do UPDATE "sem mudança" que o gatilho append-only deve barrar
@@ -231,7 +232,8 @@ class ReplayEsquemaTests(CasoPostgres):
                 "WHERE n.nspname = current_schema() AND p.proname = 'id_canonico'")).all()
         self.assertEqual({nome for nome, tipo in relacoes.items() if tipo == "r"} - set(TABELAS_DE_OUTRAS_REVISOES),
                          set(TABELAS_BASE))
-        self.assertEqual({nome for nome, tipo in relacoes.items() if tipo == "v"}, set(VIEWS))
+        self.assertEqual({nome for nome, tipo in relacoes.items() if tipo == "v"} - set(VIEWS_DE_OUTRAS_REVISOES),
+                         set(VIEWS))
         for view in VIEWS:
             with self.subTest(view=view):
                 self.assertIn("security_barrier=true", opcoes[view])

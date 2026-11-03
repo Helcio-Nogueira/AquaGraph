@@ -32,6 +32,9 @@ das portas de `ports.py`, verificada pelo mixin de contrato de `tests/test_repos
   única faz o papel do `FOR UPDATE [SKIP LOCKED]`: cada operação aplica a transição pura de `src/domain/tarefas.py`
   e grava a tarefa e o evento juntos; chave de idempotência única; eventos e artefatos append-only.
 
+- `HeartbeatsMemoria` (TOP-15): `HeartbeatRepository` em memória — uma linha por `(componente, instancia)`,
+  sobrescrita a cada sinal, como `process_heartbeats` (`INSERT … ON CONFLICT DO UPDATE` no PostgreSQL).
+
 Cada fatia seguinte acrescenta aqui a implementação em memória da porta que criar em `ports.py`.
 """
 
@@ -54,8 +57,8 @@ from src.domain.tarefas import (
 )
 from src.persistence.data_store import DataStore
 from src.persistence.ports import (
-    PROVENIENCIAS, Relogio, Transicao, VersaoEntidade, conferir_limite_execucao, conferir_tipos, conferir_transicao,
-    filtros_leitura, motivo_transicao, tem_efeito,
+    PROVENIENCIAS, Relogio, SinalProcesso, Transicao, VersaoEntidade, conferir_limite_execucao, conferir_tipos,
+    conferir_transicao, filtros_leitura, motivo_transicao, tem_efeito,
 )
 from src.replay.clock import ESTADOS_ATIVOS, ReplayClock
 from src.replay.preparacao import (
@@ -640,6 +643,31 @@ class ArtefatosMemoria:
             return self._artefatos.get(artefato_id)
 
 
+class HeartbeatsMemoria:
+    """`HeartbeatRepository` em memória (TOP-15): uma linha por `(componente, instancia)`, sobrescrita a cada sinal."""
+
+    def __init__(self, trava: threading.RLock) -> None:
+        self._trava = trava
+        self._sinais: dict[tuple[str, str], SinalProcesso] = {}
+
+    def _capturar(self) -> dict[tuple[str, str], SinalProcesso]:
+        return dict(self._sinais)                           # valores imutáveis (dataclass frozen)
+
+    def _restaurar(self, estado: dict[tuple[str, str], SinalProcesso]) -> None:
+        self._sinais = estado
+
+    def beat(self, componente: str, instancia: str, agora: datetime, *, pid: int, host: str,
+             iniciado_em: datetime, versao_codigo: str | None = None) -> None:
+        sinal = SinalProcesso(componente=componente, instancia=instancia, pid=pid, host=host,
+                              iniciado_em=iniciado_em, visto_em=agora, versao_codigo=versao_codigo)
+        with self._trava:
+            self._sinais[(componente, instancia)] = sinal
+
+    def status(self) -> list[SinalProcesso]:
+        with self._trava:
+            return [self._sinais[chave] for chave in sorted(self._sinais)]
+
+
 class RepositoriosMemoria:
     """`Repositorios` em memória (perfil `memoria`; cap. 2 §2.6.7). Cada instância é independente."""
 
@@ -651,12 +679,14 @@ class RepositoriosMemoria:
         self.replay_leitura = ReplayLeituraMemoria(self._trava, self.replay, self.preparacoes)  # sem estado próprio
         self.tarefas = TarefasMemoria(self._trava)
         self.artefatos = ArtefatosMemoria(self._trava)
+        self.heartbeats = HeartbeatsMemoria(self._trava)
 
     @contextmanager
     def transacao(self) -> Iterator["RepositoriosMemoria"]:
         """Bloco transacional: exceção desfaz as escritas do bloco e é propagada."""
         with self._trava:
-            partes = (self.entidades, self.preparacoes, self.replay, self.tarefas, self.artefatos)
+            partes = (self.entidades, self.preparacoes, self.replay, self.tarefas, self.artefatos,
+                      self.heartbeats)
             estado = [parte._capturar() for parte in partes]
             try:
                 yield self

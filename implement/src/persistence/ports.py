@@ -8,8 +8,8 @@ módulo; as implementações (`memory.py`, `postgres/*`) são escolhidas pela ra
 Estado: existem `EntityRepository` (entidades contratuais com histórico append-only; T00-18),
 `PreparationRepository` (preparações hidráulicas validadas, append-only; TNET3-08), `ReplayRepository`
 (escrita transacional do replay; TNET3-09), `ReplayReadRepository` (leitura restrita ao cursor; TNET3-10),
-`TaskRepository` e `ArtifactRepository` (fila persistente e metadados de artefato; TOP-01) e o agregado
-`Repositorios` com `transacao()`. As demais portas do cap. 2 §2.5.1
+`TaskRepository` e `ArtifactRepository` (fila persistente e metadados de artefato; TOP-01), `HeartbeatRepository`
+(sinais de vida dos processos, `process_heartbeats`; TOP-15) e o agregado `Repositorios` com `transacao()`. As demais portas do cap. 2 §2.5.1
 dependem de tipos que ainda não existem no domínio e entram com a fatia que cria esses tipos,
 estendendo este módulo, `memory.py` e o mixin de `tests/test_repositorios_memoria.py`:
 
@@ -24,7 +24,7 @@ estendendo este módulo, `memory.py` e o mixin de `tests/test_repositorios_memor
 | `MappingRepository`          | `mapeamentos`              | TOP-08.c                                         |
 | `NetworkElementRepository`   | `elementos`                | TOP-08.a                                         |
 | `ScenarioRunRepository`      | `cenarios`                 | T05-09 (`src/domain/hidraulica.py`, T05-01)      |
-| `HeartbeatRepository`        | `heartbeats`               | TOP-15                                           |
+| `HeartbeatRepository`        | `heartbeats`               | TOP-15 (`SinalProcesso`) — **feita**             |
 
 Semântica comum (vale para toda implementação; o mixin de contrato verifica):
 - Datas são `datetime` **com timezone**. O relógio é injetado (`Relogio`), nunca lido do sistema
@@ -398,6 +398,59 @@ def conferir_limite_execucao(limite_execucao_s: object) -> int | None:
     return limite_execucao_s
 
 
+@dataclass(frozen=True, kw_only=True)
+class SinalProcesso:
+    """Último sinal de vida de um processo (`process_heartbeats`; cap. 2 §2.6.3 e §2.7.3; TOP-15).
+
+    `componente` (`worker`, `agendador`) e `instancia` (ex.: `worker-<máquina>-<pid>`) formam a chave; `visto_em` é o
+    instante do último sinal, do relógio do processo que o enviou (com timezone).
+    """
+
+    componente: str
+    instancia: str
+    pid: int
+    host: str
+    iniciado_em: datetime
+    visto_em: datetime
+    versao_codigo: str | None = None
+
+    def __post_init__(self) -> None:
+        for nome in ("componente", "instancia", "host"):
+            valor = getattr(self, nome)
+            if not isinstance(valor, str) or not valor.strip():
+                raise ValueError(f"{nome} deve ser texto não vazio")
+        if type(self.pid) is not int or self.pid <= 0:
+            raise ValueError("pid deve ser inteiro positivo")
+        for nome in ("iniciado_em", "visto_em"):
+            valor = getattr(self, nome)
+            if not isinstance(valor, datetime) or valor.utcoffset() is None:
+                raise ValueError(f"{nome} deve ser datetime com timezone")
+        if self.versao_codigo is not None and (not isinstance(self.versao_codigo, str)
+                                               or not self.versao_codigo.strip()):
+            raise ValueError("versao_codigo deve ser None ou texto não vazio")
+
+
+@runtime_checkable
+class HeartbeatRepository(Protocol):
+    """Sinais de vida dos processos (`process_heartbeats` e a view `v_status_sistema`; cap. 2 §2.5.1, §2.6.3 e
+    §2.7.3; CA-042). O worker e o agendador enviam um sinal a cada `heartbeat_s` (5 s); o limiar de "sem sinal" fica
+    no serviço (`ReplayService.estado_operacional`, `[operacao] worker_sem_sinal_s`), não aqui nem na UI.
+
+    Mutável (uma linha por `(componente, instancia)`, sobrescrita a cada sinal). No PostgreSQL, `beat` grava na
+    tabela (papel `aquagraph_worker`) e `status` lê a view `v_status_sistema`, que o login do Web App também lê.
+    """
+
+    def beat(self, componente: str, instancia: str, agora: datetime, *, pid: int, host: str,
+             iniciado_em: datetime, versao_codigo: str | None = None) -> None:
+        """Registra (ou atualiza) o sinal de vida do processo, com `visto_em = agora`. Valores inválidos
+        (texto vazio, pid não positivo, instante sem timezone) -> ValueError, sem efeito."""
+        ...
+
+    def status(self) -> list[SinalProcesso]:
+        """Os sinais de todos os processos, por `(componente, instancia)`; lista vazia se nenhum deu sinal."""
+        ...
+
+
 @runtime_checkable
 class Repositorios(Protocol):
     """Agregado de repositórios de um contexto de aplicação (cap. 2 §2.5.1).
@@ -411,6 +464,7 @@ class Repositorios(Protocol):
     replay_leitura: ReplayReadRepository
     tarefas: TaskRepository
     artefatos: ArtifactRepository
+    heartbeats: HeartbeatRepository
 
     def transacao(self) -> AbstractContextManager["Repositorios"]:
         """Tudo dentro do bloco é uma transação: exceção no bloco desfaz todas as escritas dele."""
