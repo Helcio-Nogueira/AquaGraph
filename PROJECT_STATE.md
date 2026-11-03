@@ -56,17 +56,16 @@ arquivo (§§1–9) é referência detalhada: consulte só o que precisar.
    - `implement/reports/marcos/M2.md`, commit e **push**.
 4. Seguir para o **M3** (`docs/plano/05-marcos.md` §5.6): contrato v2, topologia e mocks.
 
-### Modo de execução a partir de agora: esforço reduzido
+### Modo de execução a partir de agora
 
-Pedido do usuário em 2026-11-03: *"continuaremos com um esforço menor para finalizar o projeto"*.
-- Executar os passos direto na sessão, **sem workflows multiagentes**. Uma verificação por passo: suíte verde
-  (ou os testes do passo, com a suíte completa antes do commit) e o critério "Pronto quando".
-- Continuam valendo: commit atômico por passo, `PROJECT_STATE.md` atualizado, push no fim de cada marco,
-  nada na `main`, regras do `AGENTS.md`.
-- Atualizações deste arquivo **curtas**: §1, a linha do marco na §4 e uma §8 de 5 a 10 linhas. A §7 ganha
-  uma linha curta por sessão.
-- Reduções de escopo possíveis, **só com confirmação do usuário**: F09/M16 (opcional), M15 (artefatos de
-  implantação), F10/M13 (experimental) e as revisões independentes formais dos marcos críticos.
+Em 2026-11-03 o usuário trocou o `/effort` de max para **xhigh** e pediu: *"Faça o resto do projeto, nas
+mesmas métricas anteriores, finalizando com ele"*. O "esforço menor" é o nível de esforço do modelo,
+não o processo.
+- Mesmas métricas dos marcos M0–M2: **executor + revisor adversarial independente por passo** (subagentes),
+  correção até a aprovação e depois commit atômico. Nos marcos críticos (M3, M8, M10, M12), revisão do diff
+  do marco por lentes independentes. Push no fim de cada marco; nada na `main`; regras do `AGENTS.md`.
+- O escopo é o do plano inteiro, até o M16. A instalação do Ollama (F09) continua dependendo de nova
+  confirmação do usuário (DEC-050), e o deploy em VPS continua fora (DEC-053).
 
 ### Verificação ao pausar
 
