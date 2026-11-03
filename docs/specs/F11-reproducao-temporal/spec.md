@@ -4,7 +4,7 @@
 |---|---|
 | **Identificador** | F11 (trilha transversal; prefixo de tarefa **TNET3**, mantido — DEC-041, item 8) |
 | **Nome** | Preparação, persistência e reprodução temporal determinística da Net3 |
-| **Status** | Especificada (TNET3-05, 2026-11-02). Feitas: TNET3-01 (registro retroativo), TNET3-03, TNET3-06, TNET3-07 e TNET3-08. Parciais: TNET3-02 e TNET3-04. Planejadas: TNET3-09…TNET3-12 (`tasks.md`) |
+| **Status** | Especificada (TNET3-05, 2026-11-02). Feitas: TNET3-01 (registro retroativo), TNET3-03, TNET3-04 (M2), TNET3-06, TNET3-07 e TNET3-08. Parcial: TNET3-02. Planejadas: TNET3-09…TNET3-12 (`tasks.md`) |
 | **Responsável** | Simulação e Análise + Dados e Integração (por tarefa, em `tasks.md`) |
 | **Requisitos Relacionados** | **RF-016** (reprodução no tempo simulado), **RF-012** (preparação e experimentos Net3 sem alterar a referência); também RF-014 (CA-040, CA-041), RNF-007, RNF-009, RNF-010, RNF-013, RNF-014 |
 | **Critérios Canônicos** | **CA-019**, **CA-021**; também CA-017 (parte TNET3-02), CA-040 (preparação), CA-041 (parte do replay), CA-051, CA-052 |
@@ -42,7 +42,7 @@ e as análises enxergam é limitado ao **cursor** da reprodução: nenhuma amost
 | Obter, inspecionar e validar o `.inp` Net3 | TNET3-01 | **Feita** (trabalho equivalente, commit `49cd26f`; registro retroativo em `tasks.md` §2) |
 | Manifesto reprodutível e execução experimental controlada | TNET3-02 | **Parcial**: a referência sem alterações está coberta; a execução com alterações vem com o adaptador WNTR (T05-02, M8) |
 | Preparação completa `reference-v1` | TNET3-03 | **Feita** (commit `0e6d380`; `test_hydraulic_preparation.py`, 6 testes) |
-| Núcleo determinístico do relógio | TNET3-04 | **Parcial** (`src/replay/clock.py`, `test_replay_clock.py`, 6 testes); falta reidratação, `falhar`, `encerrar` e parâmetros explícitos (M2) |
+| Núcleo determinístico do relógio | TNET3-04 | Concluída (M2; `src/replay/clock.py` com `reidratar`, `falhar`, `encerrar` e os parâmetros 60/3600 explícitos; `test_replay_clock.py`, 6 testes, e `test_replay_clock_persistencia.py`, 19) |
 | Esta spec, plano e tarefas | TNET3-05 | Esta tarefa (M1) |
 | Padrões seguros dos utilitários Net3 | TNET3-06 | Concluída (M1) |
 | Esquema PostgreSQL do replay | TNET3-07 | Concluída (M1; revisão `0001_replay_temporal`) |
