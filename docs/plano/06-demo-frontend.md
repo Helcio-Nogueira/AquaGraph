@@ -66,3 +66,14 @@ cd implement
 2. REV-M2.b só com B6–B10 (B1–B5 já resolvidos pela DF-02).
 3. FECHA-M2 (demonstração com processos reais, aceite, relatório) e push.
 4. M3 em diante, conforme `docs/plano/05-marcos.md` §5.6, adaptando as tarefas de UI conforme a §6.4.
+
+## 6.6 Encerramento do MF (2026-11-03): atalho visual
+
+A pedido do usuário ("era pra ser só o visual... não é pra demorar"), DF-01..DF-03 foram feitos com o processo completo
+(executor, revisor e commit). O restante — abas Detecta, Localiza e investiga, Prioriza, Aprende e Pendências de
+integração na Tela 1; a Tela 2 (cenários e sensores); o assistente F09 e o `tools/demo.ps1` — foi feito **só como
+visual**. Os dados vêm de conteúdo estático rotulado em `implement/src/ui/vitrine/` (`tela1.py`, `tela2.py`), sem
+interfaces de serviço novas nem revisor independente. A verificação foi feita com os testes de UI, de arquitetura
+e da demo, mais capturas em `implement/reports/evidencias/MF/visual/`. Os passos DF-04..DF-09 da §6.3 ficam
+substituídos por esse atalho. Ao retomar o back-end, cada feature troca a sua parte da vitrine pelo serviço real
+(§6.4) e apaga os dados estáticos correspondentes.

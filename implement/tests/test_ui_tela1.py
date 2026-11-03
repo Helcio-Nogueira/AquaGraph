@@ -259,11 +259,14 @@ class Tela1DemoUITests(CasoUI):
         at = self.rodar(selecao=RefElemento("ocorrencia", "OCO-2026-001"))
         corpo = painel(at)
         for trecho in ("Ocorrência OCO-2026-001", "Anomalia de pressão", "Manual (relato)", "30/10 · 09:00 UTC",
-                       f"{textos.LOCAL_RELATADO} N-15", textos.INVESTIGACAO_EM_BREVE):
+                       f"{textos.LOCAL_RELATADO} N-15"):
             self.assertIn(trecho, corpo)
+        self.assertNotIn(textos.INVESTIGACAO_EM_BREVE, corpo)      # DEC-054: a aba de investigação já está na tela
         botao = at.button(key="ag-acao-detalhe-abrir_investigacao")
-        self.assertTrue(botao.proto.disabled)
+        self.assertFalse(botao.proto.disabled)
         self.assertEqual(botao.label, textos.ACOES["abrir_investigacao"])
+        botao.click().run()
+        self.assertEqual(at.session_state["ag_aba_ciclo"], "Localiza e investiga · Ocorrências")
 
     # -- Reprodução, falhas e perfis -----------------------------------------------------------------------------
 

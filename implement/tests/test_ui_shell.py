@@ -149,8 +149,10 @@ CONTROLES = ("checkbox", "toggle", "radio", "selectbox", "slider", "segmented_co
 """Tipos de widget de controle no `AppTest` (o `st.segmented_control` aparece como `button_group`)."""
 CHAVES_DA_TELA_1 = frozenset({"ag_camada", "ag_sobreposicoes", "ag_busca"})
 """DF-03: os controles da Tela 1 no perfil demo (camada, sobreposições e busca) — nenhum controla a reprodução."""
-ROTULOS_DA_TELA_1 = frozenset({textos.ACOES["abrir_investigacao"]})
-"""DF-03: a ação do banner da Tela 1 (abre o resumo da ocorrência); nenhum botão controla a reprodução."""
+ROTULOS_DA_TELA_1 = frozenset(textos.ACOES[chave] for chave in (
+    "abrir_investigacao", "ver_no_mapa", "investigar_simulador", "registrar_campo"))
+"""DF-03: a ação do banner da Tela 1 (abre o resumo da ocorrência) e as das abas do ciclo (DEC-054: ver no mapa,
+investigar no simulador, registrar resultado de campo); nenhum botão controla a reprodução."""
 ROTULOS_DE_CONTROLE = frozenset(textos.ACOES[chave] for chave in ("pausar", "retomar", "reiniciar"))
 
 
@@ -649,9 +651,11 @@ class CascaDemoUITests(CasoUI):
         self.assertFalse(contexto.config.modo_operador)
         for pagina in (None, PAGINA_TELA_2):
             at = self.rodar(contexto, pagina=pagina)
-            sem_controle_da_reproducao(self, at)                  # DF-03: só os controles do mapa e da busca
-            if pagina == PAGINA_TELA_2:
-                self.assertEqual(list(at.button), [])
+            if pagina == PAGINA_TELA_2:                           # DF-06/DF-07: botões e campos da Tela 2, nenhum
+                self.assertFalse({botao.label for botao in at.button} & ROTULOS_DE_CONTROLE)   # da reprodução
+                self.assertIsNone(bloco_com_chave(at._tree, replay_bar.CHAVE_CONTROLE))
+            else:
+                sem_controle_da_reproducao(self, at)              # DF-03: só os controles do mapa e da busca
             visivel = texto_visivel(at)
             self.assertNotIn(textos.CONTROLE_DEMONSTRACAO, visivel)
             self.assertNotRegex(visivel, r"\b(Iniciar|Pausar|Retomar|Encerrar|Reiniciar)\b")

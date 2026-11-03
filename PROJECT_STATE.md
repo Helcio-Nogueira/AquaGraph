@@ -7,46 +7,67 @@
 
 ---
 
-## ▶ Agora: marco MF — front-end completo em modo demonstração (desde 2026-11-03)
+## ⏹ Encerrado em 2026-11-03: demo visual completa pronta; back-end pausado
 
 O resto deste arquivo (§§1–9) é referência detalhada: consulte só o que precisar.
 
-**Decisão do usuário (2026-11-03, DEC-054):** interromper o back-end e construir **agora o front-end de tudo**,
-para rodar uma demonstração do software completo. O back-end continua depois. Plano do marco:
-[docs/plano/06-demo-frontend.md](docs/plano/06-demo-frontend.md) (passos DF-00…DF-09, cada um com executor,
-revisor independente e um commit).
+### Como rodar a demo
 
-- **Branch** `feature/mvp-aquagraph`. M0 e M1 concluídos e no GitHub (último push `4017682`).
-- **Progresso do MF:** 4/10. DF-00 (plano e DEC-054), DF-01 (interfaces de serviço e perfil `demo`, sem PostgreSQL,
-  worker nem Ollama), DF-02 (componentes, faixa numa linha, B1–B5, painel do operador da demo) e DF-03 (Tela 1: mapa
-  pydeck, camadas, seleção sincronizada, banner + 3 KPIs, painel de detalhes por tipo) feitos. **Próximo: DF-04**,
-  abas Detecta, Localiza e investiga e Pendências de integração (`docs/plano/06-demo-frontend.md` §6.3).
+```powershell
+cd implement
+.\tools\demo.ps1                 # 1 amostra a cada 5 s, painel do operador e assistente ligados
+.\tools\demo.ps1 -SegundosPorAmostra 60 -SemOperador
+```
 
-### Onde o back-end parou (retomar depois do MF)
+Abre `http://127.0.0.1:8501`. Não precisa de PostgreSQL, worker nem Ollama (perfil `demo`, DEC-054).
+Abra sempre pela raiz: o primeiro acesso a frio direto em `/simulacao` mostra o aviso "Page not found" do Streamlit.
 
-- **M2:** passos 1–13 de 14 concluídos (de `ecc63d1` a `cd96b51`, TUI-08), só nesta máquina.
-- **Passo 14 (fechamento) em curso:**
-  - A revisão independente do diff `4017682..cd96b51` achou 17 problemas, todos em
-    `C:\Users\lucas\.aquagraph\revisoes\M2-achados.md`.
-  - A **REV-M2.a** (14a, achados A1–A7: login do Web App, revisão `0002b` da fila, última amostra, lock do
-    agendador, CA-039) foi commitada como `8cc6eba`, com a suíte 689 OK pelo executor.
-  - **A revisão independente da REV-M2.a foi interrompida** a pedido do usuário: revisar esse commit primeiro.
-  - A migração `0002b` já está aplicada no `aquagraph_dev` (schemas `aquagraph` e `aquagraph_capturas`).
-- **Ordem de retomada** (`docs/plano/06-demo-frontend.md` §6.5):
-  1. revisar o `8cc6eba`;
-  2. REV-M2.b só com B6–B10 (B1–B5, de UX, resolvidos na DF-02);
-  3. FECHA-M2 e push;
-  4. M3 em diante, com as tarefas de UI virando integração das telas já prontas (§6.4).
+### O que a demo mostra (marco MF)
 
-### Modo de execução
+- **Tela 1, Monitoramento Operacional:** faixa de reprodução, banner e 3 KPIs, mapa esquemático da Net3
+  (camadas e sobreposições) e painel de detalhes (DF-01..DF-03, com executor, revisor e commit). Também as
+  abas do ciclo: Detecta (alertas e o detector experimental da F10), Localiza e investiga (F04), Prioriza
+  (F07), Aprende (F08, com o diálogo "Registrar Resultado de Campo") e Pendências de integração (F01).
+- **Tela 2, Simulação e Testes:** cenários (F05: criar, executar ou carregar o ilustrativo, ΔP/ΔQ, parecer)
+  e planejamento de sensores (F06), com o contexto da ocorrência vindo da Tela 1.
+- **Assistente F09:** diálogo com respostas pré-definidas e rotuladas, quando ligado.
+- **Origem dos dados:**
+  - Hidráulica real Net3/WNTR (`reference-v1`): selo `Simulado`.
+  - Base sintética da demo: selo `Sintético`.
+  - Abas do ciclo, Tela 2 e assistente: **conteúdo visual estático**, em `implement/src/ui/vitrine/tela1.py` e
+    `tela2.py`, com selos `Sintético`/`ILUSTRATIVO`.
 
-O usuário trocou o `/effort` para **xhigh** e pediu "as mesmas métricas anteriores":
-- **executor + revisor adversarial independente por passo** (subagentes da ferramenta Agent, protocolo em
-  `C:\Users\lucas\.aquagraph\protocolo\`), com correção até a aprovação e depois commit atômico;
-- revisão do diff do marco por lentes independentes nos marcos críticos;
-- push no fim de cada marco; nada na `main`; regras do `AGENTS.md`;
-- a instalação do Ollama (F09 real) depende de nova confirmação do usuário (DEC-050); na demo, o assistente
-  usa respostas pré-definidas rotuladas.
+### Atalho visual (pedido do usuário: "só o visual, não é pra demorar")
+
+As abas da Tela 1, a Tela 2 e o assistente foram feitos só como visual. O processo do marco ficou reduzido:
+- sem serviços nem interfaces novas: os dados vêm da vitrine estática;
+- sem revisor independente;
+- verificação: testes de UI (104 OK), de arquitetura e da demo, mais capturas em repouso em
+  `implement/reports/evidencias/MF/visual/`;
+- os passos DF-04..DF-09 do cap. 6 ficam **substituídos por esse atalho**.
+
+### Como continuar depois (back-end), nesta ordem
+
+1. Revisão independente do commit `8cc6eba` (REV-M2.a), que foi interrompida.
+2. REV-M2.b só com B6–B10 (C:\Users\lucas\.aquagraph\revisoes\M2-achados.md; B1–B5 já resolvidos na DF-02).
+3. FECHA-M2 (demonstração com processos reais, aceite, relatório) e push.
+4. M3 em diante (`docs/plano/05-marcos.md` §5.6). Em cada marco de feature:
+   - a UI já existe: a tarefa de UI vira trocar a vitrine estática pelo serviço real (interfaces do cap. 2
+     §2.5.5) e os selos `ILUSTRATIVO`/`Sintético` pelos rótulos reais (cap. 6 §6.4);
+   - a cada feature ligada, apagar os dados correspondentes de `src/ui/vitrine/`.
+5. Pendências da UI para tratar junto:
+   - sincronizar a paleta do mapa no cap. 4 §4.2.5 (tokens trocados na DF-03);
+   - a constante `textos.INVESTIGACAO_EM_BREVE` ficou sem uso;
+   - registros de campo e cenários criados na demo vivem só na sessão.
+
+### Modo de execução combinado com o usuário
+
+O usuário trocou o `/effort` para **xhigh** e pediu "as mesmas métricas anteriores" no back-end:
+- executor + revisor adversarial independente por passo (subagentes da ferramenta Agent; protocolo em
+  `C:\Users\lucas\.aquagraph\protocolo\`), com commit atômico por passo;
+- revisão do diff do marco nos marcos críticos;
+- push no fim de cada marco; nada na `main`;
+- a instalação do Ollama (F09 real) depende de nova confirmação (DEC-050).
 
 ---
 
@@ -56,10 +77,10 @@ O usuário trocou o `/effort` para **xhigh** e pediu "as mesmas métricas anteri
 |---|---|
 | **Última atualização** | 2026-11-03 |
 | **Branch de trabalho** | `feature/mvp-aquagraph` (base `main` @ `0e6d380`; remoto `origin/feature/mvp-aquagraph` @ `4017682`, push do M1, conferido com `git ls-remote origin`) |
-| **Marco atual** | **MF — front-end completo em modo demonstração** (DEC-054; `docs/plano/06-demo-frontend.md`) · passo 3 (DF-03), 4/10 feitos. Back-end pausado no M2, passo 14 (14a `8cc6eba`, revisão interrompida); M1 push `4017682`; M0 push `7d238b1` |
-| **Passo deste commit** | DF-03 — Tela 1: mapa e detalhes (F02, F03) no perfil demo (`git log --grep DF-03`) |
-| **Hash do passo anterior** | `3a8d7f9` (DF-02) |
-| **Próximo passo exato** | **MF · DF-04** `feat(ui)`: abas Detecta, Localiza e investiga e Pendências de integração (F02, F10, F04, F01), com `OccurrenceInvestigationService`, `LeakDetectionService` e `DataIntegrationService` demo; candidatos no mapa; `Abrir Investigação` real. Critério: `docs/plano/06-demo-frontend.md` §6.3, linha DF-04; cap. 4 §4.6.3 |
+| **Marco atual** | **MF concluído no visual** (DF-01..DF-03 completos; abas da Tela 1, Tela 2 e assistente como vitrine visual estática, a pedido do usuário). Back-end pausado no M2, passo 14 (14a `8cc6eba` com a revisão interrompida) |
+| **Passo deste commit** | VIS-MF: visual completo da demo (abas F10/F04/F07/F08/F01 na Tela 1, Tela 2 F05/F06, assistente F09, `tools/demo.ps1`) |
+| **Hash do passo anterior** | `67279d0` (DF-03) |
+| **Próximo passo exato** | Retomar o back-end: revisão independente do `8cc6eba` (REV-M2.a) → REV-M2.b (B6–B10) → FECHA-M2 + push → M3. Ver o bloco do topo, "Como continuar depois" |
 
 ---
 
@@ -117,7 +138,7 @@ Cuidados conhecidos:
 | M0 | Fundação e governança | ✅ concluído, verificado e integrado (tarefas `Integrada`) | 15/15 | `7d238b1` (FECHA-M0) | `7d238b1` em `origin/feature/mvp-aquagraph` (coordenador, 2026-11-02; `origin/main` = `0e6d380`, sem commits à frente) |
 | M1 | PostgreSQL local e base fixa Net3 persistida | ✅ concluído, verificado e integrado (tarefas `Integrada`) | 9/9 (passo 9 = 9a REV-M1 + 9b FECHA-M1) | `4017682` (FECHA-M1) | `4017682` em `origin/feature/mvp-aquagraph` (coordenador, 2026-11-03; conferido com `git ls-remote origin`; `origin/main` = `0e6d380`, ancestral do HEAD, sem commits à frente) |
 | M2 | Reprodução persistente + primeira fatia de UI | ⏸ pausado no passo 14 (14a `8cc6eba` commitado; revisão dele interrompida) | 13/14 | `8cc6eba` (REV-M2.a, 14a) | — |
-| **MF** | **Front-end completo em modo demonstração (DEC-054, `docs/plano/06-demo-frontend.md`)** | 🟡 em andamento | 4/10 | este (DF-03) | — |
+| **MF** | **Front-end completo em modo demonstração (DEC-054, `docs/plano/06-demo-frontend.md`)** | ✅ visual concluído (DF-01..03 com o processo completo; o resto como vitrine visual) | 4/4 do atalho | este (VIS-MF) | ver §7 |
 | M3 | Contrato v2, topologia e dados demonstrativos | ⚪ | 0/15 | — | — |
 | M4 | F01 — modelo digital integrado | ⚪ | 0/14 | — | — |
 | M5 | Tela 1 v1 (mapa, F02, faixa completa) | ⚪ | 0/14 | — | — |

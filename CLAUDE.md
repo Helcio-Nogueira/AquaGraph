@@ -1,8 +1,8 @@
 # AquaGraph — instruções de sessão
 
-> **Marco atual: MF**, o front-end completo em modo demonstração (DEC-054; [docs/plano/06-demo-frontend.md](docs/plano/06-demo-frontend.md)).
-> O back-end está pausado no M2, passo 14; a ordem de retomada está no §6.5 desse capítulo.
-> Comece pelo bloco do topo do [PROJECT_STATE.md](PROJECT_STATE.md), que diz onde o trabalho está e qual é o próximo passo.
+> **Estado (2026-11-03):** a demo visual completa está pronta (`implement/tools/demo.ps1`, perfil `demo`, DEC-054).
+> O back-end está pausado no M2, passo 14. A ordem de retomada está no bloco do topo do [PROJECT_STATE.md](PROJECT_STATE.md):
+> revisar o `8cc6eba` → REV-M2.b → FECHA-M2 → M3…, trocando a vitrine estática `src/ui/vitrine/` pelos serviços reais.
 
 Antes de qualquer ação:
 

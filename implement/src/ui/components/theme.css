@@ -133,3 +133,10 @@
   font-size:.875rem;font-style:italic}
 .ag-quadrupla{margin-top:6px}
 .ag-secao__selo{margin:0 0 6px 0}
+
+/* Tela 1 — abas do ciclo (demonstração visual, DEC-054): selos em linha e contagens do lote de integração */
+.ag-selos{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin:0}
+.ag-contagens{display:flex;flex-wrap:wrap;gap:8px 32px;margin:4px 0 6px 0}
+.ag-contagem{display:flex;flex-direction:column}
+.ag-contagem__n{font-size:1.4rem;font-weight:700;line-height:1.25;color:var(--ag-t1);font-variant-numeric:tabular-nums}
+.ag-contagem__r{font-size:.75rem;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--ag-t3)}
