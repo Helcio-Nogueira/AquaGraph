@@ -4,7 +4,7 @@
 |---|---|
 | **Identificador** | F11 (trilha transversal; prefixo de tarefa **TNET3**, mantido — DEC-041, item 8) |
 | **Nome** | Preparação, persistência e reprodução temporal determinística da Net3 |
-| **Status** | Especificada (TNET3-05, 2026-11-02). Feitas: TNET3-01 (registro retroativo) e TNET3-03. Parciais: TNET3-02 e TNET3-04. Planejadas: TNET3-06…TNET3-12 (`tasks.md`) |
+| **Status** | Especificada (TNET3-05, 2026-11-02). Feitas: TNET3-01 (registro retroativo), TNET3-03 e TNET3-06. Parciais: TNET3-02 e TNET3-04. Planejadas: TNET3-07…TNET3-12 (`tasks.md`) |
 | **Responsável** | Simulação e Análise + Dados e Integração (por tarefa, em `tasks.md`) |
 | **Requisitos Relacionados** | **RF-016** (reprodução no tempo simulado), **RF-012** (preparação e experimentos Net3 sem alterar a referência); também RF-014 (CA-040, CA-041), RNF-007, RNF-009, RNF-010, RNF-013, RNF-014 |
 | **Critérios Canônicos** | **CA-019**, **CA-021**; também CA-017 (parte TNET3-02), CA-040 (preparação), CA-041 (parte do replay), CA-051, CA-052 |
@@ -44,7 +44,7 @@ e as análises enxergam é limitado ao **cursor** da reprodução: nenhuma amost
 | Preparação completa `reference-v1` | TNET3-03 | **Feita** (commit `0e6d380`; `test_hydraulic_preparation.py`, 6 testes) |
 | Núcleo determinístico do relógio | TNET3-04 | **Parcial** (`src/replay/clock.py`, `test_replay_clock.py`, 6 testes); falta reidratação, `falhar`, `encerrar` e parâmetros explícitos (M2) |
 | Esta spec, plano e tarefas | TNET3-05 | Esta tarefa (M1) |
-| Padrões seguros dos utilitários Net3 | TNET3-06 | Planejada (M1) |
+| Padrões seguros dos utilitários Net3 | TNET3-06 | Concluída (M1) |
 | Esquema PostgreSQL do replay | TNET3-07 | Planejada (M1) |
 | Importação transacional e append-only | TNET3-08 | Planejada (M1) |
 | Serviço transacional do replay | TNET3-09 | Planejada (M2) |
@@ -94,7 +94,8 @@ Os nomes de tabelas e colunas de `contracts/replay-temporal.md`, em inglês, sã
 ### 6.1 Preparação e registro (TNET3-01, TNET3-03, TNET3-08)
 
 1. A referência `.inp` nunca é alterada; cada preparação ou validação grava num **diretório novo**
-   (TNET3-06 torna isso obrigatório também no `validate_net3.py`).
+   (desde a TNET3-06, obrigatório também no `validate_net3.py`: `--output` sem padrão, recusado se já
+   existir, antes de qualquer ação, inclusive `--acquire`).
 2. A preparação usa as opções originais da referência (169 amostras horárias, 0 a 604.800 s), sem
    aleatoriedade (semente `null`), e grava séries completas em SI com a proveniência `simulado`.
 3. A importação (`tools/importar_preparacao.py --preparacao <dir>`) lê o manifesto de preparação,
@@ -192,7 +193,7 @@ Os nomes de tabelas e colunas de `contracts/replay-temporal.md`, em inglês, sã
 | Situação | Tratamento |
 |---|---|
 | `.inp` ausente ou WNTR incompatível | Validação e preparação falham explicitamente e gravam manifesto de erro; nada é declarado executado (CA-017, CA-021) |
-| Diretório de saída já existente | Utilitário recusa; nenhuma evidência é sobrescrita (TNET3-06) |
+| Diretório de saída já existente | Utilitário recusa com saída 2, sem escrever nada e sem executar `--acquire`; nenhuma evidência é sobrescrita (TNET3-06) |
 | Preparação com `status ≠ passed`, hash ou contagem divergente | Importação recusada, rollback total |
 | Reimportação do mesmo ID | Recusada: "preparação já registrada (append-only)", sem efeito (CA-040) |
 | Partida com preparação inválida | A execução nasce em `falhou`, com `erro` |

@@ -2,6 +2,10 @@
 
 Executar no venv aprovado. --acquire copia somente a referência da distribuição
 WNTR 1.5.0 instalada, verificando seu RECORD. Não instala nem baixa dependências.
+
+--output é obrigatório e precisa ser um diretório que ainda não existe; prefira um
+caminho fora do repositório (ex.: %TEMP%). Se ele já existir, o comando recusa antes
+de qualquer ação (inclusive --acquire) e não escreve nada (TNET3-06, DEC-025).
 """
 
 import argparse
@@ -91,9 +95,22 @@ def sections(path):
     return result
 
 
+def recusar_saida_existente(output):
+    """Mensagem de recusa se `output` já existe (diretório ou arquivo); None se é novo."""
+    if output.exists() or output.is_symlink():
+        return (f"Recusado: --output já existe: {output}. Use um diretório novo, de preferência "
+                "fora do repositório (ex.: %TEMP%); nada foi escrito e --acquire não foi executado.")
+    return None
+
+
 def validate(output):
-    # Nunca sobrescrever evidência de execução anterior.
-    output.mkdir(parents=True, exist_ok=False)
+    # Nunca sobrescrever evidência de execução anterior: o diretório é criado aqui,
+    # com exist_ok=False, e só então o manifesto (de sucesso ou de falha) é gravado nele.
+    try:
+        output.mkdir(parents=True, exist_ok=False)
+    except FileExistsError:
+        print(recusar_saida_existente(output) or f"Recusado: --output já existe: {output}", file=sys.stderr, flush=True)
+        return 2
     manifest = {
         "id": "net3-validation-" + uuid.uuid4().hex,
         "created_at_utc": datetime.now(timezone.utc).isoformat(), "status": "running",
@@ -233,11 +250,23 @@ def validate(output):
     return 0 if manifest["status"] == "passed" else 1
 
 
-if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--acquire", action="store_true", help="Copiar referência/licença do WNTR 1.5.0 instalado, validando RECORD")
-    parser.add_argument("--output", type=Path, default=REFERENCE / "validation", help="Diretório novo para evidências")
-    args = parser.parse_args()
+    parser.add_argument("--output", type=Path, required=True,
+                        help="Diretório NOVO para as evidências (obrigatório; recusado se já existir). "
+                             "Prefira um caminho fora do repositório, ex.: %%TEMP%%")
+    args = parser.parse_args(argv)
+    output = args.output.resolve()
+    # A checagem vem antes de --acquire: com saída existente, nada é adquirido nem validado.
+    recusa = recusar_saida_existente(output)
+    if recusa:
+        print(recusa, file=sys.stderr, flush=True)
+        return 2
     if args.acquire:
         acquire()
-    raise SystemExit(validate(args.output.resolve()))
+    return validate(output)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

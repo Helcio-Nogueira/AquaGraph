@@ -9,7 +9,7 @@
 
 | Componente | Arquivo | Situação | Tarefa |
 |---|---|---|---|
-| Utilitário de obtenção e validação da Net3 | `tools/validate_net3.py` | **Existente** (`49cd26f`); padrões seguros pendentes | TNET3-01 (feita), TNET3-06 |
+| Utilitário de obtenção e validação da Net3 | `tools/validate_net3.py` | **Existente** (`49cd26f`); padrões seguros aplicados na TNET3-06 | TNET3-01 (feita), TNET3-06 |
 | Preparação de séries completas | `src/simulation/preparation.py`, `tools/prepare_net3.py` | **Existente** (`0e6d380`); passa a gravar JSON com `newline="\n"` | TNET3-03 (feita), TNET3-08 |
 | Núcleo do relógio | `src/replay/clock.py` (`ReplayClock`) | **Existente**; acréscimos aditivos `reidratar`, `falhar`, `encerrar` e parâmetros explícitos | TNET3-04 |
 | Leitura da preparação validada | `src/replay/preparacao.py` (`PreparacaoValidada`, `carregar_preparacao`) | Novo | TNET3-08 |
