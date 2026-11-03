@@ -32,14 +32,15 @@ Cada funcionalidade possui uma pasta dedicada contendo:
 | **F08** | Registrar resultados de campo | [`F08-registro-campo/`](F08-registro-campo/spec.md) | Aprovada para Execução | RF-008, RNF-003 | **CA-010** |
 | **F09** | Assistente de IA Contextual (LLM Local) | [`F09-assistente-ia/`](F09-assistente-ia/spec.md) | Aprovada para Execução (Pós-MVP) | RF-013, RF-015, RNF-003, RNF-004 | **CA-011**, **CA-012**, **CA-013**, **CA-018**, **CA-045**, **CA-046** |
 | **F10** | Detecção e localização experimental | [`F10-deteccao-localizacao/`](F10-deteccao-localizacao/spec.md) | Especificada; não implementada | RF-009, RF-010, RNF-006 | **CA-014**, **CA-015**, **CA-042**, **CA-049** |
+| **F11** | Reprodução temporal persistente da Net3 (trilha transversal TNET3; DEC-041) | [`F11-reproducao-temporal/`](F11-reproducao-temporal/spec.md) | Especificada (TNET3-05); TNET3-01 e TNET3-03 feitas, TNET3-02 e TNET3-04 parciais | RF-012, RF-016, RNF-007, RNF-013, RNF-014 | **CA-017**, **CA-019**, **CA-021**, **CA-040**, **CA-041**, **CA-051**, **CA-052** |
 
 Numeração de RF e CA conforme a DEC-023 (CA-001 a CA-022 em `docs/validacao.md` §2; CA-037 a CA-054, critérios operacionais, em `docs/validacao.md` §5; RF-016 e RF-017 em `docs/requirements.md` §3.2). As colunas "Requisitos Cobertos" e "Critérios Canônicos" seguem as linhas de RF da matriz `docs/plano/05-marcos.md` §5.7.2: um CA compartilhado entre features aparece em cada feature citada na linha (ex.: CA-042 em F02 e F10; CA-049 em F05, F07 e F10), e os RNF continuam os já listados.
 
-Critérios das trilhas transversais, que ainda não têm spec própria (um CA compartilhado com uma feature aparece também na linha dela, acima):
+Critérios das trilhas transversais (um CA compartilhado com uma feature aparece também na linha dela, acima). Só a TNET3 tem spec própria, a F11, criada na TNET3-05; as demais seguem sem spec:
 
 | Trilha | Requisitos | Critérios | Spec |
 |---|---|---|---|
-| TNET3 — reprodução temporal | RF-012, RF-016 | **CA-017**, **CA-019**, **CA-021**, **CA-040**, **CA-041**, **CA-051**, **CA-052** | `F11-reproducao-temporal/`, a criar na TNET3-05 (DEC-041) |
+| TNET3 — reprodução temporal | RF-012, RF-016 | **CA-017**, **CA-019**, **CA-021**, **CA-040**, **CA-041**, **CA-051**, **CA-052** | [`F11-reproducao-temporal/`](F11-reproducao-temporal/spec.md) (TNET3-05; DEC-041) |
 | TOP — operação, infraestrutura e implantação | RF-014, RF-015, RNF-009…RNF-012 | **CA-037**, **CA-038**, **CA-039**, **CA-041**, **CA-044**, **CA-047**, **CA-048**, **CA-050**, **CA-053**, **CA-054** | `docs/implantacao.md` |
 | TMOCK — dados demonstrativos | RF-001, RF-007 | **CA-022** | `docs/implantacao.md` §5.3 e catálogo de fixtures |
 
