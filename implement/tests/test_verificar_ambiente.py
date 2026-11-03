@@ -20,6 +20,7 @@ DIRETAS_DO_M0 = {
 # Diretas acrescentadas depois do M0, cada uma no commit que a instala e testa (DEC-027).
 DIRETAS_POSTERIORES = {
     "psycopg": "3.3.6", "sqlalchemy": "2.1.6",              # M1, TOP-04
+    "alembic": "1.20.1",                                    # M1, TOP-05
 }
 FORA_DO_LOCK = ("pytest", "pluggy", "iniconfig")
 

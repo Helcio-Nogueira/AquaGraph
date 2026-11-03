@@ -6,17 +6,25 @@ um arquivo único roda com `-p`. Este arquivo não é um teste (o `discover` só
 Conteúdo:
 - `rastreia` — decorador de rastreio (cap. 2 §2.8.3; `docs/testing.md` §7.1) [T00-12];
 - `contexto_memoria()` — `ContextoAplicacao` do perfil `memoria`, isolado do ambiente [T00-18];
-- `fixture()` — resolve uma fixture do catálogo pelo papel `FX-nn` (DEC-037) [T00-18].
+- `fixture()` — resolve uma fixture do catálogo pelo papel `FX-nn` (DEC-037) [T00-18];
+- `CasoPostgres` e auxiliares do PostgreSQL local (`banco_pg`, `motivo_pg_indisponivel`, `pg_disponivel`,
+  `migrar`, `remover_schema`, `contar_conexoes`) — banco `aquagraph_test`, schema temporário por classe,
+  `NullPool` e `dispose()` (cap. 2 §2.6.7; DEC-026, itens 3, 4 e 6) [TOP-05].
 
-`contexto_memoria` e `fixture` importam `src` só quando chamados: o `tools/matriz_ca.py` e o
-`test_matriz_ca` copiam este arquivo para pastas sem `src/`.
+`contexto_memoria`, `fixture` e os auxiliares do PostgreSQL importam `src`, `sqlalchemy` e `alembic` só
+quando chamados: o `tools/matriz_ca.py` e o `test_matriz_ca` copiam este arquivo para pastas sem `src/`.
 """
 
+import dataclasses
 from dataclasses import dataclass
 import json
+import os
 from pathlib import Path
 import re
 import tempfile
+import time
+import unittest
+import uuid
 
 
 PADRAO_ALVO = re.compile(r"(?:CA-\d{3}|RNF-\d{3}|AGENTS-3\.[1-9])")
@@ -143,3 +151,258 @@ def fixture(papel, *, catalogo=None):
     if len(achadas) > 1:
         raise ValueError(f"fixture {papel} repetida em {caminho}")
     return json.loads(json.dumps(achadas[0]))
+
+
+# --------------------------------------------------------------------------------------------------
+# PostgreSQL local: banco de teste isolado e CasoPostgres (TOP-05; cap. 2 §2.6.7; DEC-026, itens 3, 4 e 6)
+#
+# - Configuração pelo `runtime.json` da instância e pelo `pgpass-processos.conf` (gravado por
+#   `postgres_dev.ps1 -Action PrepararAcessos`), ambos em `%LOCALAPPDATA%\AquaGraph\PostgreSQL-17.11-5`,
+#   fora do repositório; nunca o `pgpass.conf` do setup, que tem a senha do superusuário (o engine o recusa).
+# - Banco `aquagraph_test` (`AQUAGRAPH_TESTE_DB_NOME`), criado por `tools/db_bootstrap.py`; nunca o
+#   `aquagraph_dev`. Usuário `aquagraph_dev` (dono), perfil `teste` (`NullPool`).
+# - Indisponível: `SkipTest` com o motivo; com `AQUAGRAPH_EXIGIR_PG=1`, falha. Nunca liga o servidor.
+
+IMPLEMENT = Path(__file__).resolve().parents[1]
+PASTA_POSTGRES_LOCAL = Path("AquaGraph") / "PostgreSQL-17.11-5"       # igual a src/config.py (DEC-026)
+ARQUIVO_PGPASS_PROCESSOS = "pgpass-processos.conf"
+SEM_ENV = Path(tempfile.gettempdir()) / "aquagraph-testes-sem-env" / ".env"   # nunca existe
+PRAZO_CONEXOES_S = 10.0
+_PADRAO_SCHEMA_TESTE = re.compile(r"t_[a-z0-9_]{1,20}_[0-9a-f]{8}")
+
+
+def exigir_pg() -> bool:
+    """`AQUAGRAPH_EXIGIR_PG=1`: teste de banco indisponível falha em vez de pular (DEC-026, item 3)."""
+    return os.environ.get("AQUAGRAPH_EXIGIR_PG") == "1"
+
+
+def pasta_postgres() -> Path | None:
+    local = os.environ.get("LOCALAPPDATA")
+    return Path(local) / PASTA_POSTGRES_LOCAL if local else None
+
+
+def ler_runtime() -> dict:
+    return json.loads((pasta_postgres() / "runtime.json").read_text(encoding="utf-8-sig"))
+
+
+def linhas_pgpass(caminho: Path) -> list[tuple[str, str, str, str, str]]:
+    """Campos de cada linha (host, porta, banco, usuário, senha), com os escapes da libpq (barra invertida).
+
+    Nunca imprime o conteúdo: uma linha mal formada é erro sem o texto da linha.
+    """
+    linhas = []
+    for linha in Path(caminho).read_text(encoding="utf-8-sig").splitlines():
+        if not linha.strip() or linha.lstrip().startswith("#"):
+            continue
+        campos, atual, escape = [], [], False
+        for caractere in linha:
+            if escape:
+                atual.append(caractere)
+                escape = False
+            elif caractere == "\\":
+                escape = True
+            elif caractere == ":" and len(campos) < 4:
+                campos.append("".join(atual))
+                atual = []
+            else:
+                atual.append(caractere)
+        campos.append("".join(atual))
+        if len(campos) != 5:
+            raise ValueError(f"{Path(caminho).name}: linha com formato inesperado (conteúdo não exibido)")
+        linhas.append(tuple(campos))
+    return linhas
+
+
+def banco_pg(*, nome=None, usuario=None, **ajustes):
+    """`ConfiguracaoBanco` do perfil `teste` (NullPool), montada pelo `carregar_configuracao` real.
+
+    `nome` padrão: o banco de teste (`AQUAGRAPH_TESTE_DB_NOME`, padrão `aquagraph_test`); `usuario`
+    padrão: o do `runtime.json` (`aquagraph_dev`). `ajustes` vão para `dataclasses.replace`.
+    """
+    from src.config import carregar_configuracao
+
+    runtime = ler_runtime()
+    variaveis = {
+        "AQUAGRAPH_PERFIL": "teste",
+        "AQUAGRAPH_PERSISTENCIA": "postgres",
+        "AQUAGRAPH_DB_HOST": str(runtime["host"]),
+        "AQUAGRAPH_DB_PORTA": str(runtime["port"]),
+        "AQUAGRAPH_DB_NOME": str(runtime["database"]),
+        "AQUAGRAPH_DB_USUARIO": str(usuario or runtime["user"]),
+        "PGPASSFILE": str(pasta_postgres() / ARQUIVO_PGPASS_PROCESSOS),
+        "AQUAGRAPH_DIR_DADOS": str(Path(tempfile.gettempdir()) / "aquagraph-testes"),
+    }
+    if os.environ.get("AQUAGRAPH_TESTE_DB_NOME"):
+        variaveis["AQUAGRAPH_TESTE_DB_NOME"] = os.environ["AQUAGRAPH_TESTE_DB_NOME"]
+    configuracao = carregar_configuracao(variaveis, SEM_ENV)
+    banco = dataclasses.replace(configuracao.banco, nome=nome or configuracao.banco_teste_nome)
+    return dataclasses.replace(banco, **ajustes)
+
+
+_MOTIVO_PG: list = []
+
+
+def motivo_pg_indisponivel() -> str | None:
+    """Por que o banco de teste não pode ser usado (None = disponível); memorizado no processo.
+
+    Conecta uma vez no banco de teste com timeout de 2 s (`diagnosticar_conexao`), sem ligar o servidor.
+    """
+    if not _MOTIVO_PG:
+        pasta = pasta_postgres()
+        if pasta is None:
+            motivo = "LOCALAPPDATA não definido"
+        elif not (pasta / "runtime.json").is_file():
+            motivo = f"runtime.json ausente em {pasta}"
+        elif not (pasta / ARQUIVO_PGPASS_PROCESSOS).is_file():
+            motivo = (f"{ARQUIVO_PGPASS_PROCESSOS} ausente em {pasta} "
+                      "(execute tools/db_bootstrap.py e postgres_dev.ps1 -Action PrepararAcessos)")
+        else:
+            from src.persistence.postgres.engine import diagnosticar_conexao
+
+            motivo = diagnosticar_conexao(banco_pg())
+            if motivo is not None:
+                motivo += " (banco de teste: tools/db_bootstrap.py e postgres_dev.ps1 -Action PrepararAcessos)"
+        _MOTIVO_PG.append(motivo)
+    return _MOTIVO_PG[0]
+
+
+def pg_disponivel() -> bool:
+    """True se o banco de teste aceita conexão (cap. 2 §2.6.7); resultado memorizado."""
+    return motivo_pg_indisponivel() is None
+
+
+def contar_conexoes(banco) -> int:
+    """Conexões de cliente do usuário de login em `pg_stat_activity`, sem contar a do observador."""
+    import sqlalchemy as sa
+    from sqlalchemy.pool import NullPool
+
+    from src.persistence.postgres.engine import url_conexao
+
+    observador = sa.create_engine(url_conexao(banco), poolclass=NullPool,
+                                  connect_args={"passfile": str(banco.pgpassfile), "connect_timeout": 3,
+                                                "application_name": "aquagraph-observador"})
+    try:
+        with observador.connect() as conexao:
+            return conexao.execute(sa.text(
+                "SELECT count(*) FROM pg_stat_activity WHERE usename = session_user "
+                "AND backend_type = 'client backend' AND pid <> pg_backend_pid()")).scalar_one()
+    finally:
+        observador.dispose()
+
+
+def aguardar_conexoes(banco, esperado: int, prazo_s: float = PRAZO_CONEXOES_S) -> int:
+    """Espera a contagem chegar a `esperado` (o backend sai pouco depois do cliente fechar)."""
+    limite = time.monotonic() + prazo_s
+    while True:
+        atual = contar_conexoes(banco)
+        if atual == esperado or time.monotonic() >= limite:
+            return atual
+        time.sleep(0.05)
+
+
+def schema_temporario(nome: str) -> str:
+    """`t_<nome>_<uuid8>` (cap. 2 §2.6.7): minúsculas, até 20 caracteres do nome."""
+    base = re.sub(r"[^a-z0-9_]", "_", nome.lower())[:20] or "x"
+    return f"t_{base}_{uuid.uuid4().hex[:8]}"
+
+
+def config_alembic(banco, schema: str, *, script_location=None):
+    """`alembic.config.Config` do `implement/alembic.ini`, com a `ConfiguracaoBanco` e o schema do teste."""
+    from alembic.config import Config
+
+    configuracao = Config(str(IMPLEMENT / "alembic.ini"))
+    if script_location is not None:
+        configuracao.set_main_option("script_location", str(script_location))
+    configuracao.attributes["banco"] = banco
+    configuracao.attributes["schema"] = schema
+    configuracao.attributes["configurar_log"] = False
+    return configuracao
+
+
+def migrar(banco, schema: str, *, alvo: str = "head", script_location=None) -> None:
+    """`alembic upgrade <alvo>` no `schema` (criado pelo `env.py` antes da tabela de versão)."""
+    from alembic import command
+
+    command.upgrade(config_alembic(banco, schema, script_location=script_location), alvo)
+
+
+def remover_schema(banco, schema: str) -> None:
+    """`DROP SCHEMA … CASCADE` de um schema temporário de teste (`t_…_<uuid8>`); recusa outros nomes."""
+    import sqlalchemy as sa
+
+    from src.persistence.postgres.engine import criar_engine
+
+    if not _PADRAO_SCHEMA_TESTE.fullmatch(schema):
+        raise ValueError(f"remover_schema só remove schemas temporários de teste: {schema!r}")
+    engine = criar_engine(dataclasses.replace(banco, papel=None, sem_pool=True))
+    try:
+        with engine.begin() as conexao:
+            conexao.execute(sa.text(f'DROP SCHEMA IF EXISTS "{schema}" CASCADE'))
+    finally:
+        engine.dispose()
+
+
+class CasoPostgres(unittest.TestCase):
+    """Base dos testes de integração PostgreSQL (cap. 2 §2.6.7; DEC-026, itens 3, 4 e 6).
+
+    `setUpClass`: confere a disponibilidade do banco de teste (pula com motivo ou falha com
+    `AQUAGRAPH_EXIGIR_PG=1`), anota as conexões iniciais de `aquagraph_dev` e, com `criar_schema = True`
+    (padrão), cria o schema `t_<classe>_<uuid8>` por `alembic upgrade head`; `cls.banco` passa a apontar
+    para ele (`search_path`). `tearDownClass`: `DROP SCHEMA … CASCADE` e conferência de que as conexões
+    voltaram ao número inicial. Por teste, `novo_engine(**ajustes)` cria engines que o `tearDown` descarta.
+    """
+
+    criar_schema = True
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        motivo = motivo_pg_indisponivel()
+        if motivo is not None:
+            if exigir_pg():
+                raise AssertionError(f"PostgreSQL exigido (AQUAGRAPH_EXIGIR_PG=1) e indisponível: {motivo}")
+            raise unittest.SkipTest(f"PostgreSQL indisponível em 127.0.0.1:55432: {motivo}")
+        cls.runtime = ler_runtime()
+        cls.banco = banco_pg()
+        if cls.banco.nome == cls.runtime["database"]:
+            raise AssertionError(f"testes usam o banco de teste, nunca {cls.runtime['database']} (cap. 2 §2.6.7)")
+        cls.conexoes_iniciais = contar_conexoes(cls.banco)
+        cls.schema = None
+        if cls.criar_schema:
+            schema = schema_temporario(cls.__name__)
+            try:
+                migrar(cls.banco, schema)
+            except BaseException:
+                remover_schema(cls.banco, schema)
+                raise
+            cls.schema = schema
+            cls.banco = dataclasses.replace(cls.banco, schema=schema)
+
+    @classmethod
+    def tearDownClass(cls):
+        try:
+            if cls.schema is not None:
+                remover_schema(cls.banco, cls.schema)
+        finally:
+            final = aguardar_conexoes(cls.banco, cls.conexoes_iniciais)
+            super().tearDownClass()
+        if final != cls.conexoes_iniciais:
+            raise AssertionError(f"{cls.__name__}: conexões de {cls.banco.usuario} em pg_stat_activity: "
+                                 f"{final}, esperado o número inicial {cls.conexoes_iniciais} (DEC-026, item 6)")
+
+    def setUp(self):
+        super().setUp()
+        self.engines = []
+
+    def tearDown(self):
+        for engine in self.engines:                         # dispose() de todo engine criado no teste
+            engine.dispose()
+        super().tearDown()
+
+    def novo_engine(self, **ajustes):
+        """Engine (`criar_engine`) sobre `cls.banco` com `ajustes` (ex.: `papel=`, `sem_pool=False`)."""
+        from src.persistence.postgres.engine import criar_engine
+
+        engine = criar_engine(dataclasses.replace(self.banco, **ajustes))
+        self.engines.append(engine)
+        return engine

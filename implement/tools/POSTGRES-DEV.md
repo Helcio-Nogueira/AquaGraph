@@ -4,7 +4,8 @@ Pré-requisito do replay operacional, separado da preparação de resultados.
 Usa os binários PostgreSQL 17.11-5 x64 da EDB, fonte indicada na página oficial
 do PostgreSQL para Windows. O driver Python (`psycopg[binary]` 3.3.6) e o
 SQLAlchemy 2.1.6 (só Core) entraram na TOP-04 (DEC-027); veja "Conexão da
-aplicação e orçamento de conexões".
+aplicação e orçamento de conexões". O Alembic 1.20.1, o bootstrap em fases e a
+ação `PrepararAcessos`, na TOP-05; veja "Bootstrap, acessos dos processos e migrações".
 
 ## Instalação e limites
 
@@ -48,10 +49,13 @@ cluster e credenciais existentes. Não executa initdb nem troca senhas.
 .\tools\postgres_dev.ps1 -Action Sql -SqlFile caminho\arquivo.sql
 # SQL administrativo revisado como superusuário local (aquagraph_admin), só com o interruptor:
 .\tools\postgres_dev.ps1 -Action Sql -SqlFile caminho\arquivo.sql -AsAdmin
+# Login do Web App e arquivo de senhas dos processos (TOP-05; depois de tools\db_bootstrap.py):
+.\tools\postgres_dev.ps1 -Action PrepararAcessos
 ```
 
 Check e Sql conectam como `aquagraph_dev`, sem superusuário. O superusuário
-`aquagraph_admin` só é usado com `-Action Sql -AsAdmin`, que emite um aviso;
+`aquagraph_admin` só é usado com `-Action Sql -AsAdmin`, que emite um aviso, e
+internamente pelas ferramentas de administração `PrepararAcessos` e `tools/db_bootstrap.py`;
 `-AsAdmin` com qualquer outra ação é recusado (DEC-026, item 4).
 
 Check verifica conexão, versão, restrição de escuta, UTF-8, UTC e privilégios.
@@ -59,7 +63,9 @@ Falha (saída 1) se a versão não for 17.11, a escuta não for `127.0.0.1`, a p
 não for a do `runtime.json` ou o usuário tiver superuser, createdb ou createrole.
 Cria uma tabela temporária, grava, lê e faz rollback; não modifica tabelas de produto.
 O driver Python e o engine existem desde a TOP-04 (`src/persistence/postgres/engine.py`);
-ainda não há papéis NOLOGIN, `aquagraph_test`, tabelas de replay, worker ou agendador.
+os papéis NOLOGIN, o banco `aquagraph_test`, o login `aquagraph_app_login` e o Alembic, desde a
+TOP-05 (veja "Bootstrap, acessos dos processos e migrações"). Ainda não há tabelas de replay,
+worker ou agendador.
 O contrato de preparo/relógio registrado em `contracts/replay-temporal.md` continua
 distinto da comprovação da persistência e das consultas operacionais restritas.
 
@@ -81,15 +87,71 @@ Desde a TOP-04 (DEC-026, itens 4 e 6; cap. 2 §2.5.8), os processos Python conec
 - Os testes (`tests/test_pg_conexao.py`) nunca ligam o servidor: pulam com motivo quando ele
   está parado e falham com `AQUAGRAPH_EXIGIR_PG=1`.
 
-**Acessos dos processos — provisório até a TOP-05.** O `pgpass-processos.conf` definitivo é
-gravado por `postgres_dev.ps1 -Action PrepararAcessos` (TOP-05: `aquagraph_dev` e
-`aquagraph_app_login` para `aquagraph_dev` e `aquagraph_test`, sem `aquagraph_admin`).
-Na máquina `lucas`, a TOP-04 criou uma versão provisória na mesma pasta (ACL herdada:
-só o usuário Windows e SYSTEM), com **apenas** a linha de `aquagraph_dev` para o banco
-`aquagraph_dev`, copiada do `pgpass.conf` do setup sem exibição; sem linha de
-`aquagraph_admin`. Numa segunda máquina, antes da TOP-05, o `test_pg_conexao` pula (ou
-falha com `AQUAGRAPH_EXIGIR_PG=1`) com o motivo "`pgpass-processos.conf` ausente". A
-`PrepararAcessos` deve regravar o arquivo por inteiro.
+O arquivo dos processos é gravado por `postgres_dev.ps1 -Action PrepararAcessos` (TOP-05;
+veja "Bootstrap, acessos dos processos e migrações"). O arquivo provisório que a TOP-04
+criou na máquina `lucas` (só `aquagraph_dev` para o banco `aquagraph_dev`) foi regravado
+por inteiro pela `PrepararAcessos` na TOP-05.
+
+## Bootstrap, acessos dos processos e migrações
+
+Desde a TOP-05 (DEC-026, itens 4 e 5; DEC-027, item 1; cap. 2 §2.6.4 e §2.6.6). Uma vez por
+cluster, a partir de `implement/`, com o servidor ligado:
+
+```powershell
+# 1. Papéis NOLOGIN e banco de teste (como aquagraph_admin; idempotente)
+C:\Users\lucas\.venvs\aquagraph\Scripts\python.exe -B tools\db_bootstrap.py
+# 2. Login do Web App e arquivo de senhas dos processos (idempotente)
+.\tools\postgres_dev.ps1 -Action PrepararAcessos
+# 3. Migrações (como aquagraph_dev, pelo pgpass-processos.conf); revisão do DDL antes, com --sql
+C:\Users\lucas\.venvs\aquagraph\Scripts\python.exe -B -m alembic -c alembic.ini upgrade head --sql
+C:\Users\lucas\.venvs\aquagraph\Scripts\python.exe -B -m alembic -c alembic.ini upgrade head
+```
+
+**1. `tools/db_bootstrap.py`** — ferramenta de administração: conecta como `aquagraph_admin`
+pelo `pgpass.conf` do setup (o único processo Python que o recebe), em autocommit, e roda em fases:
+
+- (a) no banco `postgres`, `migrations/bootstrap/00_papeis.sql`: papéis **NOLOGIN**
+  `aquagraph_app` (Web App), `aquagraph_worker` (worker, agendador, `replay_ctl`) e
+  `aquagraph_prep` (importações), sem nenhum privilégio de sistema, e
+  `GRANT … TO aquagraph_dev WITH SET TRUE`, em blocos `DO … IF NOT EXISTS`;
+- (b) consulta `pg_database` e, só se faltar, `CREATE DATABASE aquagraph_test OWNER aquagraph_dev`
+  (UTF8), fora de transação (`CREATE DATABASE` não roda em bloco `DO`);
+- (c) o schema `aquagraph` não é criado aqui: fica com o `migrations/env.py`.
+
+O estado é lido do catálogo antes e depois. A saída relata os objetos criados (7 na primeira
+execução: 3 papéis, 3 memberships e o banco; **0** na segunda) e termina com uma linha JSON;
+saída 1 se algo divergir (ex.: papel com LOGIN), 2 se a instância faltar.
+`migrations/bootstrap/vps_01_banco.sql` é o equivalente da fase (b) para a VPS (`psql`, `\gexec`,
+variáveis `banco`/`dono`): **preparado, não executado** (DEC-053).
+
+**2. `postgres_dev.ps1 -Action PrepararAcessos [-Banco <nome>[,<nome>]]`** — também ferramenta de
+administração (DEC-026, item 4). Exige o bootstrap feito (papel `aquagraph_app`). Lê as senhas de
+`credentials.dpapi.json` por DPAPI, sem imprimi-las; cria, como `aquagraph_admin`, o login
+`aquagraph_app_login` (LOGIN, membro **só** de `aquagraph_app`, sem outro privilégio) com senha
+aleatória guardada no mesmo arquivo DPAPI (chave `app_login`, gravada antes de criar o login; a
+senha vai ao `psql` só pelo stdin); e **regrava por inteiro** o `pgpass-processos.conf` com
+`aquagraph_dev` e `aquagraph_app_login` para `aquagraph_dev`, `aquagraph_test` e os bancos de
+`-Banco` (a TOP-12 acrescenta `aquagraph_restore_test`), **sem nenhuma linha de `aquagraph_admin`**.
+O arquivo herda a ACL privada da pasta; a ação confere, por SID, que só o usuário Windows e
+SYSTEM têm acesso, e depois conecta cada usuário em cada banco pelo arquivo novo. Idempotente:
+uma nova execução não cria nada e regrava o mesmo conteúdo.
+
+**3. Migrações (Alembic 1.20.1, DEC-027).** `implement/alembic.ini` + `implement/migrations/`
+(`env.py`, `script.py.mako`, `versions/`), escritos à mão; revisões `versions/NNNN_<nome>.py` com
+SQL explícito (`op.execute`), sem `autogenerate`. O `env.py` monta a conexão pelo `src.config`
+(`AQUAGRAPH_DB_*`, `PGPASSFILE`), como o dono `aquagraph_dev` (padrão de `AQUAGRAPH_DB_USUARIO`
+nas migrações), sem `SET ROLE` e com `NullPool`; executa `CREATE SCHEMA IF NOT EXISTS` antes da
+tabela de versão, que fica no próprio schema; aceita `-x schema=<nome>`; e usa
+`transaction_per_migration=True`. `src/persistence/postgres/tabelas.py` espelha as revisões, e o
+`test_pg_migracoes` compara os dois. Na TOP-05 ainda não há revisão (a `0001_replay_temporal`
+vem na TNET3-07): `upgrade head` só cria o schema e a tabela de versão.
+
+**Testes.** `CasoPostgres` (`tests/apoio.py`) usa o banco `aquagraph_test` (nunca o
+`aquagraph_dev`) como `aquagraph_dev`, pelo `pgpass-processos.conf`, com `NullPool`; cria um schema
+`t_<classe>_<uuid8>` por `alembic upgrade head` no `setUpClass` e o remove com
+`DROP SCHEMA … CASCADE` no `tearDownClass`. Sem servidor, sem `aquagraph_test` ou sem o arquivo
+dos processos, pula com o motivo (e a dica de rodar o bootstrap e a `PrepararAcessos`); com
+`AQUAGRAPH_EXIGIR_PG=1`, falha.
 
 Orçamento (DEC-026, item 6). A instância aceita `max_connections = 20`, com
 `superuser_reserved_connections = 3` e `reserved_connections = 0`: sobram **17** conexões para

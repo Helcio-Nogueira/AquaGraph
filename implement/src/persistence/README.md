@@ -38,11 +38,30 @@ python -B -m unittest discover -s tests -p test_repositorios_memoria.py -v
   `SET ROLE` no evento `connect`, confirmado com COMMIT (cap. 2 §2.6.4).
 - `pg_disponivel(banco)` / `diagnosticar_conexao(banco)`: uma tentativa com timeout curto; nunca
   liga o servidor (DEC-026, item 3).
-- Ainda não há repositórios PostgreSQL, papéis NOLOGIN nem `aquagraph_test`: o perfil `postgres`
-  do `bootstrap.py` continua recusado até a TOP-05.
+- Desde a TOP-05 há papéis NOLOGIN e `aquagraph_test` (abaixo), mas ainda não há repositórios
+  PostgreSQL: o perfil `postgres` do `bootstrap.py` continua recusado até eles existirem (TOP-08).
 
 ```powershell
 $env:AQUAGRAPH_EXIGIR_PG = "1"; python -B -m unittest discover -s tests -p test_pg_conexao.py -v
+```
+
+## Migrações e espelho das tabelas — TOP-05
+
+- Migrações Alembic 1.20.1 em `implement/migrations/` (`alembic.ini` na raiz de `implement/`), escritas
+  à mão com SQL explícito (`op.execute`), sem `autogenerate` (DEC-027, item 1; cap. 2 §2.6.6). O
+  `env.py` conecta pelo `criar_engine` como o dono `aquagraph_dev`, sem `SET ROLE`, cria o schema
+  antes da tabela de versão e aceita `-x schema=<nome>`.
+- `postgres/tabelas.py`: `metadata` com as `sa.Table` que espelham as revisões, sem `schema=` (o
+  schema vem do `search_path`). Vazio na TOP-05; cada revisão que cria ou altera tabela o atualiza
+  no mesmo commit, e o `test_pg_migracoes` compara colunas e chave primária com o banco.
+- Papéis NOLOGIN (`aquagraph_app`, `aquagraph_worker`, `aquagraph_prep`) e o banco `aquagraph_test`
+  vêm de `tools/db_bootstrap.py`; o login `aquagraph_app_login` e o `pgpass-processos.conf`, de
+  `tools/postgres_dev.ps1 -Action PrepararAcessos` (`implement/tools/POSTGRES-DEV.md`).
+- Testes de banco herdam `CasoPostgres` (`tests/apoio.py`): banco `aquagraph_test`, schema temporário
+  por classe criado por `alembic upgrade head` e removido no fim, `NullPool` e `dispose()`.
+
+```powershell
+$env:AQUAGRAPH_EXIGIR_PG = "1"; python -B -m unittest discover -s tests -p test_pg_migracoes.py -v
 ```
 
 # DataStore — T01-09

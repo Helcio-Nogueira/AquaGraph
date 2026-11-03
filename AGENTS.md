@@ -107,6 +107,7 @@ Toda entrega de agente **deve** conter as seguintes seções:
 | python-dateutil | 4.0.0   | Transitiva fixada (pandas, matplotlib) (DEC-027; verificado na T00-11) |
 | psycopg[binary] | 3.3.6 | Driver PostgreSQL (psycopg 3.3.6 + psycopg-binary 3.3.6, libpq embutida) (DEC-027, DEC-040); verificado na TOP-04 (`test_pg_conexao`) |
 | SQLAlchemy | 2.1.6 | Só **Core**, sem ORM: engine e pool em `implement/src/persistence/postgres/engine.py` (DEC-027); verificado na TOP-04 |
+| alembic | 1.20.1 | Migrações escritas à mão (`op.execute`, sem `autogenerate`): `implement/alembic.ini` e `implement/migrations/` (DEC-027, item 1); traz o `Mako` 1.4.3 (o `MarkupSafe` 3.0.4 já estava no lock); verificado na TOP-05 (`test_pg_migracoes`) |
 | **Frontend**  | Streamlit 1.66.1 | Web App Python em `implement/src/ui/` (DEC-005, DEC-024); pin verificado na T00-11 (DEC-027) |
 | **LLM Local** | Ollama    | Nemotron 3 Nano 4B (DEC-010, F09). Não instalado nesta execução: F09 opcional e por último; instalação só com nova confirmação do usuário (DEC-050) |
 
@@ -118,7 +119,6 @@ Pacotes previstos pela DEC-027 (critério do mínimo necessário, dentro da stac
 |---|---|---|
 | `pydeck==0.9.3` | direta (já transitiva) | 1º commit de UI |
 | `altair==6.3.0` | direta (já transitiva) | 1º commit de UI |
-| `alembic==1.20.1` (+ `Mako==1.4.3`, `MarkupSafe==3.0.4`) | direta | M1 (TOP-05) |
 | `APScheduler==3.11.3` (+ `tzlocal==5.4.5`; `tzdata` já presente) | direta | M2 (TOP-06) |
 | `scikit-learn==1.9.1` (+ `joblib==1.6.0`, `threadpoolctl==3.7.0`, `cloudpickle==3.1.2`, transitivos) | direta, **condicionada à PND-011** | M7 (T07-09) |
 | `websockets==17.4` | direta (já transitiva do Streamlit) | M2 (TUI-08) |

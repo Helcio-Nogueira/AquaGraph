@@ -1,15 +1,17 @@
-"""TOP-04 (cap. 2 §2.2.3, §2.5.8, §2.6.4 e §2.6.7; DEC-026, itens 3, 4 e 6): driver e conexão PostgreSQL.
+"""TOP-04/TOP-05 (cap. 2 §2.2.3, §2.5.8, §2.6.4 e §2.6.7; DEC-026, itens 3, 4 e 6): driver e conexão PostgreSQL.
 
 `src/persistence/postgres/engine.py` contra a instância local 17.11 (127.0.0.1:55432):
 
-- a configuração vem do `runtime.json` da instância e do `pgpass-processos.conf`, ambos em
-  `%LOCALAPPDATA%\\AquaGraph\\PostgreSQL-17.11-5`, fora do repositório; nunca do `pgpass.conf` do
-  setup, que tem a senha do superusuário (DEC-026, item 4);
-- nesta fatia o banco é o `aquagraph_dev`, o único existente: o `aquagraph_test` e o
-  `CasoPostgres` (schema temporário por classe) chegam na TOP-05, que passa este arquivo para o
-  `aquagraph_test`. Nenhuma tabela é criada fora de `pg_temp`, e toda escrita termina em ROLLBACK;
-- `CasoConexao` pula com motivo explícito quando o servidor está parado e **falha** com
-  `AQUAGRAPH_EXIGIR_PG=1` (cap. 2 §2.6.7). Os testes nunca ligam o servidor (DEC-026, item 3);
+- a configuração vem do `runtime.json` da instância e do `pgpass-processos.conf` (gravado por
+  `postgres_dev.ps1 -Action PrepararAcessos`, TOP-05), ambos em `%LOCALAPPDATA%\\AquaGraph\\PostgreSQL-17.11-5`,
+  fora do repositório; nunca do `pgpass.conf` do setup, que tem a senha do superusuário (DEC-026, item 4);
+- desde a TOP-05, as classes herdam `CasoPostgres` (`tests/apoio.py`) sem schema temporário
+  (`criar_schema = False`) e usam o banco de teste `aquagraph_test`. O `aquagraph_dev` só aparece em
+  `test_conexao_pgpass_processos_conecta_nos_dois_bancos_sem_superusuario`, que conecta nele e só lê
+  (`SELECT` de funções de sessão), para provar o acesso pelo arquivo dos processos. Nenhuma tabela é
+  criada fora de `pg_temp`, e toda escrita termina em ROLLBACK;
+- pulam com motivo explícito quando o servidor está parado e **falham** com `AQUAGRAPH_EXIGIR_PG=1`
+  (cap. 2 §2.6.7). Os testes nunca ligam o servidor (DEC-026, item 3);
 - depois de cada classe, as conexões de `aquagraph_dev` em `pg_stat_activity` voltam ao número
   inicial (DEC-026, item 6). Outra sessão manual do mesmo usuário aberta ou fechada durante a
   classe muda a contagem: feche-as antes de rodar.
@@ -19,8 +21,6 @@ relata caminhos.
 """
 
 import dataclasses
-import json
-import os
 from pathlib import Path
 import shutil
 import socket
@@ -32,8 +32,10 @@ import unittest
 import sqlalchemy as sa
 from sqlalchemy.pool import NullPool, QueuePool
 
-from apoio import rastreia
-from src.config import PASTA_POSTGRES_DEV, PGPASS_PROCESSOS, ConfiguracaoBanco, carregar_configuracao
+from apoio import (
+    CasoPostgres, aguardar_conexoes, banco_pg, contar_conexoes, linhas_pgpass, pasta_postgres, rastreia,
+)
+from src.config import PGPASS_PROCESSOS, ConfiguracaoBanco
 from src.persistence.postgres.engine import (
     CONEXOES_DISPONIVEIS, ORCAMENTO_CONEXOES, POOL_RECYCLE_S, conexoes_maximas, criar_engine,
     diagnosticar_conexao, pg_disponivel, url_conexao,
@@ -41,147 +43,26 @@ from src.persistence.postgres.engine import (
 
 
 REPOSITORIO = Path(__file__).resolve().parents[2]
-EXIGIR_PG = os.environ.get("AQUAGRAPH_EXIGIR_PG") == "1"
-SEM_ENV = Path(tempfile.gettempdir()) / "aquagraph-testes-sem-env" / ".env"   # nunca existe
-PRAZO_CONEXOES_S = 10.0
+BANCO_TESTE = "aquagraph_test"
+LOGIN_APP = "aquagraph_app_login"
+PAPEIS_NOLOGIN = ("aquagraph_app", "aquagraph_worker", "aquagraph_prep")
 
 
-def pasta_postgres() -> Path | None:
-    local = os.environ.get("LOCALAPPDATA")
-    return Path(local) / PASTA_POSTGRES_DEV if local else None
+class CasoConexao(CasoPostgres):
+    """Base das classes deste arquivo: `CasoPostgres` (TOP-05) sem schema temporário."""
 
-
-def ler_runtime() -> dict:
-    return json.loads((pasta_postgres() / "runtime.json").read_text(encoding="utf-8-sig"))
-
-
-def linhas_pgpass(caminho: Path) -> list[tuple[str, str, str, str, str]]:
-    """Campos de cada linha (host, porta, banco, usuário, senha), com os escapes `\\:` e `\\\\` da libpq."""
-    linhas = []
-    for linha in caminho.read_text(encoding="utf-8-sig").splitlines():
-        if not linha.strip() or linha.lstrip().startswith("#"):
-            continue
-        campos, atual, escape = [], [], False
-        for caractere in linha:
-            if escape:
-                atual.append(caractere)
-                escape = False
-            elif caractere == "\\":
-                escape = True
-            elif caractere == ":" and len(campos) < 4:
-                campos.append("".join(atual))
-                atual = []
-            else:
-                atual.append(caractere)
-        campos.append("".join(atual))
-        if len(campos) != 5:
-            raise ValueError(f"{caminho.name}: linha com formato inesperado (conteúdo não exibido)")
-        linhas.append(tuple(campos))
-    return linhas
-
-
-def banco_do_runtime(**ajustes) -> ConfiguracaoBanco:
-    """`ConfiguracaoBanco` do perfil `teste` (NullPool) montada pelo `carregar_configuracao` real."""
-    runtime = ler_runtime()
-    variaveis = {
-        "AQUAGRAPH_PERFIL": "teste",
-        "AQUAGRAPH_PERSISTENCIA": "postgres",
-        "AQUAGRAPH_DB_HOST": str(runtime["host"]),
-        "AQUAGRAPH_DB_PORTA": str(runtime["port"]),
-        "AQUAGRAPH_DB_NOME": str(runtime["database"]),
-        "AQUAGRAPH_DB_USUARIO": str(runtime["user"]),
-        "PGPASSFILE": str(pasta_postgres() / PGPASS_PROCESSOS),
-        "AQUAGRAPH_DIR_DADOS": str(Path(tempfile.gettempdir()) / "aquagraph-testes"),
-    }
-    banco = carregar_configuracao(variaveis, SEM_ENV).banco
-    return dataclasses.replace(banco, **ajustes)
-
-
-_MOTIVO: list[str | None] = []
-
-
-def motivo_indisponivel() -> str | None:
-    """Por que o PostgreSQL local não pode ser usado (None = disponível); memorizado no processo."""
-    if not _MOTIVO:
-        pasta = pasta_postgres()
-        if pasta is None:
-            motivo = "LOCALAPPDATA não definido"
-        elif not (pasta / "runtime.json").is_file():
-            motivo = f"runtime.json ausente em {pasta}"
-        elif not (pasta / PGPASS_PROCESSOS).is_file():
-            motivo = f"{PGPASS_PROCESSOS} ausente em {pasta}"
-        else:
-            motivo = diagnosticar_conexao(banco_do_runtime())
-        _MOTIVO.append(motivo)
-    return _MOTIVO[0]
-
-
-def contar_conexoes(banco: ConfiguracaoBanco) -> int:
-    """Conexões de cliente do usuário de login em `pg_stat_activity`, sem contar a do observador."""
-    observador = sa.create_engine(url_conexao(banco), poolclass=NullPool,
-                                  connect_args={"passfile": str(banco.pgpassfile), "connect_timeout": 3,
-                                                "application_name": "aquagraph-observador"})
-    try:
-        with observador.connect() as conexao:
-            return conexao.execute(sa.text(
-                "SELECT count(*) FROM pg_stat_activity WHERE usename = session_user "
-                "AND backend_type = 'client backend' AND pid <> pg_backend_pid()")).scalar_one()
-    finally:
-        observador.dispose()
-
-
-def aguardar_conexoes(banco: ConfiguracaoBanco, esperado: int, prazo_s: float = PRAZO_CONEXOES_S) -> int:
-    """Espera a contagem chegar a `esperado` (o backend sai pouco depois do cliente fechar)."""
-    limite = time.monotonic() + prazo_s
-    while True:
-        atual = contar_conexoes(banco)
-        if atual == esperado or time.monotonic() >= limite:
-            return atual
-        time.sleep(0.05)
-
-
-class CasoConexao(unittest.TestCase):
-    """Base das classes que usam o banco: disponibilidade, engines da classe e conexões ao fim."""
-
-    @classmethod
-    def setUpClass(cls):
-        motivo = motivo_indisponivel()
-        if motivo is not None:
-            if EXIGIR_PG:
-                raise AssertionError(f"PostgreSQL exigido (AQUAGRAPH_EXIGIR_PG=1) e indisponível: {motivo}")
-            raise unittest.SkipTest(f"PostgreSQL indisponível em 127.0.0.1:55432: {motivo}")
-        cls.runtime = ler_runtime()
-        cls.banco = banco_do_runtime()
-        cls.conexoes_iniciais = contar_conexoes(cls.banco)
-
-    @classmethod
-    def tearDownClass(cls):
-        final = aguardar_conexoes(cls.banco, cls.conexoes_iniciais)
-        if final != cls.conexoes_iniciais:
-            raise AssertionError(f"{cls.__name__}: conexões de {cls.banco.usuario} em pg_stat_activity: "
-                                 f"{final}, esperado o número inicial {cls.conexoes_iniciais} (DEC-026, item 6)")
-
-    def setUp(self):
-        self.engines = []
-
-    def tearDown(self):
-        for engine in self.engines:                         # dispose() de todo engine criado no teste
-            engine.dispose()
-
-    def novo_engine(self, **ajustes):
-        engine = criar_engine(dataclasses.replace(self.banco, **ajustes))
-        self.engines.append(engine)
-        return engine
+    criar_schema = False
 
 
 class ConexaoRuntimeTests(CasoConexao):
     """Conexão pelo `runtime.json` e pelo `pgpass-processos.conf`, sem superusuário."""
 
-    def test_conexao_runtime_e_pgpass_processos_conecta_como_usuario_de_desenvolvimento(self):
+    def test_conexao_runtime_e_pgpass_processos_conecta_no_banco_de_teste_como_usuario_de_desenvolvimento(self):
         pasta = pasta_postgres()
         self.assertEqual(
             (self.banco.host, self.banco.porta, self.banco.nome, self.banco.usuario),
-            (self.runtime["host"], int(self.runtime["port"]), self.runtime["database"], self.runtime["user"]))
+            (self.runtime["host"], int(self.runtime["port"]), BANCO_TESTE, self.runtime["user"]))
+        self.assertNotEqual(self.banco.nome, self.runtime["database"])   # nunca o aquagraph_dev
         self.assertEqual(self.banco.pgpassfile, pasta / PGPASS_PROCESSOS)
         self.assertTrue(self.banco.sem_pool)                     # perfil teste → NullPool
         self.assertNotIn(REPOSITORIO.resolve(), self.banco.pgpassfile.resolve().parents)
@@ -192,19 +73,65 @@ class ConexaoRuntimeTests(CasoConexao):
             linha = conexao.execute(sa.text(
                 "SELECT current_user, session_user, current_database(), current_setting('server_version'), "
                 "current_setting('is_superuser'), host(inet_server_addr()), inet_server_port()")).one()
-        self.assertEqual(tuple(linha), (self.runtime["user"], self.runtime["user"], self.runtime["database"],
+        self.assertEqual(tuple(linha), (self.runtime["user"], self.runtime["user"], BANCO_TESTE,
                                         "17.11", "off", "127.0.0.1", int(self.runtime["port"])))
 
+    def test_conexao_pgpass_processos_conecta_nos_dois_bancos_sem_superusuario(self):
+        """`aquagraph_dev` e `aquagraph_app_login` entram em `aquagraph_test` e `aquagraph_dev` pelo arquivo
+        dos processos (TOP-05); no `aquagraph_dev`, só leitura de funções de sessão."""
+        bancos = (BANCO_TESTE, self.runtime["database"])
+        for usuario in (self.runtime["user"], LOGIN_APP):
+            for nome in bancos:
+                with self.subTest(usuario=usuario, banco=nome):
+                    engine = criar_engine(banco_pg(nome=nome, usuario=usuario))
+                    self.engines.append(engine)
+                    with engine.connect() as conexao:
+                        linha = conexao.execute(sa.text(
+                            "SELECT current_user, session_user, current_database(), "
+                            "current_setting('is_superuser')")).one()
+                    self.assertEqual(tuple(linha), (usuario, usuario, nome, "off"))
+
     def test_conexao_usuario_sem_superusuario_e_pgpass_sem_linha_do_admin(self):
-        usuarios = {campos[3] for campos in linhas_pgpass(self.banco.pgpassfile)}
+        linhas = linhas_pgpass(self.banco.pgpassfile)
+        usuarios = {campos[3] for campos in linhas}
         self.assertNotIn(self.runtime["admin_user"], usuarios)
         self.assertNotIn("*", usuarios)
+        pares = {(campos[2], campos[3]) for campos in linhas}
+        exigidos = {(nome, usuario) for nome in (BANCO_TESTE, self.runtime["database"])
+                    for usuario in (self.runtime["user"], LOGIN_APP)}
+        self.assertLessEqual(exigidos, pares)                 # PrepararAcessos (TOP-05); -Banco pode acrescentar
+        self.assertEqual(usuarios, {self.runtime["user"], LOGIN_APP})
         engine = self.novo_engine()
         with engine.connect() as conexao:
             papel = conexao.execute(sa.text(
                 "SELECT rolsuper, rolcreatedb, rolcreaterole, rolbypassrls FROM pg_roles "
                 "WHERE rolname = session_user")).one()
         self.assertEqual(tuple(papel), (False, False, False, False))
+
+    def test_conexao_perfil_web_app_entra_como_login_do_app_sem_dono_nem_superusuario(self):
+        """Web App: `aquagraph_app_login` sem `SET ROLE` (cap. 2 §2.6.4), nunca o dono nem `aquagraph_admin`."""
+        banco = banco_pg(usuario=LOGIN_APP)
+        iniciais = contar_conexoes(banco)
+        engine = criar_engine(banco)
+        self.engines.append(engine)
+        with engine.connect() as conexao:
+            linha = conexao.execute(sa.text(
+                "SELECT current_user, session_user, current_setting('role'), current_setting('is_superuser'), "
+                "r.rolcanlogin, r.rolsuper, r.rolcreatedb, r.rolcreaterole, r.rolreplication, r.rolbypassrls "
+                "FROM pg_roles r WHERE r.rolname = session_user")).one()
+            membro_de = set(conexao.execute(sa.text(
+                "SELECT g.rolname FROM pg_auth_members m JOIN pg_roles g ON g.oid = m.roleid "
+                "JOIN pg_roles u ON u.oid = m.member WHERE u.rolname = session_user")).scalars())
+            self.assertFalse(conexao.execute(sa.text(
+                "SELECT pg_has_role(session_user, :dono, 'MEMBER')"), {"dono": self.runtime["user"]}).scalar_one())
+            with self.assertRaises(sa.exc.DBAPIError):           # não vira o dono
+                conexao.execute(sa.text(f'SET ROLE "{self.runtime["user"]}"'))
+            conexao.rollback()
+        self.assertEqual(tuple(linha), (LOGIN_APP, LOGIN_APP, "none", "off", True, False, False, False, False, False))
+        self.assertEqual(membro_de, {"aquagraph_app"})
+        self.assertNotIn(self.runtime["admin_user"], (linha[0], linha[1]))
+        engine.dispose()
+        self.assertEqual(aguardar_conexoes(banco, iniciais), iniciais)
 
     def test_conexao_pgpass_do_setup_recusado_antes_de_conectar(self):
         setup = pasta_postgres() / "pgpass.conf"
@@ -314,17 +241,21 @@ class PoolTests(CasoConexao):
         self.assertNotEqual(novo_pid, pid)
 
     def test_engine_papel_set_role_sobrevive_ao_reset_do_pool(self):
-        # Até a TOP-05 não há papéis NOLOGIN; SET ROLE para o próprio usuário exercita o mecanismo.
-        engine = self.novo_engine(sem_pool=False, pool_tamanho=1, pool_extra=0, papel=self.banco.usuario)
-        pids = []
-        for _ in range(2):                                  # o 2º checkout reaproveita a conexão do pool
-            with engine.connect() as conexao:
-                papel, pid = conexao.execute(sa.text("SELECT current_setting('role'), pg_backend_pid()")).one()
-                self.assertEqual(papel, self.banco.usuario)
-                conexao.execute(sa.text("SELECT 1"))
-                conexao.rollback()
-                pids.append(pid)
-        self.assertEqual(pids[0], pids[1])
+        # Desde a TOP-05, os papéis NOLOGIN do bootstrap (aquagraph_dev é membro WITH SET TRUE).
+        for papel_esperado in PAPEIS_NOLOGIN:
+            with self.subTest(papel=papel_esperado):
+                engine = self.novo_engine(sem_pool=False, pool_tamanho=1, pool_extra=0, papel=papel_esperado)
+                pids = []
+                for _ in range(2):                          # o 2º checkout reaproveita a conexão do pool
+                    with engine.connect() as conexao:
+                        papel, usuario, sessao, pid = conexao.execute(sa.text(
+                            "SELECT current_setting('role'), current_user, session_user, pg_backend_pid()")).one()
+                        self.assertEqual((papel, usuario, sessao), (papel_esperado, papel_esperado, self.banco.usuario))
+                        conexao.execute(sa.text("SELECT 1"))
+                        conexao.rollback()
+                        pids.append(pid)
+                self.assertEqual(pids[0], pids[1])
+                engine.dispose()
         sem_papel = self.novo_engine()
         with sem_papel.connect() as conexao:
             self.assertEqual(conexao.execute(sa.text("SELECT current_setting('role')")).scalar_one(), "none")
