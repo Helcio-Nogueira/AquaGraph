@@ -35,3 +35,8 @@ SQLAlchemy==2.1.6
 # Migrações (DEC-027, M1/TOP-05; item 1): Alembic com revisões escritas à mão (op.execute), sem
 # autogenerate; traz o Mako 1.4.3 (o MarkupSafe 3.0.4 já está no lock)
 alembic==1.20.1
+
+# Agendador (DEC-013, DEC-027, M2/TOP-06.c; item 3): APScheduler 3.x em src/tasks/scheduler.py
+# (BlockingScheduler, max_instances=1, coalesce=True; instância única por schema pelo lock consultivo);
+# traz o tzlocal 5.4.5 (o tzdata já está no lock)
+APScheduler==3.11.3

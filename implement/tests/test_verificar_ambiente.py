@@ -21,6 +21,7 @@ DIRETAS_DO_M0 = {
 DIRETAS_POSTERIORES = {
     "psycopg": "3.3.6", "sqlalchemy": "2.1.6",              # M1, TOP-04
     "alembic": "1.20.1",                                    # M1, TOP-05
+    "apscheduler": "3.11.3",                                # M2, TOP-06.c
 }
 FORA_DO_LOCK = ("pytest", "pluggy", "iniconfig")
 

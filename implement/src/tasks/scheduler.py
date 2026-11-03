@@ -1,0 +1,344 @@
+"""TOP-06.c (cap. 2 §2.5.6, §2.1 e §2.7.3; DEC-013; DEC-027, item 3; DEC-041, item 3; DEC-026, item 6; CA-039,
+CA-041): o agendador (`python -B -m src.tasks.scheduler`).
+
+O agendador **só registra tarefas** (idempotentes por `chave_idempotencia`); quem executa é o worker. Não abre
+navegador, não depende da UI e não é iniciado por ela (CA-039). Rotinas (`ROTINAS`):
+- `liberacao_replay`, a cada 1 s: `ReplayService.registrar_liberacoes_devidas()` — para cada execução em
+  `executando`, mede o índice devido sob o bloqueio da execução (sem gravar nada no replay) e, se ele passou do
+  cursor, registra uma `liberacao_replay` (origem `agendador`, chave `replay:{id}:{indice_devido}`). O índice
+  devido vem do banco: depois de um reinício, só o que falta é registrado; rodadas repetidas não multiplicam
+  tarefas (DEC-041, item 3).
+- `reconciliar_tarefas`, a cada 30 s: `TaskRepository.recover_abandoned(agora, prazo_abandono_s)` — tarefas
+  `executando` sem heartbeat há `[worker] prazo_abandono_s` (30 s) voltam à fila ou, sem tentativas, `falhou`
+  (CA-041).
+As rotinas propostas `ingestao_mocks` e `priorizacao` (cap. 2 §2.5.6, "proposto, não validado") entram com as
+fatias que criam os serviços e os handlers delas.
+
+`criar_agendador(contexto)`: `BlockingScheduler` (APScheduler 3.11.3, DEC-027) em UTC, com `max_instances=1` e
+`coalesce=True` em todas as rotinas, um executor de **uma** thread (as rotinas rodam uma de cada vez: cabem no pool
+1/0 do agendador) e a primeira rodada de cada rotina já na partida. A exceção de uma rotina é registrada
+(`agendador.rotina_falhou`) e não derruba o agendador; a próxima rodada tenta de novo.
+
+Instância única **por schema** (DEC-027, item 3): antes de montar qualquer coisa, `executar` tenta o lock consultivo
+`pg_try_advisory_lock(chave_trava(schema))` numa conexão dedicada (`TravaConsultivaPostgres`), mantida enquanto o
+agendador roda. Outro agendador do mesmo schema ativo -> sai com **código 2 sem registrar nada** (nem monta os
+repositórios). Schemas diferentes têm chaves diferentes (ex.: `aquagraph_capturas`, da ferramenta de capturas). Se o
+processo cai, a conexão fecha e o servidor solta o lock.
+
+Orçamento de conexões (DEC-026, item 6; `ORCAMENTO_CONEXOES["agendador"] = 2`): o lock fica **dentro** das 2 —
+repositórios num engine com pool 1/0 (`banco_do_agendador`) e o lock numa conexão dedicada sem pool
+(`banco_da_trava`).
+
+Camada "Processamento" (cap. 2 §2.3.1): este módulo não importa `sqlalchemy` nem `psycopg`; a `TravaConsultivaPostgres`
+recebe da raiz de composição um engine já criado (só `connect()`, `exec_driver_sql`, `commit()` e `close()`).
+`main()` monta a trava e o contexto pela fábrica `montar` (padrão `montar_pela_raiz`). Hoje a raiz de composição
+(`src/bootstrap.py`) ainda recusa o perfil `postgres` e não cria o engine do lock: a montagem padrão sai com código 1
+e a mensagem da TOP-06.d, que monta esse perfil (`PROJECT_STATE.md` §6, "Ponto de entrada do worker").
+
+Saída de `main()`: 0 = parado (Ctrl+C); 1 = configuração ou montagem impossível (nada registrado); 2 = outro
+agendador ativo no mesmo schema (nada registrado).
+"""
+
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, replace
+from datetime import datetime, timedelta, timezone
+import hashlib
+import logging
+from pathlib import Path
+import re
+import sys
+import time
+from typing import Any, Protocol, runtime_checkable
+
+from apscheduler.executors.pool import ThreadPoolExecutor
+from apscheduler.schedulers.blocking import BlockingScheduler
+from apscheduler.triggers.interval import IntervalTrigger
+
+from src.config import Configuracao, ConfiguracaoBanco, carregar_configuracao
+from src.persistence.ports import Relogio, TaskRepository
+from src.services.replay_service import ReplayService
+
+
+PAPEL_AGENDADOR = "aquagraph_worker"          # cap. 2 §2.1: o agendador entra com o papel do worker
+APLICACAO = "aquagraph-agendador"
+APLICACAO_TRAVA = "aquagraph-agendador-trava"
+PRAZO_ABANDONO_PADRAO_S = 30.0                # cap. 2 §2.5.6; AQUAGRAPH_TAREFA_PRAZO_ABANDONO_S
+PREFIXO_CHAVE = "aquagraph:agendador:"
+_IDENTIFICADOR = re.compile(r"[a-z_][a-z0-9_]{0,62}")
+
+SAIDA_OK, SAIDA_ERRO, SAIDA_OUTRA_INSTANCIA = 0, 1, 2
+
+log = logging.getLogger("aquagraph.agendador")
+
+
+# -- rotinas ----------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True, kw_only=True)
+class RecursosAgendador:
+    """O que as rotinas usam, montado uma vez por processo sobre `contexto.repos`."""
+
+    contexto: Any                      # ContextoAplicacao (src/bootstrap.py)
+    replay: ReplayService
+    fila: TaskRepository
+    relogio: Relogio                   # instante de `recover_abandoned` (o mesmo relógio dos heartbeats)
+    prazo_abandono: timedelta
+
+
+def montar_recursos_agendador(contexto: Any, *, relogio_replay: Relogio | None = None) -> RecursosAgendador:
+    """Serviços das rotinas sobre `contexto.repos` (`replay` e `tarefas`).
+
+    `relogio_replay=None` (operação) deixa o instante do replay com o repositório — `clock_timestamp()` no PostgreSQL,
+    relógio único (DEC-041, item 2). Os testes injetam um relógio.
+    """
+    repos = getattr(contexto, "repos", None)
+    if getattr(repos, "replay", None) is None or getattr(repos, "tarefas", None) is None:
+        raise TypeError("o agendador exige repos.replay (ReplayRepository) e repos.tarefas (TaskRepository)")
+    relogio = getattr(contexto, "relogio", None)
+    if not callable(relogio):
+        raise TypeError("contexto.relogio deve ser chamável e devolver datetime com timezone")
+    worker = getattr(getattr(contexto, "config", None), "worker", None)
+    prazo = getattr(worker, "prazo_abandono_s", PRAZO_ABANDONO_PADRAO_S)
+    return RecursosAgendador(
+        contexto=contexto,
+        replay=ReplayService(repos, relogio=relogio_replay, regras=getattr(contexto, "regras", None)),
+        fila=repos.tarefas, relogio=relogio, prazo_abandono=timedelta(seconds=prazo))
+
+
+def registrar_liberacoes(recursos: RecursosAgendador) -> list[str]:
+    """Rotina `liberacao_replay`: IDs das `liberacao_replay` registradas agora (vazia se nada é devido)."""
+    return [tarefa.id for tarefa in recursos.replay.registrar_liberacoes_devidas()]
+
+
+def reconciliar_tarefas(recursos: RecursosAgendador) -> list[str]:
+    """Rotina `reconciliar_tarefas`: IDs das tarefas abandonadas reconciliadas agora (CA-041)."""
+    agora = recursos.relogio()
+    if not isinstance(agora, datetime) or agora.utcoffset() is None:
+        raise ValueError("o relógio do contexto deve devolver datetime com timezone")
+    return recursos.fila.recover_abandoned(agora, recursos.prazo_abandono)
+
+
+@dataclass(frozen=True, kw_only=True)
+class Rotina:
+    """Uma rotina periódica: nome (ID do job), intervalo e a função que registra tarefas (devolve os IDs)."""
+
+    nome: str
+    intervalo: timedelta
+    funcao: Callable[[RecursosAgendador], list[str]]
+
+
+ROTINAS: tuple[Rotina, ...] = (
+    Rotina(nome="liberacao_replay", intervalo=timedelta(seconds=1), funcao=registrar_liberacoes),      # DEC-041
+    Rotina(nome="reconciliar_tarefas", intervalo=timedelta(seconds=30), funcao=reconciliar_tarefas),   # CA-041
+)
+
+
+def executar_rotina(rotina: Rotina, recursos: RecursosAgendador) -> list[str] | None:
+    """Uma rodada da rotina. Devolve os IDs registrados/reconciliados, ou None se a rodada falhou (registrada no log;
+    o agendador segue e a próxima rodada tenta de novo)."""
+    inicio = time.monotonic()
+    try:
+        ids = list(rotina.funcao(recursos))
+    except Exception as erro:                                # banco indisponível, erro de dados…: não derruba
+        texto = " ".join(f"{type(erro).__name__}: {erro}".split())[:500]
+        log.error("rotina do agendador falhou", extra={"evento": "agendador.rotina_falhou", "rotina": rotina.nome,
+                                                       "erro": texto})
+        return None
+    duracao_ms = round((time.monotonic() - inicio) * 1000)
+    (log.info if ids else log.debug)("rotina do agendador", extra={
+        "evento": "agendador.rotina", "rotina": rotina.nome, "registradas": len(ids), "ids": ids,
+        "duracao_ms": duracao_ms})
+    return ids
+
+
+def conferir_rotinas(rotinas: Sequence[Rotina]) -> tuple[Rotina, ...]:
+    rotinas = tuple(rotinas)
+    if not rotinas or not all(isinstance(rotina, Rotina) for rotina in rotinas):
+        raise ValueError("rotinas deve ser uma sequência não vazia de Rotina")
+    nomes = [rotina.nome for rotina in rotinas]
+    if len(set(nomes)) != len(nomes):
+        raise ValueError(f"rotinas com nome repetido: {nomes}")
+    if any(rotina.intervalo <= timedelta(0) for rotina in rotinas):
+        raise ValueError("o intervalo de cada rotina deve ser positivo")
+    return rotinas
+
+
+def criar_agendador(contexto: Any, *, recursos: RecursosAgendador | None = None,
+                    rotinas: Sequence[Rotina] = ROTINAS, classe: type = BlockingScheduler):
+    """`BlockingScheduler` com as `rotinas` (padrão `ROTINAS`), `max_instances=1` e `coalesce=True` (DEC-027).
+
+    Uma thread executa as rotinas (uma de cada vez); a primeira rodada de cada rotina é na partida; uma rodada que
+    atrasou roda uma vez só (`coalesce`), sem prazo de tolerância (`misfire_grace_time=None`). `classe` existe para
+    os testes (ex.: `BackgroundScheduler`).
+    """
+    rotinas = conferir_rotinas(rotinas)
+    recursos = recursos if recursos is not None else montar_recursos_agendador(contexto)
+    agendador = classe(timezone=timezone.utc, executors={"default": ThreadPoolExecutor(max_workers=1)},
+                       job_defaults={"max_instances": 1, "coalesce": True, "misfire_grace_time": None})
+    partida = datetime.now(timezone.utc)
+    for rotina in rotinas:
+        agendador.add_job(executar_rotina, IntervalTrigger(seconds=rotina.intervalo.total_seconds(),
+                                                           timezone=timezone.utc),
+                          args=(rotina, recursos), id=rotina.nome, name=rotina.nome, max_instances=1,
+                          coalesce=True, misfire_grace_time=None, next_run_time=partida)
+    return agendador
+
+
+# -- instância única por schema (lock consultivo) ---------------------------------------------
+
+
+def chave_trava(schema: str) -> int:
+    """Chave do lock consultivo do agendador no `schema`: os 8 primeiros bytes (com sinal, `bigint`) do SHA-256 de
+    `aquagraph:agendador:<schema>`. Estável entre processos e versões; schemas diferentes, chaves diferentes."""
+    if not isinstance(schema, str) or not _IDENTIFICADOR.fullmatch(schema):
+        raise ValueError(f"schema inválido: {schema!r} (esperado [a-z_][a-z0-9_]*, até 63 caracteres)")
+    resumo = hashlib.sha256(f"{PREFIXO_CHAVE}{schema}".encode("utf-8")).digest()
+    return int.from_bytes(resumo[:8], "big", signed=True)
+
+
+@runtime_checkable
+class TravaInstancia(Protocol):
+    """Instância única do agendador: `adquirir()` sem esperar (True = esta é a única); `liberar()` idempotente."""
+
+    def adquirir(self) -> bool: ...
+
+    def liberar(self) -> None: ...
+
+
+class TravaConsultivaPostgres:
+    """`pg_try_advisory_lock` de sessão numa conexão dedicada, mantida aberta enquanto o agendador roda.
+
+    `engine`: engine SQLAlchemy criado pela raiz de composição (ou pelo teste) para esta trava, **sem pool**
+    (`banco_da_trava`): fechar a conexão a fecha de verdade e o servidor solta o lock. Depois de adquirir, a
+    transação é confirmada (a sessão não fica "idle in transaction"; o lock de sessão continua).
+    """
+
+    def __init__(self, engine: Any, schema: str) -> None:
+        if not callable(getattr(engine, "connect", None)):
+            raise TypeError("engine deve ter connect() (sqlalchemy.engine.Engine da raiz de composição)")
+        self.schema = schema
+        self.chave = chave_trava(schema)
+        self._engine = engine
+        self._conexao = None
+
+    @property
+    def adquirida(self) -> bool:
+        return self._conexao is not None
+
+    def adquirir(self) -> bool:
+        if self._conexao is not None:
+            return True
+        conexao = self._engine.connect()
+        try:
+            obtida = bool(conexao.exec_driver_sql(f"SELECT pg_try_advisory_lock({self.chave:d})").scalar_one())
+            conexao.commit()
+        except BaseException:
+            conexao.close()
+            raise
+        if not obtida:
+            conexao.close()
+            return False
+        self._conexao = conexao
+        return True
+
+    def liberar(self) -> None:
+        conexao, self._conexao = self._conexao, None
+        if conexao is None:
+            return
+        try:
+            conexao.exec_driver_sql(f"SELECT pg_advisory_unlock({self.chave:d})")
+            conexao.commit()
+        except Exception as erro:                            # a conexão caiu: o servidor já soltou o lock
+            log.warning("lock consultivo não liberado explicitamente", extra={
+                "evento": "agendador.trava_nao_liberada", "schema": self.schema, "erro": type(erro).__name__})
+        finally:
+            conexao.close()
+
+
+def banco_do_agendador(banco: ConfiguracaoBanco) -> ConfiguracaoBanco:
+    """Banco dos repositórios do agendador: papel `aquagraph_worker` e pool 1/0 (DEC-026, item 6)."""
+    return replace(banco, papel=PAPEL_AGENDADOR, pool_tamanho=1, pool_extra=0, sem_pool=False)
+
+
+def banco_da_trava(banco: ConfiguracaoBanco) -> ConfiguracaoBanco:
+    """Banco da conexão dedicada ao lock consultivo: papel `aquagraph_worker`, sem pool (1 conexão)."""
+    return replace(banco, papel=PAPEL_AGENDADOR, sem_pool=True)
+
+
+# -- processo ---------------------------------------------------------------------------------
+
+
+def executar(trava: TravaInstancia, montar_contexto: Callable[[], Any], *,
+             rotinas: Sequence[Rotina] = ROTINAS, classe: type = BlockingScheduler,
+             relogio_replay: Relogio | None = None, ao_iniciar: Callable[[Any], None] | None = None) -> int:
+    """Roda o agendador até a parada (Ctrl+C, ou `shutdown()` do agendador entregue a `ao_iniciar`).
+
+    Primeiro o lock: sem ele, sai com `SAIDA_OUTRA_INSTANCIA` (2) **sem montar o contexto nem registrar nada**. Com
+    ele, monta o contexto, cria o agendador e bloqueia em `start()`; ao parar, solta o lock.
+    """
+    if not isinstance(trava, TravaInstancia):
+        raise TypeError("trava deve satisfazer TravaInstancia (adquirir, liberar)")
+    rotinas = conferir_rotinas(rotinas)
+    if not trava.adquirir():
+        log.warning("outro agendador ativo neste schema; nada registrado", extra={
+            "evento": "agendador.outra_instancia", "schema": getattr(trava, "schema", None)})
+        return SAIDA_OUTRA_INSTANCIA
+    try:
+        contexto = montar_contexto()
+        recursos = montar_recursos_agendador(contexto, relogio_replay=relogio_replay)
+        agendador = criar_agendador(contexto, recursos=recursos, rotinas=rotinas, classe=classe)
+        if ao_iniciar is not None:
+            ao_iniciar(agendador)
+        log.info("agendador iniciado", extra={"evento": "agendador.iniciado", "schema": getattr(trava, "schema", None),
+                                              "rotinas": [rotina.nome for rotina in rotinas]})
+        try:
+            agendador.start()
+        except (KeyboardInterrupt, SystemExit):
+            log.info("parada pedida", extra={"evento": "agendador.parada_pedida"})
+        finally:
+            if agendador.running:
+                agendador.shutdown(wait=True)
+    finally:
+        trava.liberar()
+    log.info("agendador parado", extra={"evento": "agendador.parado"})
+    return SAIDA_OK
+
+
+MontagemAgendador = tuple[TravaInstancia, Callable[[], Any]]
+
+
+def montar_pela_raiz(config: Configuracao) -> MontagemAgendador:
+    """Montagem padrão do processo: a trava (engine sem pool, `banco_da_trava`) e o contexto (repositórios
+    PostgreSQL com `banco_do_agendador`), ambos pela raiz de composição.
+
+    Hoje a raiz (`src/bootstrap.py`) recusa o perfil `postgres` e não cria o engine da trava: esta montagem entra com
+    a TOP-06.d (`PROJECT_STATE.md` §6, "Ponto de entrada do worker"). Até lá, `NotImplementedError`.
+    """
+    if config.persistencia != "postgres" or config.banco is None:
+        raise ValueError("o agendador exige AQUAGRAPH_PERSISTENCIA=postgres: a instância única por schema é um lock "
+                         "consultivo do PostgreSQL (DEC-027, item 3)")
+    raise NotImplementedError(
+        "a raiz de composição (src/bootstrap.py) ainda não monta o perfil postgres nem o engine dedicado ao lock "
+        "consultivo; entra na TOP-06.d (docs/plano/05-marcos.md §5.4.3, TOP-06 .d)")
+
+
+def main(*, ambiente=None, arquivo_env: Path | None = None,
+         montar: Callable[[Configuracao], MontagemAgendador] | None = None) -> int:
+    """`python -B -m src.tasks.scheduler`: configuração do processo -> trava e contexto (`montar`) -> `executar`."""
+    try:
+        config = carregar_configuracao(ambiente, arquivo_env)
+        trava, montar_contexto = (montar or montar_pela_raiz)(config)
+    except (ValueError, NotImplementedError) as erro:
+        print(f"erro: {erro}", file=sys.stderr)
+        return SAIDA_ERRO
+    codigo = executar(trava, montar_contexto)
+    if codigo == SAIDA_OUTRA_INSTANCIA:
+        print(f"outro agendador já está ativo no schema {getattr(trava, 'schema', '?')}; nada foi registrado",
+              file=sys.stderr)
+    return codigo
+
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    logging.getLogger("apscheduler").setLevel(logging.WARNING)
+    sys.exit(main())
