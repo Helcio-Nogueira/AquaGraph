@@ -152,6 +152,42 @@ python -B -m unittest discover -s tests -p test_replay_service.py -v
 $env:AQUAGRAPH_EXIGIR_PG = "1"; python -B -m unittest discover -s tests -p test_pg_repositorios.py -k ReplayService -v
 ```
 
+## Leitura restrita ao cursor — TNET3-10
+
+A porta `ReplayReadRepository` (`ports.py`; cap. 2 §2.5.1 e §2.6.1, item 5; DEC-041, item 7; RNF-014) é a
+leitura do replay para a UI e os serviços: **nada além do cursor é visível**, em três camadas.
+
+1. **API:** não há método que alcance amostra não liberada. `ativo()`, `estado(id)`, `amostras_liberadas(id)`,
+   `resultados_nos(id, indices=, nos=)` e `resultados_ligacoes(id, indices=, ligacoes=)` devolvem só índices
+   `<= cursor`; um índice além do cursor pedido em `indices` simplesmente não aparece. `nos`/`ligacoes` filtram
+   pelo **ID canônico** (DEC-030); `None` = sem filtro, sequência vazia = nada, texto solto = TypeError
+   (`filtros_leitura`). Tipos de resultado: `ResultadoNoLiberado` e `ResultadoLigacaoLiberado`
+   (`src/domain/replay.py`, as colunas das views).
+2. **Views `security_barrier`:** `ReplayLeituraPostgres` (`postgres/replay.py`) consulta **só** `v_replay_estado`,
+   `v_replay_ativo`, `v_amostras_liberadas`, `v_resultados_nos_liberados` e `v_resultados_ligacoes_liberados`
+   (0001/0001a, sem revisão nova), que filtram `sample_index <= cursor` pelo JOIN com `replay_runs`.
+3. **Privilégios:** o Web App lê pelo login `aquagraph_app_login`, sem nenhum privilégio nas tabelas-base; a
+   porta funciona com ele porque só toca as views.
+
+`ReplayLeituraMemoria` (`memory.py`) tem a mesma semântica (filtro do cursor também sobre as liberações, ID
+canônico espelhando `id_canonico`, `ativo` na ordem de `v_replay_ativo`). `RepositoriosMemoria.replay_leitura`
+a expõe; `Repositorios` (porta) ganhou o atributo `replay_leitura`.
+
+`ReplayService.estado_ativo()` lê pela porta (`repos.replay_leitura.ativo()`): estado, cursor/`sample_count`,
+`instante_simulado_cursor` (None antes do início) e a última atualização, `last_real_at` (instante real da
+última gravação — liberação ou mudança de estado). Só consulta: não libera nem grava (refresh inerte, DEC-015).
+O serviço aceita um `repos` só com `replay_leitura` (quem só consulta, como o Web App).
+
+Testes: o mixin `ContratoReplayLeitura` (`tests/test_replay_service.py`) roda contra a memória e, em
+`tests/test_pg_replay_views.py` (`ReplayLeituraPostgresTests`), contra o PostgreSQL — o worker escreve com
+`aquagraph_worker` e a porta lê pelo login do Web App; `ReplayEsquemaTests` confere, sobre uma liberação plantada
+além do cursor, que nem o repositório nem o serviço a devolvem.
+
+```powershell
+python -B -m unittest discover -s tests -p test_replay_service.py -v
+$env:AQUAGRAPH_EXIGIR_PG = "1"; python -B -m unittest discover -s tests -p test_pg_replay_views.py -v
+```
+
 # DataStore — T01-09
 
 Implementação in-memory em `data_store.py`, dependente somente dos modelos

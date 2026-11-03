@@ -24,10 +24,14 @@ das portas de `ports.py`, verificada pelo mixin de contrato de `tests/test_repos
   todos juntos (nada é gravado se a transição ou a conferência falham). Uma execução ativa por vez,
   ID nunca reaproveitado (CA-052) e transições append-only.
 
+- `ReplayLeituraMemoria` (TNET3-10): `ReplayReadRepository` em memória, com a semântica das views
+  `security_barrier`: só liberações com `sample_index <= cursor` e resultados dessas amostras, com o ID
+  canônico (espelho de `id_canonico`, DEC-030); `ativo` na ordem de `v_replay_ativo` (0001a).
+
 Cada fatia seguinte acrescenta aqui a implementação em memória da porta que criar em `ports.py`.
 """
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from copy import deepcopy
 import dataclasses
@@ -38,11 +42,12 @@ from typing import TypeVar, cast
 
 from src.domain.replay import (
     AmostraLiberada, EstadoReproducao, PreparacaoNaoRegistrada, ReproducaoAtivaExistente, ReproducaoInexistente,
-    ReproducaoJaRegistrada, TransicaoReproducao,
+    ReproducaoJaRegistrada, ResultadoLigacaoLiberado, ResultadoNoLiberado, TransicaoReproducao,
 )
 from src.persistence.data_store import DataStore
 from src.persistence.ports import (
-    PROVENIENCIAS, Relogio, Transicao, VersaoEntidade, conferir_transicao, motivo_transicao, tem_efeito,
+    PROVENIENCIAS, Relogio, Transicao, VersaoEntidade, conferir_transicao, filtros_leitura, motivo_transicao,
+    tem_efeito,
 )
 from src.replay.clock import ESTADOS_ATIVOS, ReplayClock
 from src.replay.preparacao import (
@@ -312,7 +317,8 @@ class ReplayMemoria:
                 raise ReproducaoAtivaExistente(f"já há uma reprodução ativa: {ativa} (DEC-042, item 4)")
             relogio = ReplayClock(replay_id, preparation_id, preparacao.sample_count,
                                   sample_step_s=preparacao.sample_step_s)
-            self._execucoes[replay_id] = {"relogio": relogio, "started_at": None, "revision": 0}
+            self._execucoes[replay_id] = {"relogio": relogio, "started_at": None, "revision": 0,
+                                          "created_at": instante}
             self._liberacoes[replay_id] = []
             self._transicoes[replay_id] = [TransicaoReproducao(
                 replay_id=replay_id, revision=0, de=None, para=relogio.state, em=instante,
@@ -372,6 +378,112 @@ class ReplayMemoria:
             return sorted(i for i, e in self._execucoes.items() if e["relogio"].state == "executando")
 
 
+PREFIXOS_ID_CANONICO = {"Junction": "N-", "Tank": "TQ-", "Reservoir": "RSV-",
+                        "Pipe": "T-", "Pump": "B-", "Valve": "V-"}
+"""Espelho da função SQL `id_canonico(tipo, nativo)` da 0001 (DEC-030, item 5). A referência do domínio,
+`src/domain/ids.py`, nasce na TCV-02.a (M3); até lá, a memória espelha o banco, como em `_conferir_restricoes`."""
+
+
+def _id_canonico(tipo: str, nativo: str) -> str:
+    return PREFIXOS_ID_CANONICO[tipo] + nativo
+
+
+class ReplayLeituraMemoria:
+    """`ReplayReadRepository` em memória (TNET3-10): a mesma semântica das views (`postgres/replay.py`).
+
+    Lê o estado do `ReplayMemoria` sob a mesma trava e aplica às liberações o filtro `sample_index <= cursor`
+    das views (defesa redundante: mesmo uma liberação além do cursor não aparece). Os resultados vêm das linhas
+    da preparação registrada, só para os índices liberados até o cursor.
+    """
+
+    def __init__(self, trava: threading.RLock, replay: ReplayMemoria, preparacoes: PreparacoesMemoria) -> None:
+        self._trava = trava
+        self._replay = replay
+        self._preparacoes = preparacoes
+
+    def _visiveis(self, replay_id: str) -> list[AmostraLiberada]:
+        """Liberações com `sample_index <= cursor` (o JOIN das views com `replay_runs`)."""
+        execucao = self._replay._execucoes.get(replay_id)
+        if execucao is None:
+            return []
+        cursor = execucao["relogio"].cursor
+        return sorted((amostra for amostra in self._replay._liberacoes.get(replay_id, [])
+                       if amostra.sample_index <= cursor), key=lambda amostra: amostra.sample_index)
+
+    def ativo(self) -> EstadoReproducao | None:
+        with self._trava:
+            if not self._replay._execucoes:
+                return None
+
+            def ordem(item):                              # a mesma ordem de `v_replay_ativo` (0001a)
+                replay_id, execucao = item
+                inicio = execucao["started_at"] or execucao["created_at"]
+                return (execucao["relogio"].state in ESTADOS_ATIVOS, inicio, execucao["created_at"], replay_id)
+
+            _, execucao = max(self._replay._execucoes.items(), key=ordem)
+            return self._replay._estado(execucao)
+
+    def estado(self, replay_id: str) -> EstadoReproducao:
+        with self._trava:
+            execucao = self._replay._execucoes.get(replay_id)
+            if execucao is None:
+                raise ReproducaoInexistente(f"reprodução inexistente: {replay_id}")
+            return self._replay._estado(execucao)
+
+    def amostras_liberadas(self, replay_id: str) -> list[AmostraLiberada]:
+        with self._trava:
+            return self._visiveis(replay_id)
+
+    def resultados_nos(self, replay_id: str, *, indices: Sequence[int] | None = None,
+                       nos: Sequence[str] | None = None) -> list[ResultadoNoLiberado]:
+        indices, nos = filtros_leitura(indices, nos, nome_ids="nos")
+        with self._trava:
+            visiveis = {a.sample_index: a for a in self._visiveis(replay_id)
+                        if indices is None or a.sample_index in indices}
+            if not visiveis:
+                return []
+            preparacao = self._preparacoes._registros[self._replay._execucoes[replay_id]["relogio"].preparation_id]
+            resultado = []
+            for linha in preparacao.nos:
+                amostra = visiveis.get(linha.indice)
+                if amostra is None:
+                    continue
+                canonico = _id_canonico(linha.no_tipo, linha.no_id)
+                if nos is not None and canonico not in nos:
+                    continue
+                resultado.append(ResultadoNoLiberado(
+                    replay_id=replay_id, sample_index=linha.indice, simulated_at=amostra.simulated_at,
+                    no_id=canonico, no_id_nativo=linha.no_id, node_type=linha.no_tipo,
+                    pressao_mca=linha.pressao_mca, carga_hidraulica_m=linha.carga_hidraulica_m,
+                    demanda_ls=linha.demanda_ls, qualidade_trace_pct=linha.qualidade_trace_pct))
+            return sorted(resultado, key=lambda r: (r.sample_index, r.no_id))
+
+    def resultados_ligacoes(self, replay_id: str, *, indices: Sequence[int] | None = None,
+                            ligacoes: Sequence[str] | None = None) -> list[ResultadoLigacaoLiberado]:
+        indices, ligacoes = filtros_leitura(indices, ligacoes, nome_ids="ligacoes")
+        with self._trava:
+            visiveis = {a.sample_index: a for a in self._visiveis(replay_id)
+                        if indices is None or a.sample_index in indices}
+            if not visiveis:
+                return []
+            preparacao = self._preparacoes._registros[self._replay._execucoes[replay_id]["relogio"].preparation_id]
+            resultado = []
+            for linha in preparacao.ligacoes:
+                amostra = visiveis.get(linha.indice)
+                if amostra is None:
+                    continue
+                canonico = _id_canonico(linha.ligacao_tipo, linha.ligacao_id)
+                if ligacoes is not None and canonico not in ligacoes:
+                    continue
+                resultado.append(ResultadoLigacaoLiberado(
+                    replay_id=replay_id, sample_index=linha.indice, simulated_at=amostra.simulated_at,
+                    ligacao_id=canonico, ligacao_id_nativo=linha.ligacao_id, link_type=linha.ligacao_tipo,
+                    no_montante_id_nativo=linha.no_montante_id, no_jusante_id_nativo=linha.no_jusante_id,
+                    vazao_ls=linha.vazao_ls, velocidade_ms=linha.velocidade_ms, perda_carga_m=linha.perda_carga_m,
+                    estado_codigo=linha.estado_codigo))
+            return sorted(resultado, key=lambda r: (r.sample_index, r.ligacao_id))
+
+
 class RepositoriosMemoria:
     """`Repositorios` em memória (perfil `memoria`; cap. 2 §2.6.7). Cada instância é independente."""
 
@@ -380,6 +492,7 @@ class RepositoriosMemoria:
         self.entidades = EntidadesMemoria(relogio, self._trava)
         self.preparacoes = PreparacoesMemoria(self._trava)
         self.replay = ReplayMemoria(relogio, self._trava, self.preparacoes)
+        self.replay_leitura = ReplayLeituraMemoria(self._trava, self.replay, self.preparacoes)  # sem estado próprio
 
     @contextmanager
     def transacao(self) -> Iterator["RepositoriosMemoria"]:

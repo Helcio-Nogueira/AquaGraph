@@ -7,7 +7,8 @@ módulo; as implementações (`memory.py`, `postgres/*`) são escolhidas pela ra
 
 Estado: existem `EntityRepository` (entidades contratuais com histórico append-only; T00-18),
 `PreparationRepository` (preparações hidráulicas validadas, append-only; TNET3-08), `ReplayRepository`
-(escrita transacional do replay; TNET3-09) e o agregado `Repositorios` com `transacao()`. As demais portas do cap. 2 §2.5.1
+(escrita transacional do replay; TNET3-09), `ReplayReadRepository` (leitura restrita ao cursor; TNET3-10)
+e o agregado `Repositorios` com `transacao()`. As demais portas do cap. 2 §2.5.1
 dependem de tipos que ainda não existem no domínio e entram com a fatia que cria esses tipos,
 estendendo este módulo, `memory.py` e o mixin de `tests/test_repositorios_memoria.py`:
 
@@ -15,7 +16,7 @@ estendendo este módulo, `memory.py` e o mixin de `tests/test_repositorios_memor
 |------------------------------|----------------------------|-------------------------------------------------|
 | `PreparationRepository`      | `preparacoes`              | TNET3-08 (`PreparacaoValidada`) — **feita**      |
 | `ReplayRepository`           | `replay`                   | TNET3-09 — **feita** (sem `marcar_ingerida`/`marcar_analisada`: TNET3-12 e F10) |
-| `ReplayReadRepository`       | `replay_leitura`           | TNET3-10 (views ≤ cursor; `src/domain/replay.py`) |
+| `ReplayReadRepository`       | `replay_leitura`           | TNET3-10 (views ≤ cursor) — **feita**            |
 | `TaskRepository`             | `tarefas`                  | TOP-01 (`src/domain/tarefas.py`)                 |
 | `ArtifactRepository`         | `artefatos`                | TOP-01                                           |
 | `ImportRepository`           | `importacoes`              | TOP-08.c (`src/domain/integracao.py`, TCV-04)    |
@@ -34,13 +35,15 @@ Semântica comum (vale para toda implementação; o mixin de contrato verifica):
   escrita feita dentro dele permanece.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Generic, Protocol, TypeVar, runtime_checkable
 
-from src.domain.replay import AmostraLiberada, EstadoReproducao, TransicaoReproducao
+from src.domain.replay import (
+    AmostraLiberada, EstadoReproducao, ResultadoLigacaoLiberado, ResultadoNoLiberado, TransicaoReproducao,
+)
 from src.replay.clock import ReplayClock
 from src.replay.preparacao import PreparacaoValidada
 
@@ -227,6 +230,69 @@ class ReplayRepository(Protocol):
         ...
 
 
+def filtros_leitura(indices: Sequence[int] | None, ids: Sequence[str] | None, *,
+                    nome_ids: str) -> tuple[tuple[int, ...] | None, tuple[str, ...] | None]:
+    """Normaliza os filtros opcionais de `ReplayReadRepository.resultados_*` (mesma regra em toda implementação).
+
+    `None` = sem filtro; sequência vazia = nenhum resultado. Índices são `int` (não `bool`); IDs são textos — um
+    texto solto (ex.: `"N-10"`) é recusado com TypeError, para não ser lido como sequência de caracteres.
+    """
+    if indices is not None:
+        if isinstance(indices, (str, bytes)) or not all(
+                isinstance(indice, int) and not isinstance(indice, bool) for indice in indices):
+            raise TypeError("indices deve ser None ou uma sequência de int")
+        indices = tuple(sorted(set(indices)))
+    if ids is not None:
+        if isinstance(ids, (str, bytes)) or not all(isinstance(valor, str) for valor in ids):
+            raise TypeError(f"{nome_ids} deve ser None ou uma sequência de IDs (str), não um texto solto")
+        ids = tuple(sorted(set(ids)))
+    return indices, ids
+
+
+@runtime_checkable
+class ReplayReadRepository(Protocol):
+    """Leitura do replay para telas e análises (cap. 2 §2.5.1 e §2.6.1, item 5; DEC-041, item 7; RNF-014).
+
+    **Nada além do cursor é visível**: por construção, não há método que alcance amostra não liberada. No
+    PostgreSQL, a implementação consulta **só** as 5 views `security_barrier` (`v_replay_estado`,
+    `v_replay_ativo`, `v_amostras_liberadas`, `v_resultados_nos_liberados`, `v_resultados_ligacoes_liberados`),
+    que filtram `sample_index <= cursor`, e funciona com o login do Web App (`aquagraph_app_login`), que não lê
+    as tabelas-base; na memória, o mesmo filtro é aplicado às liberações (defesa redundante, como nas views).
+
+    Estado exposto para a UI (`EstadoReproducao`): `state`, `cursor`/`sample_count`, `instante_simulado_cursor`
+    (o "agora" simulado; None antes do início) e a última atualização, `last_real_at` (instante real da última
+    gravação: liberação ou mudança de estado; None antes do início).
+    """
+
+    def ativo(self) -> EstadoReproducao | None:
+        """A reprodução de referência, como em `v_replay_ativo` (0001a): a ativa (`pendente`, `executando` ou
+        `pausada`; no máximo uma) e, sem ativa, a mais recente por `COALESCE(started_at, created_at)`, com
+        desempate por `created_at` e ID; None se não há nenhuma execução."""
+        ...
+
+    def estado(self, replay_id: str) -> EstadoReproducao:
+        """Estado da execução, como em `v_replay_estado`; inexistente -> `ReproducaoInexistente`."""
+        ...
+
+    def amostras_liberadas(self, replay_id: str) -> list[AmostraLiberada]:
+        """Amostras liberadas com `sample_index <= cursor`, por índice crescente; lista vazia se não há nenhuma."""
+        ...
+
+    def resultados_nos(self, replay_id: str, *, indices: Sequence[int] | None = None,
+                       nos: Sequence[str] | None = None) -> list[ResultadoNoLiberado]:
+        """Resultados de nós das amostras liberadas (`<= cursor`), por (índice, ID canônico em ordem binária).
+
+        `indices` restringe as amostras (um índice além do cursor simplesmente não aparece); `nos` restringe pelo
+        **ID canônico** (`N-…`, `TQ-…`, `RSV-…`; DEC-030). Filtros validados por `filtros_leitura`.
+        """
+        ...
+
+    def resultados_ligacoes(self, replay_id: str, *, indices: Sequence[int] | None = None,
+                            ligacoes: Sequence[str] | None = None) -> list[ResultadoLigacaoLiberado]:
+        """Como `resultados_nos`, para as ligações; `ligacoes` filtra pelo ID canônico (`T-…`, `B-…`, `V-…`)."""
+        ...
+
+
 @runtime_checkable
 class Repositorios(Protocol):
     """Agregado de repositórios de um contexto de aplicação (cap. 2 §2.5.1).
@@ -237,6 +303,7 @@ class Repositorios(Protocol):
     entidades: EntityRepository
     preparacoes: PreparationRepository
     replay: ReplayRepository
+    replay_leitura: ReplayReadRepository
 
     def transacao(self) -> AbstractContextManager["Repositorios"]:
         """Tudo dentro do bloco é uma transação: exceção no bloco desfaz todas as escritas dele."""

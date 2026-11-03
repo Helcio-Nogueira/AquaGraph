@@ -4,7 +4,7 @@
 |---|---|
 | **Identificador** | F11 (trilha transversal; prefixo de tarefa **TNET3**, mantido — DEC-041, item 8) |
 | **Nome** | Preparação, persistência e reprodução temporal determinística da Net3 |
-| **Status** | Especificada (TNET3-05, 2026-11-02). Feitas: TNET3-01 (registro retroativo), TNET3-03, TNET3-04 (M2), TNET3-06, TNET3-07, TNET3-08 e TNET3-09 (M2). Parcial: TNET3-02. Planejadas: TNET3-10…TNET3-12 (`tasks.md`) |
+| **Status** | Especificada (TNET3-05, 2026-11-02). Feitas: TNET3-01 (registro retroativo), TNET3-03, TNET3-04 (M2), TNET3-06, TNET3-07, TNET3-08, TNET3-09 e TNET3-10 (M2). Parcial: TNET3-02. Planejadas: TNET3-11 e TNET3-12 (`tasks.md`) |
 | **Responsável** | Simulação e Análise + Dados e Integração (por tarefa, em `tasks.md`) |
 | **Requisitos Relacionados** | **RF-016** (reprodução no tempo simulado), **RF-012** (preparação e experimentos Net3 sem alterar a referência); também RF-014 (CA-040, CA-041), RNF-007, RNF-009, RNF-010, RNF-013, RNF-014 |
 | **Critérios Canônicos** | **CA-019**, **CA-021**; também CA-017 (parte TNET3-02), CA-040 (preparação), CA-041 (parte do replay), CA-051, CA-052 |
@@ -48,7 +48,7 @@ e as análises enxergam é limitado ao **cursor** da reprodução: nenhuma amost
 | Esquema PostgreSQL do replay | TNET3-07 | Concluída (M1; revisão `0001_replay_temporal`) |
 | Importação transacional e append-only | TNET3-08 | Concluída (M1; `src/replay/preparacao.py`, `src/persistence/postgres/replay.py`, `tools/importar_preparacao.py`) |
 | Serviço transacional do replay | TNET3-09 | Concluída (M2; `src/services/replay_service.py`, `src/domain/replay.py` e `ReplayRepository` em memória e no PostgreSQL; `test_replay_service.py`, 21 testes, e `test_pg_repositorios.py`, 20 novos) |
-| Consultas restritas ao cursor | TNET3-10 | Planejada (M2) |
+| Consultas restritas ao cursor | TNET3-10 | Concluída (M2; `ReplayReadRepository` em memória e no PostgreSQL — só as 5 views, pelo login do Web App — e `ReplayService.estado_ativo`; mixin `ContratoReplayLeitura` em `test_replay_service.py` e `test_pg_replay_views.py`) |
 | Topologia exportada pelo adaptador WNTR | TNET3-11 | Planejada (M3) |
 | Ingestão da liberação: leituras e eventos derivados | TNET3-12 | Planejada (M4) |
 
@@ -150,7 +150,11 @@ Os nomes de tabelas e colunas de `contracts/replay-temporal.md`, em inglês, sã
 - As views expõem o ID canônico (`N-`, `TQ-`, `RSV-`, `T-`, `B-`, `V-`) pela função imutável
   `id_canonico(tipo, nativo)`; as tabelas guardam o ID nativo (DEC-030).
 - O `ReplayReadRepository` e o `ReplayService.estado_ativo` também não devolvem índice maior que o
-  cursor (defesa em profundidade, cap. 2 §2.6.1, item 5).
+  cursor (defesa em profundidade, cap. 2 §2.6.1, item 5). No PostgreSQL, o repositório consulta só as views e
+  funciona com o login do Web App; os filtros `nos`/`ligacoes` usam o ID canônico, e um índice pedido além do
+  cursor simplesmente não aparece (TNET3-10).
+- Estado exposto para a UI (`EstadoReproducao`): estado, cursor e total de amostras, instante simulado do
+  cursor (nulo antes do início) e última atualização (`last_real_at`, instante real da última gravação).
 - A Tela 2 usa as mesmas regras: referência visível de 0 até o cursor da execução de contexto (DEC-043).
 
 ### 6.5 Controle (DEC-042)
@@ -232,7 +236,9 @@ rodam no `aquagraph_test` e, no fechamento de marco, com `AQUAGRAPH_EXIGIR_PG=1`
 
 ## 11. Pendências e questões abertas
 
-- **PND-017** continua aberta até a persistência e a validação do replay no PostgreSQL (TNET3-07…TNET3-10).
+- **PND-017**: com a TNET3-10, a persistência e a validação do replay no PostgreSQL (TNET3-07…TNET3-10) estão
+  implementadas e verificadas; o registro formal do fechamento em `docs/pendencias.md` e no contrato do replay
+  fica para um passo documental autorizado (`PROJECT_STATE.md` §6).
 - DEC-041, DEC-042 e DEC-043 são provisórias (PND-020); uma rejeição do PO é tratada pelo mapa de
   reversão do `PROJECT_STATE.md` §9.
 - O painel do operador do cap. 4 §4.6.7 lista `Iniciar`, `Pausar` e `Retomar`; o `encerrar` da

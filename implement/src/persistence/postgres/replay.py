@@ -36,10 +36,18 @@ DEC-041, itens 2–4; DEC-042, item 4), com o papel `aquagraph_worker` (cap. 2 �
   transação; SQLSTATE 23505 na PK -> `ReproducaoJaRegistrada` (CA-052), no índice `replay_runs_um_ativo` ->
   `ReproducaoAtivaExistente` (DEC-042, item 4); 23503 (FK da preparação) -> `PreparacaoNaoRegistrada`.
 - `obter`, `liberacoes`, `transicoes`, `em_execucao`: leituras do worker nas tabelas-base. A leitura do Web
-  App, só pelas views e limitada ao cursor, é o `ReplayReadRepository` (TNET3-10).
+  App, só pelas views e limitada ao cursor, é o `ReplayLeituraPostgres` abaixo.
+
+`ReplayLeituraPostgres` — `ReplayReadRepository` (TNET3-10; cap. 2 §2.5.1 e §2.6.1, item 5; DEC-041, item 7;
+RNF-014): consulta **só** as 5 views `security_barrier` da 0001/0001a (`v_replay_estado`, `v_replay_ativo`,
+`v_amostras_liberadas`, `v_resultados_nos_liberados`, `v_resultados_ligacoes_liberados`), nunca as tabelas-base;
+por isso funciona com o login do Web App (`aquagraph_app_login`, sem `SET ROLE`), que só tem SELECT nas views.
+As views já filtram `sample_index <= cursor` (JOIN com `replay_runs`); nenhum método recebe um índice que as
+contorne. Ordem determinística: amostras por índice; resultados por (índice, ID canônico `COLLATE "C"`).
 """
 
 from collections.abc import Iterable, Sequence
+import dataclasses
 from datetime import datetime, timedelta
 
 import psycopg
@@ -49,9 +57,12 @@ from sqlalchemy.engine import Connection, Engine
 
 from src.domain.replay import (
     AmostraLiberada, ConflitoRevisao, EstadoReproducao, PreparacaoNaoRegistrada, ReproducaoAtivaExistente,
-    ReproducaoInexistente, ReproducaoJaRegistrada, TransicaoReproducao,
+    ReproducaoInexistente, ReproducaoJaRegistrada, ResultadoLigacaoLiberado, ResultadoNoLiberado,
+    TransicaoReproducao,
 )
-from src.persistence.ports import Transicao, conferir_transicao, motivo_transicao, tem_efeito
+from src.persistence.ports import (
+    Transicao, conferir_transicao, filtros_leitura, motivo_transicao, tem_efeito,
+)
 from src.persistence.postgres import tabelas
 from src.replay.clock import ReplayClock
 from src.replay.preparacao import (
@@ -324,3 +335,73 @@ class ReplayPostgres:
         with self._engine.connect() as conexao:
             return list(conexao.execute(sa.select(r.c.id).where(r.c.state == "executando").order_by(r.c.id))
                         .scalars())
+
+
+# --------------------------------------------------------------------------------------------------
+# ReplayReadRepository (TNET3-10): só as views `security_barrier`, nunca as tabelas-base
+
+
+def _view(nome: str, campos: Iterable[str]) -> sa.TableClause:
+    """Referência leve a uma view da 0001/0001a (fora de `tabelas.py`, que espelha só as tabelas)."""
+    return sa.table(nome, *(sa.column(campo) for campo in campos))
+
+
+def _campos(tipo) -> tuple[str, ...]:
+    return tuple(campo.name for campo in dataclasses.fields(tipo))
+
+
+_CAMPOS_ESTADO = _campos(EstadoReproducao)
+V_REPLAY_ESTADO = _view("v_replay_estado", _CAMPOS_ESTADO)
+V_REPLAY_ATIVO = _view("v_replay_ativo", _CAMPOS_ESTADO)
+V_AMOSTRAS_LIBERADAS = _view("v_amostras_liberadas", _campos(AmostraLiberada))
+V_RESULTADOS_NOS = _view("v_resultados_nos_liberados", _campos(ResultadoNoLiberado))
+V_RESULTADOS_LIGACOES = _view("v_resultados_ligacoes_liberados", _campos(ResultadoLigacaoLiberado))
+
+
+class ReplayLeituraPostgres:
+    """`ReplayReadRepository` sobre as views `security_barrier` (Web App: login `aquagraph_app_login`)."""
+
+    def __init__(self, engine: Engine) -> None:
+        if not isinstance(engine, Engine):
+            raise TypeError("engine deve ser um sqlalchemy.engine.Engine (src/persistence/postgres/engine.py)")
+        self._engine = engine
+
+    def _linhas(self, consulta) -> list[dict]:
+        with self._engine.connect() as conexao:
+            return [dict(linha) for linha in conexao.execute(consulta).mappings()]
+
+    def ativo(self) -> EstadoReproducao | None:
+        linhas = self._linhas(sa.select(*V_REPLAY_ATIVO.c))
+        return EstadoReproducao(**linhas[0]) if linhas else None
+
+    def estado(self, replay_id: str) -> EstadoReproducao:
+        linhas = self._linhas(sa.select(*V_REPLAY_ESTADO.c).where(V_REPLAY_ESTADO.c.replay_id == replay_id))
+        if not linhas:
+            raise ReproducaoInexistente(f"reprodução inexistente: {replay_id}")
+        return EstadoReproducao(**linhas[0])
+
+    def amostras_liberadas(self, replay_id: str) -> list[AmostraLiberada]:
+        v = V_AMOSTRAS_LIBERADAS
+        consulta = sa.select(*v.c).where(v.c.replay_id == replay_id).order_by(v.c.sample_index)
+        return [AmostraLiberada(**linha) for linha in self._linhas(consulta)]
+
+    def _resultados(self, view: sa.TableClause, coluna_id: str, replay_id: str,
+                    indices: tuple[int, ...] | None, ids: tuple[str, ...] | None) -> list[dict]:
+        consulta = sa.select(*view.c).where(view.c.replay_id == replay_id)
+        if indices is not None:
+            consulta = consulta.where(view.c.sample_index.in_(indices))
+        if ids is not None:
+            consulta = consulta.where(view.c[coluna_id].in_(ids))
+        return self._linhas(consulta.order_by(view.c.sample_index, view.c[coluna_id].collate("C")))
+
+    def resultados_nos(self, replay_id: str, *, indices: Sequence[int] | None = None,
+                       nos: Sequence[str] | None = None) -> list[ResultadoNoLiberado]:
+        indices, nos = filtros_leitura(indices, nos, nome_ids="nos")
+        return [ResultadoNoLiberado(**linha)
+                for linha in self._resultados(V_RESULTADOS_NOS, "no_id", replay_id, indices, nos)]
+
+    def resultados_ligacoes(self, replay_id: str, *, indices: Sequence[int] | None = None,
+                            ligacoes: Sequence[str] | None = None) -> list[ResultadoLigacaoLiberado]:
+        indices, ligacoes = filtros_leitura(indices, ligacoes, nome_ids="ligacoes")
+        return [ResultadoLigacaoLiberado(**linha)
+                for linha in self._resultados(V_RESULTADOS_LIGACOES, "ligacao_id", replay_id, indices, ligacoes)]

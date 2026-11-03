@@ -26,8 +26,12 @@ como `agora` em cada operação.
 
 Antes da fila (TOP-01), os métodos recebem argumentos explícitos em vez de uma `AnalyticalTask`; os handlers
 da TOP-06.a fazem a ponte (`controle_replay` -> `aplicar_controle`, `liberacao_replay` -> `liberar`, com
-`tarefa_id`). `pedir` e `registrar_liberacoes_devidas` (enfileiram tarefas) entram com a TOP-01/TOP-06,
-`estado_ativo` com a TNET3-10 e `estado_operacional` com a TOP-15.
+`tarefa_id`). `pedir` e `registrar_liberacoes_devidas` (enfileiram tarefas) entram com a TOP-01/TOP-06 e
+`estado_operacional` com a TOP-15.
+
+- `estado_ativo()` (TNET3-10): leitura da UI e dos serviços pela porta `ReplayReadRepository`
+  (`repos.replay_leitura`), restrita ao cursor (RNF-014). Quem só consulta (o Web App) pode montar o serviço só
+  com `replay_leitura`; os comandos exigem `repos.replay`.
 """
 
 from collections.abc import Callable
@@ -86,8 +90,9 @@ class ReplayService:
     """Serviço transacional do replay (cap. 2 §2.5.3). Uma instância por processo (worker, ferramentas)."""
 
     def __init__(self, repos: Repositorios, relogio: Relogio | None = None, regras=None) -> None:
-        if getattr(repos, "replay", None) is None:
-            raise TypeError("repos deve ter o repositório do replay (ReplayRepository em repos.replay)")
+        if getattr(repos, "replay", None) is None and getattr(repos, "replay_leitura", None) is None:
+            raise TypeError("repos deve ter o repositório do replay (ReplayRepository em repos.replay) ou o de "
+                            "leitura (ReplayReadRepository em repos.replay_leitura, para quem só consulta)")
         if relogio is not None and not callable(relogio):
             raise TypeError("relogio deve ser None (relógio único do repositório) ou chamável")
         self._repos = repos
@@ -188,3 +193,17 @@ class ReplayService:
         if estado is None:
             raise ReproducaoInexistente(f"reprodução inexistente: {replay_id}")
         return estado
+
+    # -- leitura da UI e dos serviços (TNET3-10) -----------------------------------------------
+
+    def estado_ativo(self) -> EstadoReproducao | None:
+        """A reprodução compartilhada de referência, pela porta de leitura restrita ao cursor (cap. 2 §2.5.3).
+
+        Vem de `ReplayReadRepository.ativo()` (no PostgreSQL, a view `v_replay_ativo`, que o login do Web App
+        lê): estado, cursor e `sample_count`, instante simulado do cursor e última atualização (`last_real_at`).
+        Só consulta: não libera, não avança o relógio e não grava nada (DEC-015; CA-019). None sem execução.
+        """
+        leitura = getattr(self._repos, "replay_leitura", None)
+        if leitura is None:
+            raise TypeError("estado_ativo exige o repositório de leitura (ReplayReadRepository em repos.replay_leitura)")
+        return leitura.ativo()

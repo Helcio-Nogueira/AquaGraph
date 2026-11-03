@@ -24,6 +24,14 @@ Prova (cap. 2 §2.6.1, item 5, terceira camada; RNF-014):
 - `v_replay_ativo` (0001a, REV-M1) devolve a execução ativa, inclusive a `pendente` sem `started_at`, e,
   sem ativa, a mais recente por `COALESCE(started_at, created_at)`, com desempate determinístico.
 
+TNET3-10 (cap. 2 §2.5.1, §2.5.3 e §2.6.1, item 5; DEC-041, item 7; RNF-014): a leitura restrita ao cursor.
+- `ReplayLeituraPostgres` (`ReplayReadRepository` sobre as 5 views) e `ReplayService.estado_ativo`, pelo login do
+  Web App, sobre os mesmos dados plantados: a liberação 1, além do cursor, não aparece nem pelo repositório nem
+  pelo serviço (`ReplayEsquemaTests`);
+- o mesmo mixin `ContratoReplayLeitura` da memória (`test_replay_service.py`) contra o PostgreSQL
+  (`ReplayLeituraPostgresTests`): o worker (`ReplayPostgres`, papel `aquagraph_worker`) escreve, e a porta lê pelo
+  login `aquagraph_app_login`, que não tem nenhum privilégio nas tabelas-base.
+
 Nada é criado no `aquagraph_dev`; o schema temporário é removido com `DROP SCHEMA … CASCADE`.
 """
 
@@ -33,6 +41,7 @@ from datetime import datetime
 import hashlib
 import importlib.util
 import json
+from types import SimpleNamespace
 import unittest
 
 import sqlalchemy as sa
@@ -40,6 +49,9 @@ import sqlalchemy as sa
 from apoio import IMPLEMENT, CasoPostgres, aguardar_conexoes, banco_pg, contar_conexoes, rastreia, remover_schema
 from src.persistence.postgres import tabelas
 from src.persistence.postgres.engine import criar_engine
+from src.persistence.postgres.replay import PreparacoesPostgres, ReplayLeituraPostgres, ReplayPostgres
+from src.services.replay_service import ReplayService
+from test_replay_service import ContratoReplayLeitura, preparacao_de_teste
 
 
 PREPARACAO_NET3 = IMPLEMENT / "data" / "prepared" / "net3" / "reference-v1"
@@ -478,6 +490,45 @@ class ReplayEsquemaTests(CasoPostgres):
         self.assertEqual(mais_recente, ("antiga", "concluida"))
         self.assertEqual(empatadas, ("falhou-b", "falhou"))      # created_at = now() > started_at das outras
 
+    # ---------------------------------------------------------------------------------------------
+    # ReplayReadRepository e ReplayService.estado_ativo (TNET3-10) sobre os dados plantados
+
+    @rastreia("RNF-014", "TNET3-10")
+    def test_replay_leitura_repositorio_e_servico_nao_devolvem_alem_do_cursor(self):
+        """A liberação 1 (além do cursor 0) foi plantada de propósito: nem o `ReplayLeituraPostgres` nem o
+        `ReplayService.estado_ativo`, pelo login do Web App, a devolvem."""
+        leitura = ReplayLeituraPostgres(self.engine_login_app())
+        servico = ReplayService(SimpleNamespace(replay_leitura=leitura))
+        primeira = ler_csv("samples.csv")[0]
+        self.assertEqual([a.sample_index for a in leitura.amostras_liberadas(REPLAY_ID)], [CURSOR])
+        self.assertEqual({r.sample_index for r in leitura.resultados_nos(REPLAY_ID)}, {CURSOR})
+        self.assertEqual({r.sample_index for r in leitura.resultados_ligacoes(REPLAY_ID)}, {CURSOR})
+        for indices in ([0, 1, 2], [1], [2]):
+            with self.subTest(indices=indices):
+                self.assertTrue(all(r.sample_index <= CURSOR for r in leitura.resultados_nos(REPLAY_ID, indices=indices)))
+                self.assertTrue(all(r.sample_index <= CURSOR
+                                    for r in leitura.resultados_ligacoes(REPLAY_ID, indices=indices)))
+        self.assertEqual(leitura.resultados_nos(REPLAY_ID, indices=[1, 2]), [])
+        self.assertEqual((len(leitura.resultados_nos(REPLAY_ID)), len(leitura.resultados_ligacoes(REPLAY_ID))),
+                         (97, 119))
+        for estado in (servico.estado_ativo(), leitura.estado(REPLAY_ID), leitura.ativo()):
+            with self.subTest(estado=estado.replay_id):
+                self.assertEqual((estado.replay_id, estado.state, estado.cursor, estado.sample_count),
+                                 (REPLAY_ID, "executando", CURSOR, AMOSTRAS_CARREGADAS))
+                self.assertEqual(estado.instante_simulado_cursor, datetime.fromisoformat(primeira["data_hora_simulada"]))
+                self.assertIsNotNone(estado.last_real_at)
+
+    def test_replay_leitura_login_do_app_nao_le_tabelas_base_mas_le_pela_porta(self):
+        """O repositório de leitura funciona com o login do Web App, que não alcança as tabelas-base: a leitura
+        passa só pelas views (terceira camada da defesa, cap. 2 §2.6.1, item 5)."""
+        engine = self.engine_login_app()
+        with engine.connect() as conexao:
+            self.assertEqual(conexao.execute(sa.text("SELECT current_user")).scalar_one(), LOGIN_APP)
+            erro = self.falha_com(conexao, "SELECT 1 FROM replay_releases LIMIT 1")
+            self.assertEqual(erro.sqlstate, SEM_PRIVILEGIO)
+            conexao.rollback()
+        self.assertEqual(ReplayLeituraPostgres(engine).estado(REPLAY_ID).cursor, CURSOR)
+
     def test_replay_ligacao_bomba_com_velocidade_recusada(self):
         with self.conectar(papel="aquagraph_prep") as conexao:
             erro = self.falha_com(conexao, (
@@ -486,6 +537,42 @@ class ReplayEsquemaTests(CasoPostgres):
                 "VALUES (:p, 2, 'bomba-teste', 'Pump', '10', '15', 1.0, 0.0, -1.0, 1)"), {"p": PREPARACAO_ID})
             conexao.rollback()
         self.assertEqual(erro.sqlstate, "23514")                  # bomba sem velocidade: vazio, nunca zero
+
+
+# --------------------------------------------------------------------------------------------------
+# TNET3-10: o mixin da leitura restrita ao cursor contra o PostgreSQL
+
+
+class ReplayLeituraPostgresTests(ContratoReplayLeitura, CasoPostgres):
+    """`ContratoReplayLeitura` contra `ReplayLeituraPostgres`: o worker (`ReplayPostgres`, papel `aquagraph_worker`)
+    escreve e a porta de leitura consulta as views pelo login `aquagraph_app_login` (a fronteira real do Web App).
+    A preparação de teste (4 amostras de `reference-v1`) é importada uma vez, com o papel `aquagraph_prep`."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        try:
+            cls.preparacao = preparacao_de_teste()
+            engine = criar_engine(dataclasses.replace(cls.banco, papel="aquagraph_prep"))
+            try:
+                PreparacoesPostgres(engine).importar(cls.preparacao)
+            finally:
+                engine.dispose()
+        except BaseException:
+            remover_schema(cls.banco, cls.schema)
+            raise
+
+    def criar_repos(self):
+        login_app = criar_engine(dataclasses.replace(banco_pg(usuario=LOGIN_APP), schema=self.schema))
+        self.engines.append(login_app)
+        return SimpleNamespace(replay=ReplayPostgres(self.novo_engine(papel="aquagraph_worker")),
+                               replay_leitura=ReplayLeituraPostgres(login_app))
+
+    def test_pg_leitura_porta_usa_o_login_do_web_app(self):
+        with self.repos.replay_leitura._engine.connect() as conexao:
+            linha = conexao.execute(sa.text("SELECT session_user, current_user, current_setting('role')")).one()
+            conexao.rollback()
+        self.assertEqual(tuple(linha), (LOGIN_APP, LOGIN_APP, "none"))
 
 
 if __name__ == "__main__":

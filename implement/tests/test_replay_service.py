@@ -1,4 +1,5 @@
-"""TNET3-09 (cap. 2 §2.5.1 e §2.5.3; spec F11 §6.2, §6.3 e §8; DEC-017; DEC-041, itens 2–4; DEC-042): `ReplayService`.
+"""TNET3-09 e TNET3-10 (cap. 2 §2.5.1, §2.5.3 e §2.6.1; spec F11 §6.2–§6.4 e §8; DEC-017; DEC-041; DEC-042;
+RNF-014): `ReplayService` e a leitura restrita ao cursor.
 
 `ContratoReplayService` é o **mixin de contrato** do serviço transacional sobre a porta `ReplayRepository`:
 roda aqui contra a memória (`RepositoriosMemoria`) e, no `test_pg_repositorios.py`, contra o PostgreSQL
@@ -13,14 +14,23 @@ roda aqui contra a memória (`RepositoriosMemoria`) e, no `test_pg_repositorios.
 - novo início exige novo ID (CA-052): terminal não reinicia, ID não se repete, uma só execução ativa;
 - falha no meio da gravação (depois das liberações e do cursor): nada fica gravado.
 
+`ContratoReplayLeitura` (TNET3-10) é o mixin da porta `ReplayReadRepository` e do `ReplayService.estado_ativo`:
+roda aqui contra a memória e, no `test_pg_replay_views.py`, contra as views do PostgreSQL pelo login do Web App
+(`aquagraph_app_login`). Cobre: nenhuma consulta devolve índice além do cursor (RNF-014), em cada passo da
+execução; filtros por índice e por ID canônico (DEC-030); estado exposto para a UI (estado, cursor, instante
+simulado do cursor e última atualização, `last_real_at`); `concluida` sinalizada (CA-051, parte do backend);
+`ativo` é a execução ativa, inclusive `pendente`; consultas repetidas não alteram nada (refresh inerte).
+
 O relógio é injetado (`RelogioFalso`); a preparação é um recorte de 4 amostras de `reference-v1`
 (`preparacao_sintetica` de `test_replay_preparacao.py`): dado de teste, não mock do produto.
 """
 
 from datetime import datetime, timedelta, timezone
+import itertools
 from pathlib import Path
 import tempfile
 import threading
+from types import SimpleNamespace
 import unittest
 from unittest import mock
 import uuid
@@ -28,10 +38,10 @@ import uuid
 from apoio import rastreia
 from src.domain.replay import (
     AmostraLiberada, PreparacaoNaoRegistrada, ReproducaoAtivaExistente, ReproducaoInexistente,
-    ReproducaoJaRegistrada, TransicaoReproducao,
+    ReproducaoJaRegistrada, ResultadoLigacaoLiberado, ResultadoNoLiberado, TransicaoReproducao,
 )
 from src.persistence.memory import RepositoriosMemoria
-from src.persistence.ports import ReplayRepository, Repositorios
+from src.persistence.ports import ReplayReadRepository, ReplayRepository, Repositorios
 from src.replay.clock import ESTADOS_ATIVOS, ReplayClock
 from src.replay.preparacao import carregar_preparacao
 from src.services.replay_service import LIMITE_TICKS_COM_FALHA, PREFIXO_ID, ReplayService
@@ -72,21 +82,21 @@ def eventos(registros) -> list[str]:
 # Mixin de contrato do serviço sobre a porta ReplayRepository
 
 
-class ContratoReplayService:
-    """Bateria única do `ReplayService`. A subclasse define `preparacao` (já importada no repositório da
-    classe ou de cada teste), `criar_repos()` (um `Repositorios` com `replay`, sobre o mesmo armazenamento a
-    cada chamada — no PostgreSQL, uma conexão nova) e `MODULO_REPOSITORIO` (onde a implementação usa
-    `motivo_transicao`)."""
+class ApoioReplay:
+    """Base comum dos mixins do replay: relógio injetado, serviço e limpeza das execuções ativas.
+
+    A subclasse define `preparacao` (já importada no repositório da classe ou de cada teste) e `criar_repos()`
+    (um `Repositorios` sobre o mesmo armazenamento a cada chamada — no PostgreSQL, uma conexão nova)."""
 
     preparacao = None
-    MODULO_REPOSITORIO = ""
+    INICIO_RELOGIO = INICIO
 
     def criar_repos(self):
         raise NotImplementedError
 
     def setUp(self):
         super().setUp()
-        self.relogio = RelogioFalso(INICIO)
+        self.relogio = RelogioFalso(self.INICIO_RELOGIO)
         self.repos = self.criar_repos()
         self.servico = ReplayService(self.repos, relogio=self.relogio)
         self.criados: list[str] = []
@@ -120,6 +130,13 @@ class ContratoReplayService:
 
     def outro_servico(self) -> ReplayService:
         return ReplayService(self.criar_repos(), relogio=self.relogio)
+
+
+class ContratoReplayService(ApoioReplay):
+    """Bateria única do `ReplayService`. A subclasse define `preparacao`, `criar_repos()` (um `Repositorios`
+    com `replay`) e `MODULO_REPOSITORIO` (onde a implementação usa `motivo_transicao`)."""
+
+    MODULO_REPOSITORIO = ""
 
     # -- criação -------------------------------------------------------------------------------
 
@@ -404,6 +421,214 @@ class ContratoReplayService:
 
 
 # --------------------------------------------------------------------------------------------------
+# Mixin de contrato da leitura restrita ao cursor (TNET3-10)
+
+# DEC-030 (cap. 3 §3.4.2): prefixo por tipo WNTR — referência independente da implementação, até existir
+# `src/domain/ids.py` (TCV-02.a).
+PREFIXOS_DEC030 = {"Junction": "N-", "Tank": "TQ-", "Reservoir": "RSV-", "Pipe": "T-", "Pump": "B-", "Valve": "V-"}
+INICIO_LEITURA = datetime(2030, 1, 1, 12, 0, tzinfo=timezone.utc)
+_DIAS_LEITURA = itertools.count()
+
+
+class ContratoReplayLeitura(ApoioReplay):
+    """Bateria única da porta `ReplayReadRepository` e do `ReplayService.estado_ativo` (TNET3-10; cap. 2 §2.5.1,
+    §2.5.3 e §2.6.1, item 5; RNF-014). A subclasse define `preparacao` e `criar_repos()` (um `Repositorios` com
+    `replay`, para escrever como o worker, e `replay_leitura`, a porta sob teste — no PostgreSQL, sobre as views
+    e pelo login do Web App).
+
+    O relógio injetado de cada teste começa num dia novo a partir de 2030 (`INICIO_LEITURA`): no PostgreSQL,
+    `created_at` é o `now()` do banco e a ordem de `v_replay_ativo` compara `COALESCE(started_at, created_at)`;
+    com o início no futuro e crescente, a execução iniciada no teste corrente é sempre a mais recente do schema
+    da classe."""
+
+    INICIO_RELOGIO = INICIO_LEITURA
+
+    def setUp(self):
+        super().setUp()
+        self.inicio = INICIO_LEITURA + timedelta(days=next(_DIAS_LEITURA))
+        self.relogio.agora = self.inicio                     # o mesmo objeto injetado no serviço
+
+    # -- auxiliares ----------------------------------------------------------------------------
+
+    @property
+    def leitura(self):
+        return self.repos.replay_leitura
+
+    def esperados_nos(self, replay_id: str, cursor: int) -> list[ResultadoNoLiberado]:
+        """Linhas da preparação até o cursor, com o ID canônico da DEC-030, na ordem (índice, ID canônico)."""
+        amostras = {amostra.indice: amostra for amostra in self.preparacao.amostras}
+        linhas = [ResultadoNoLiberado(
+            replay_id=replay_id, sample_index=linha.indice, simulated_at=amostras[linha.indice].simulated_at,
+            no_id=PREFIXOS_DEC030[linha.no_tipo] + linha.no_id, no_id_nativo=linha.no_id, node_type=linha.no_tipo,
+            pressao_mca=linha.pressao_mca, carga_hidraulica_m=linha.carga_hidraulica_m, demanda_ls=linha.demanda_ls,
+            qualidade_trace_pct=linha.qualidade_trace_pct) for linha in self.preparacao.nos if linha.indice <= cursor]
+        return sorted(linhas, key=lambda resultado: (resultado.sample_index, resultado.no_id))
+
+    def esperadas_ligacoes(self, replay_id: str, cursor: int) -> list[ResultadoLigacaoLiberado]:
+        amostras = {amostra.indice: amostra for amostra in self.preparacao.amostras}
+        linhas = [ResultadoLigacaoLiberado(
+            replay_id=replay_id, sample_index=linha.indice, simulated_at=amostras[linha.indice].simulated_at,
+            ligacao_id=PREFIXOS_DEC030[linha.ligacao_tipo] + linha.ligacao_id, ligacao_id_nativo=linha.ligacao_id,
+            link_type=linha.ligacao_tipo, no_montante_id_nativo=linha.no_montante_id,
+            no_jusante_id_nativo=linha.no_jusante_id, vazao_ls=linha.vazao_ls, velocidade_ms=linha.velocidade_ms,
+            perda_carga_m=linha.perda_carga_m, estado_codigo=linha.estado_codigo)
+            for linha in self.preparacao.ligacoes if linha.indice <= cursor]
+        return sorted(linhas, key=lambda resultado: (resultado.sample_index, resultado.ligacao_id))
+
+    def conferir_ate_o_cursor(self, replay_id: str, cursor: int) -> None:
+        """Toda consulta da porta devolve exatamente o que vai de 0 ao cursor — nada além (RNF-014)."""
+        amostras = self.leitura.amostras_liberadas(replay_id)
+        self.assertEqual([amostra.sample_index for amostra in amostras], list(range(cursor + 1)))
+        self.assertEqual([amostra.simulated_at for amostra in amostras],
+                         [amostra.simulated_at for amostra in self.preparacao.amostras[:cursor + 1]])
+        todos = list(range(AMOSTRAS))
+        self.assertEqual(self.leitura.resultados_nos(replay_id), self.esperados_nos(replay_id, cursor))
+        self.assertEqual(self.leitura.resultados_nos(replay_id, indices=todos), self.esperados_nos(replay_id, cursor))
+        self.assertEqual(self.leitura.resultados_ligacoes(replay_id), self.esperadas_ligacoes(replay_id, cursor))
+        self.assertEqual(self.leitura.resultados_ligacoes(replay_id, indices=todos),
+                         self.esperadas_ligacoes(replay_id, cursor))
+        futuros = list(range(cursor + 1, AMOSTRAS))
+        self.assertEqual(self.leitura.resultados_nos(replay_id, indices=futuros), [])
+        self.assertEqual(self.leitura.resultados_ligacoes(replay_id, indices=futuros), [])
+
+    # -- porta ---------------------------------------------------------------------------------
+
+    def test_replay_leitura_implementacao_satisfaz_a_porta(self):
+        self.assertIsInstance(self.leitura, ReplayReadRepository)
+
+    @rastreia("RNF-014", "TNET3-10")
+    def test_replay_leitura_nada_alem_do_cursor_em_nenhuma_consulta(self):
+        replay_id = self.criar()
+        self.conferir_ate_o_cursor(replay_id, -1)                      # pendente: nada liberado
+        self.servico.aplicar_controle(replay_id, "iniciar", solicitado_por=OPERADOR)
+        self.conferir_ate_o_cursor(replay_id, 0)
+        self.relogio.avancar(seconds=60)
+        self.assertEqual(self.servico.liberar(replay_id), (1,))
+        self.conferir_ate_o_cursor(replay_id, 1)
+        self.assertEqual(len(self.leitura.resultados_nos(replay_id)), 2 * 97)
+        self.assertEqual(len(self.leitura.resultados_ligacoes(replay_id)), 2 * 119)
+        self.relogio.avancar(seconds=59)
+        self.assertEqual(self.servico.liberar(replay_id), ())         # 119 s: a amostra 2 ainda não venceu
+        self.conferir_ate_o_cursor(replay_id, 1)
+        self.relogio.avancar(minutes=10)
+        self.assertEqual(self.servico.liberar(replay_id), (2, 3))
+        self.conferir_ate_o_cursor(replay_id, AMOSTRAS - 1)
+
+    def test_replay_leitura_filtros_por_indice_e_por_id_canonico(self):
+        replay_id = self.iniciado()
+        self.relogio.avancar(seconds=60)
+        self.servico.liberar(replay_id)                                  # cursor 1
+        no = self.preparacao.nos[0]
+        canonico = PREFIXOS_DEC030[no.no_tipo] + no.no_id
+        bomba = next(linha for linha in self.preparacao.ligacoes if linha.ligacao_tipo == "Pump")
+        canonico_bomba = "B-" + bomba.ligacao_id
+        nos = self.leitura.resultados_nos(replay_id, nos=[canonico, "N-inexistente"])
+        self.assertEqual([(r.sample_index, r.no_id, r.no_id_nativo) for r in nos],
+                         [(0, canonico, no.no_id), (1, canonico, no.no_id)])
+        self.assertEqual(self.leitura.resultados_nos(replay_id, nos=[no.no_id]), [])      # o nativo não é a chave
+        self.assertEqual(self.leitura.resultados_nos(replay_id, indices=[1], nos=[canonico]), nos[1:])
+        bombas = self.leitura.resultados_ligacoes(replay_id, ligacoes=[canonico_bomba], indices=[0, 1, 2, 3])
+        self.assertEqual([(r.sample_index, r.link_type, r.velocidade_ms) for r in bombas],
+                         [(0, "Pump", None), (1, "Pump", None)])             # bomba sem velocidade: vazio
+        self.assertEqual(self.leitura.resultados_nos(replay_id, indices=[]), [])
+        self.assertEqual(self.leitura.resultados_ligacoes(replay_id, ligacoes=[]), [])
+        for argumentos in ({"nos": canonico}, {"indices": ["0"]}, {"indices": [True]}, {"indices": "01"}):
+            with self.subTest(argumentos=argumentos), self.assertRaises(TypeError):
+                self.leitura.resultados_nos(replay_id, **argumentos)
+        with self.assertRaises(TypeError):
+            self.leitura.resultados_ligacoes(replay_id, ligacoes=canonico_bomba)
+
+    def test_replay_leitura_execucao_inexistente(self):
+        with self.assertRaises(ReproducaoInexistente):
+            self.leitura.estado("replay-inexistente")
+        self.assertEqual(self.leitura.amostras_liberadas("replay-inexistente"), [])
+        self.assertEqual(self.leitura.resultados_nos("replay-inexistente"), [])
+        self.assertEqual(self.leitura.resultados_ligacoes("replay-inexistente", indices=[0]), [])
+
+    # -- estado para a UI ----------------------------------------------------------------------
+
+    @rastreia("RNF-014", "TNET3-10")
+    def test_replay_leitura_estado_ativo_expoe_estado_instante_e_ultima_atualizacao(self):
+        """A faixa recebe estado, amostra (cursor/total), instante simulado do cursor — nunca de amostra além
+        dele — e a última atualização (`last_real_at`: instante real da última gravação)."""
+        inicio = self.inicio
+        replay_id = self.criar()
+        estado = self.servico.estado_ativo()
+        self.assertEqual((estado.replay_id, estado.state, estado.cursor, estado.sample_count),
+                         (replay_id, "pendente", -1, AMOSTRAS))
+        self.assertEqual((estado.instante_simulado_cursor, estado.last_real_at, estado.started_at), (None, None, None))
+        self.servico.aplicar_controle(replay_id, "iniciar", solicitado_por=OPERADOR)
+        estado = self.servico.estado_ativo()
+        self.assertEqual((estado.state, estado.cursor), ("executando", 0))
+        self.assertEqual(estado.instante_simulado_cursor, self.preparacao.amostras[0].simulated_at)
+        self.assertEqual((estado.last_real_at, estado.started_at), (inicio, inicio))
+        self.relogio.avancar(seconds=90)
+        self.servico.liberar(replay_id)                                  # libera a 1; a 2 vence aos 120 s
+        estado = self.servico.estado_ativo()
+        self.assertEqual(estado.cursor, 1)
+        self.assertEqual(estado.instante_simulado_cursor, self.preparacao.amostras[1].simulated_at)
+        self.assertEqual(estado.last_real_at, inicio + timedelta(seconds=90))
+        self.relogio.avancar(seconds=10)
+        self.servico.liberar(replay_id)                                  # sem efeito: nada gravado
+        self.assertEqual(self.servico.estado_ativo(), estado)            # a última atualização não muda
+        self.servico.aplicar_controle(replay_id, "pausar", solicitado_por=OPERADOR)
+        estado = self.servico.estado_ativo()
+        self.assertEqual((estado.state, estado.cursor, estado.last_real_at),
+                         ("pausada", 1, inicio + timedelta(seconds=100)))
+        self.assertEqual(estado, self.leitura.estado(replay_id))         # a mesma leitura pela porta
+        self.assertEqual(estado, self.repos.replay.obter(replay_id))     # e a do worker, nas tabelas-base
+
+    @rastreia("CA-051", "TNET3-10")
+    def test_replay_leitura_concluida_sinalizada_sem_reinicio_automatico(self):
+        """Parte do backend do CA-051: no esgotamento da série, o estado exposto é `concluida`, com o cursor na
+        última amostra; ticks seguintes não liberam nada nem reiniciam (a faixa é da TUI-04)."""
+        replay_id = self.iniciado()
+        self.relogio.avancar(minutes=10)
+        self.assertEqual(self.servico.liberar(replay_id), (1, 2, 3))
+        estado = self.servico.estado_ativo()
+        self.assertEqual((estado.replay_id, estado.state, estado.cursor, estado.sample_count),
+                         (replay_id, "concluida", AMOSTRAS - 1, AMOSTRAS))
+        self.assertEqual(estado.instante_simulado_cursor, self.preparacao.amostras[-1].simulated_at)
+        self.relogio.avancar(hours=1)
+        self.assertEqual(self.servico.liberar(replay_id), ())
+        self.assertEqual(self.servico.estado_ativo(), estado)
+        self.conferir_ate_o_cursor(replay_id, AMOSTRAS - 1)
+
+    def test_replay_leitura_ativo_e_a_execucao_ativa_inclusive_pendente(self):
+        primeira = self.iniciado()
+        self.servico.aplicar_controle(primeira, "encerrar", solicitado_por=OPERADOR)
+        self.assertNotIn(self.servico.estado_ativo().state, ESTADOS_ATIVOS)   # nenhuma ativa
+        self.relogio.avancar(minutes=5)
+        segunda = self.criar()
+        self.assertEqual((self.servico.estado_ativo().replay_id, self.servico.estado_ativo().state),
+                         (segunda, "pendente"))
+        self.servico.aplicar_controle(segunda, "iniciar", solicitado_por=OPERADOR)
+        self.assertEqual((self.servico.estado_ativo().replay_id, self.servico.estado_ativo().state),
+                         (segunda, "executando"))
+        self.assertEqual(self.leitura.estado(primeira).state, "encerrada")
+        self.conferir_ate_o_cursor(primeira, 0)                          # a anterior continua consultável
+
+    @rastreia("CA-019", "TNET3-10")
+    def test_replay_leitura_consultas_repetidas_nao_alteram_o_replay(self):
+        """Refresh inerte (DEC-015): ler não libera, não avança o relógio e não grava nada."""
+        replay_id = self.iniciado()
+        self.relogio.avancar(minutes=2)                                  # há amostras vencidas e não liberadas
+        antes = (self.repos.replay.obter(replay_id), self.repos.replay.liberacoes(replay_id),
+                 self.repos.replay.transicoes(replay_id))
+        for _ in range(3):
+            self.servico.estado_ativo()
+            self.leitura.estado(replay_id)
+            self.leitura.amostras_liberadas(replay_id)
+            self.leitura.resultados_nos(replay_id, indices=[0, 1, 2])
+            self.leitura.resultados_ligacoes(replay_id)
+        depois = (self.repos.replay.obter(replay_id), self.repos.replay.liberacoes(replay_id),
+                  self.repos.replay.transicoes(replay_id))
+        self.assertEqual(depois, antes)
+        self.assertEqual(self.servico.estado_ativo().cursor, 0)          # só o tick do worker libera
+        self.assertEqual(self.servico.liberar(replay_id), (1, 2))
+
+
+# --------------------------------------------------------------------------------------------------
 # Memória
 
 
@@ -455,6 +680,70 @@ class ReplayServiceMemoriaTests(ContratoReplayService, unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "timezone"):
             sem_fuso.criar(self.preparacao.id, solicitado_por=OPERADOR)
         self.assertEqual(uuid.UUID(self.criar().removeprefix(PREFIXO_ID)).version, 4)
+
+
+class ReplayLeituraMemoriaTests(ContratoReplayLeitura, unittest.TestCase):
+    """`ContratoReplayLeitura` contra `ReplayLeituraMemoria` (`RepositoriosMemoria.replay_leitura`)."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.preparacao = preparacao_de_teste()
+
+    def criar_repos(self):
+        if not hasattr(self, "_repos_memoria"):
+            self._repos_memoria = RepositoriosMemoria(relogio=lambda: self.relogio())
+            self._repos_memoria.preparacoes.importar(self.preparacao)
+        return self._repos_memoria
+
+    def test_memoria_leitura_sem_execucao_nenhuma_ativa(self):
+        self.assertIsNone(self.servico.estado_ativo())
+        self.assertIsNone(self.leitura.ativo())
+
+    @rastreia("RNF-014", "TNET3-10")
+    def test_memoria_leitura_liberacao_alem_do_cursor_plantada_nao_aparece(self):
+        """Defesa redundante, como nas views: uma liberação além do cursor (estado inconsistente plantado de
+        propósito) não aparece em nenhuma consulta nem no estado."""
+        replay_id = self.iniciado()                                      # cursor 0
+        amostra = self.preparacao.amostras[2]
+        self.repos.replay._liberacoes[replay_id].append(AmostraLiberada(
+            replay_id=replay_id, sample_index=2, elapsed_s=amostra.instante_relativo_s,
+            simulated_at=amostra.simulated_at, available_at=self.inicio, ingested_at=None, analyzed_at=None))
+        self.conferir_ate_o_cursor(replay_id, 0)
+        self.assertEqual({r.sample_index for r in self.leitura.resultados_ligacoes(replay_id, indices=[0, 2])}, {0})
+        estado = self.servico.estado_ativo()
+        self.assertEqual((estado.cursor, estado.instante_simulado_cursor),
+                         (0, self.preparacao.amostras[0].simulated_at))
+
+    def test_memoria_leitura_ativo_sem_ativa_segue_a_ordem_da_view(self):
+        """A ordem de `v_replay_ativo` (0001a): sem ativa, a mais recente por `COALESCE(started_at, created_at)`."""
+        iniciada = self.iniciado()                                       # started_at = início
+        self.servico.aplicar_controle(iniciada, "encerrar", solicitado_por=OPERADOR)
+        self.relogio.avancar(hours=1)
+        pendente = self.criar()                                          # created_at = início + 1 h, sem started_at
+        self.servico.aplicar_controle(pendente, "encerrar", solicitado_por=OPERADOR)
+        self.assertEqual(self.servico.estado_ativo().replay_id, pendente)
+        self.relogio.avancar(hours=1)
+        outra = self.iniciado()                                          # started_at = início + 2 h
+        self.relogio.avancar(minutes=10)
+        self.servico.liberar(outra)                                      # concluída
+        self.assertEqual((self.servico.estado_ativo().replay_id, self.servico.estado_ativo().state),
+                         (outra, "concluida"))
+
+    def test_memoria_servico_so_de_leitura_consulta_e_sem_leitura_recusa(self):
+        so_leitura = ReplayService(SimpleNamespace(replay_leitura=self.repos.replay_leitura))
+        replay_id = self.iniciado()
+        self.assertEqual(so_leitura.estado_ativo().replay_id, replay_id)
+        so_escrita = ReplayService(SimpleNamespace(replay=self.repos.replay))
+        with self.assertRaisesRegex(TypeError, "replay_leitura"):
+            so_escrita.estado_ativo()
+
+    def test_memoria_leitura_devolve_copias_imutaveis(self):
+        replay_id = self.iniciado()
+        resultado = self.leitura.resultados_nos(replay_id)[0]
+        with self.assertRaises(AttributeError):
+            resultado.pressao_mca = 0.0                                  # frozen: o repositório não muda
+        self.assertEqual(self.leitura.resultados_nos(replay_id)[0], resultado)
 
 
 if __name__ == "__main__":

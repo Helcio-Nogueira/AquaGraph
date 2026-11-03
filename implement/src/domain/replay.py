@@ -1,4 +1,4 @@
-"""TNET3-09 (cap. 2 §2.2.3, §2.5.1 e §2.5.3; `contracts/replay-temporal.md` v2; DEC-041; DEC-042): tipos do replay.
+"""TNET3-09 e TNET3-10 (cap. 2 §2.2.3, §2.5.1 e §2.5.3; `contracts/replay-temporal.md` v2; DEC-041; DEC-042): tipos do replay.
 
 Camada 3 (domínio): só biblioteca padrão. Valores imutáveis trocados entre o `ReplayService`
 (`src/services/replay_service.py`), as portas (`src/persistence/ports.py`) e as implementações
@@ -9,11 +9,13 @@ v1/v2 (`contracts/README.md` §2): espelham colunas de `replay_runs`, `replay_re
 - `EstadoReproducao`: uma execução (as colunas de `v_replay_estado`).
 - `AmostraLiberada`: uma liberação (as colunas de `v_amostras_liberadas`).
 - `TransicaoReproducao`: uma linha append-only de `replay_transitions`.
+- `ResultadoNoLiberado` e `ResultadoLigacaoLiberado` (TNET3-10): uma linha de resultado hidráulico de uma
+  amostra **liberada** (as colunas de `v_resultados_nos_liberados` e `v_resultados_ligacoes_liberados`), com o
+  ID canônico (DEC-030) ao lado do nativo. Só existem para índices `<= cursor` (RNF-014).
 - Exceções de domínio: ID repetido (CA-052), segunda execução ativa (DEC-042, item 4), execução ou
   preparação inexistente e conflito de `revision` (controle otimista).
 
-`ResultadoNoLiberado` e `ResultadoLigacaoLiberado` (leitura restrita ao cursor) entram na TNET3-10, e o
-`EstadoOperacionalDTO` (faixa: replay + processamento) na TOP-15 (cap. 2 §2.2.3).
+O `EstadoOperacionalDTO` (faixa: replay + processamento) entra na TOP-15 (cap. 2 §2.2.3).
 """
 
 from dataclasses import dataclass
@@ -32,8 +34,8 @@ class EstadoReproducao:
     cursor: int                              # maior índice liberado; -1 antes do início
     sample_count: int
     started_at: datetime | None              # instante real do `iniciar` (relógio único)
-    last_real_at: datetime | None
-    revision: int                            # controle otimista: +1 a cada efeito gravado
+    last_real_at: datetime | None            # última atualização: instante real da última gravação (TNET3-10)
+    revision: int                           # controle otimista: +1 a cada efeito gravado
     erro: str | None                         # só em `falhou`
     instante_simulado_cursor: datetime | None  # simulated_at da amostra `cursor`; None antes do início
 
@@ -61,6 +63,40 @@ class TransicaoReproducao:
     para: str
     em: datetime
     motivo: str
+
+
+@dataclass(frozen=True, kw_only=True)
+class ResultadoNoLiberado:
+    """Resultado de um nó numa amostra liberada, como em `v_resultados_nos_liberados` (TNET3-10)."""
+
+    replay_id: str
+    sample_index: int                        # sempre <= cursor da execução (RNF-014)
+    simulated_at: datetime                   # instante simulado da amostra (demonstrativo)
+    no_id: str                               # ID canônico (DEC-030): N-, TQ- ou RSV- + nativo
+    no_id_nativo: str                        # ID do `.inp`
+    node_type: str                           # Junction | Reservoir | Tank
+    pressao_mca: float                       # negativas preservadas, sem coerção
+    carga_hidraulica_m: float
+    demanda_ls: float
+    qualidade_trace_pct: float
+
+
+@dataclass(frozen=True, kw_only=True)
+class ResultadoLigacaoLiberado:
+    """Resultado de uma ligação numa amostra liberada, como em `v_resultados_ligacoes_liberados` (TNET3-10)."""
+
+    replay_id: str
+    sample_index: int                        # sempre <= cursor da execução (RNF-014)
+    simulated_at: datetime
+    ligacao_id: str                          # ID canônico (DEC-030): T-, B- ou V- + nativo
+    ligacao_id_nativo: str
+    link_type: str                           # Pipe | Pump | Valve
+    no_montante_id_nativo: str
+    no_jusante_id_nativo: str
+    vazao_ls: float
+    velocidade_ms: float | None              # bomba: None (vazio), nunca zero
+    perda_carga_m: float
+    estado_codigo: int
 
 
 class ReproducaoInexistente(LookupError):
