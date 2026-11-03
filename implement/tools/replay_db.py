@@ -40,17 +40,21 @@ def bootstrap() -> dict:
                 stream.write(f"127.0.0.1:55432:aquagraph_dev:{role}:{password}\n")
         password = None
     admin.execute("GRANT CREATE ON DATABASE aquagraph_dev TO aquagraph_replay_owner;")
-    sql = (ROOT / "src/persistence/sql/001_replay.sql").read_text(encoding="utf-8")
-    migration_hash = hashlib.sha256(sql.encode("utf-8")).hexdigest()
     existing = admin.query("to_regclass('aq_private.schema_migrations')::text")
-    if existing:
-        recorded = admin.query("(SELECT to_jsonb(sha256) FROM aq_private.schema_migrations WHERE version=1)")
-        if recorded != migration_hash:
+    migrations = []
+    for version, name in ((1, "001_replay.sql"), (2, "002_link_velocity.sql")):
+        sql = (ROOT / "src/persistence/sql" / name).read_text(encoding="utf-8")
+        migration_hash = hashlib.sha256(sql.encode("utf-8")).hexdigest()
+        recorded = admin.query(f"(SELECT to_jsonb(sha256) FROM aq_private.schema_migrations WHERE version={version})") if existing else None
+        if recorded is not None and recorded != migration_hash:
             raise ValueError("Migração aplicada diverge; criar migração nova, sem sobrescrever schema/dados")
-        return {"schema_version":1,"already_applied":True,"sha256":migration_hash}
-    admin.execute("BEGIN; SET LOCAL ROLE aquagraph_replay_owner;\n" + sql +
-        "\nINSERT INTO aq_private.schema_migrations(version,sha256) VALUES (1," + literal(migration_hash) + "); COMMIT;")
-    return {"schema_version":1,"already_applied":False,"sha256":migration_hash}
+        migrations.append((version, sql, migration_hash, recorded is not None))
+    # Confere todos os hashes antes de aplicar qualquer migração pendente.
+    for version, sql, migration_hash, applied in migrations:
+        if not applied:
+            admin.execute("BEGIN; SET LOCAL ROLE aquagraph_replay_owner;\n" + sql +
+                f"\nINSERT INTO aq_private.schema_migrations(version,sha256) VALUES ({version}," + literal(migration_hash) + "); COMMIT;")
+    return {"schema_version":2,"already_applied":all(item[3] for item in migrations),"sha256":migrations[-1][2]}
 
 
 def main():

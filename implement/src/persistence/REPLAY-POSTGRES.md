@@ -15,7 +15,7 @@ Na instância de desenvolvimento já preparada, em `implement`:
 ```
 
 `apply` cria papéis de aplicação sem privilégios elevados e aplica a migração
-001 atomicamente. O proprietário do schema é `aquagraph_replay_owner`, NOLOGIN.
+001 e 002 em ordem, cada uma atomicamente. O proprietário do schema é `aquagraph_replay_owner`, NOLOGIN.
 As senhas aleatórias ficam somente no pgpass do diretório privado LOCALAPPDATA
 configurado anteriormente; não são argumentos de processo nem arquivos Git.
 As credenciais administrativas são usadas apenas na aplicação/validação.
@@ -44,6 +44,13 @@ Uma única chamada SQL insere cabeçalho, amostras, nós e ligações. PKs, FKs,
 sequência temporal, valores finitos e contagens/IDs por instante são verificados.
 Falha em qualquer estágio faz rollback integral. Reimportar mesmo ID/hash é
 idempotente; mesmo ID com hash diferente gera erro, sem sobrescrita.
+
+Velocidade ausente é aceita somente para `Pump`; `Pipe` e `Valve` exigem
+valor finito, inclusive zero. O importador valida antes da conexão, e a migração
+002 impõe a mesma nulabilidade no banco. Execute `apply` também em instâncias
+com a migração 001 já aplicada; seu arquivo/hash permanece inalterado. Se houver
+registros antigos inválidos, a migração 002 falha sem alterar/apagar a referência;
+o caso exige avaliação explícita, sem correção automática de dados.
 
 A migração registra versão/hash normalizado de fim de linha. Reaplicar hash
 idêntico é no-op; hash divergente exige outra migração, sem substituir dados

@@ -74,6 +74,19 @@ class ReplayPostgresTests(unittest.TestCase):
         self.assertEqual(self.admin.query(f"(SELECT count(*) FROM aq_private.hydraulic_preparations WHERE id={literal(ident)})"),0)
         self.assertEqual(self.admin.query(f"(SELECT count(*) FROM aq_private.hydraulic_samples WHERE preparation_id={literal(ident)})"),0)
 
+    def test_banco_rejeita_velocidade_ausente_em_tubo_e_valvula(self):
+        for link_type in ("Pipe", "Valve"):
+            with self.subTest(link_type=link_type):
+                payload = preparation_payload(PREPARED)
+                ident = "invalid-velocity-" + uuid.uuid4().hex
+                payload["preparation"]["id"] = ident
+                payload["links"][0].update(link_type=link_type, velocity_ms=None)
+                with self.assertRaisesRegex(RuntimeError, "hydraulic_link_velocity_required"):
+                    Postgres("aquagraph_preparer").query("aq_api.import_preparation(" + literal(json.dumps(payload)) + "::jsonb)")
+                for table in ("hydraulic_preparations", "hydraulic_samples", "hydraulic_node_results", "hydraulic_link_results"):
+                    key = "id" if table == "hydraulic_preparations" else "preparation_id"
+                    self.assertEqual(self.admin.query(f"(SELECT count(*) FROM aq_private.{table} WHERE {key}={literal(ident)})"), 0)
+
     def test_interrupcao_real_da_conexao_reverte_e_permite_retentativa(self):
         ident = self.new()
         self.worker.transition(ident,"start",at=self.t)

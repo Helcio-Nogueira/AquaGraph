@@ -77,10 +77,71 @@ Diretório: implement; Python do ambiente existente com -B.
 - Sem dependências novas, mudanças de UI/análise/cálculo hidráulico ou configurações globais. README de simulação apenas sincronizado com importação realizada.
 - Revisão e integração pelo fluxo do projeto permanecem necessárias. Nenhum commit, merge ou push executado.
 
-### Estado atual
+### Estado anterior à revisão (histórico; substituído pela correção abaixo)
 
 Correção do bloqueio de versionamento: reports/.gitattributes aplica `*.log -text whitespace=-trailing` aos logs de evidência atuais e futuros neste diretório e subdiretórios. Os bytes e hashes dos logs são preservados. A regra adicional `.gitattributes` na raiz aplica `* whitespace=-trailing` a todos os arquivos atuais e futuros do repositório. O Git deixa de bloquear trailing whitespace (incluindo linhas em branco no final); outras verificações, como espaço antes de tabulação na indentação, continuam ativas. Regras -text dos artefatos permanecem preservadas. Configuração versionada do repositório, sem alteração de configuração global da máquina. Validar o diff preparado em índice temporário antes do staging definitivo; nenhuma aprovação de commit é inferida desta correção.
 
 Branch feature/replay-postgresql-importacao-worker-consultas-restritas; base main/0e6d380da903f6097e63de4f22bd4175d41b8e82. Pronto para revisão local. PostgreSQL parado; dados/cursor persistidos, sem worker/agendador de prova ativo.
 
 Validação da correção de whitespace: índice temporário com os 29 arquivos reais; `git diff --cached --check` passou. Cinco caminhos sintéticos (.txt, .md, .py, .log e .csv) também passaram com trailing whitespace; espaço antes de tabulação foi corretamente rejeitado. Os três hashes dos logs coincidem com os manifestos originais. Índice real preservado, sem staging/commit.
+
+### Correção da revisão — PND-017 (2026-11-03)
+
+Os achados da revisão substituem o estado anterior: removida a regra global de
+whitespace da raiz; permanece somente a exceção para logs em reports/.gitattributes.
+O importador rejeita velocidade ausente em Pipe/Valve antes da conexão e mantém
+None para Pump. A migração 002_link_velocity.sql adiciona a restrição ao banco,
+validando também registros existentes, sem alterar a migração 001 ou dados.
+O comando apply verifica os hashes e aplica migrações pendentes em ordem.
+Contrato e instruções de persistência explicitam a nulabilidade já exigida.
+
+Mesma branch feature/replay-postgresql-importacao-worker-consultas-restritas,
+por autorização do PO; base d335e6a. Árvore inicialmente limpa, mesmo diretório.
+Sem dependências novas. Sem commit, merge ou push; nova revisão necessária.
+
+Testes acrescentados: CSV com hash recalculado rejeita velocidade ausente para
+Pipe/Valve e aceita Pump; chamada direta à API SQL rejeita ambos os tipos
+inválidos pela constraint e verifica rollback das quatro tabelas da referência.
+
+Comandos executados em implement:
+
+- `..\.venv\Scripts\python.exe -B -m unittest discover -s tests -v`:
+  `Ran 43 tests in 13.569s`, `OK (skipped=11)`; 32 aprovados sem integração opt-in.
+- `..\.venv\Scripts\python.exe -B tools/replay_db.py apply` duas vezes:
+  schema_version 2, already_applied false/true; SHA-256 da migração 002:
+  2bc4e278e774eb9116c0ffcddc27504da9f0488a5654add91b22d9854b6e0101.
+- `.\tools\postgres_dev.ps1 -Action Start`: PostgreSQL iniciado.
+- `$env:AQUAGRAPH_POSTGRES_TESTS='1'; ..\.venv\Scripts\python.exe -B -m unittest discover -s tests -v`:
+  `Ran 43 tests in 35.659s`, `OK`; sem falhas/erros/skips, inclusive rejeição de
+  NULL em Pipe/Valve no banco, rollback e 338 velocidades desconhecidas de bombas.
+- `Remove-Item Env:AQUAGRAPH_POSTGRES_TESTS` e
+  `.\tools\postgres_dev.ps1 -Action Stop`: `server stopped`.
+- Na raiz, `git diff --check`: código 0, somente avisos LF/CRLF.
+- `git check-attr whitespace -- implement/src/replay/importer.py implement/reports/replay-postgres-tests.log`:
+  importador `unspecified`; log `-trailing`.
+- `git diff -- implement/src/persistence/sql/001_replay.sql`: vazio; migração
+  original preservada. Diff completo revisado; arquivo SQL novo inspecionado.
+
+Arquivos desta correção (caminhos completos; nenhum outro arquivo alterado):
+
+- `C:\Users\helci\OneDrive\Documentos\Mackenzie\Desafio Sonda Documentos\MVP\MVP - versão III\.gitattributes`
+- `C:\Users\helci\OneDrive\Documentos\Mackenzie\Desafio Sonda Documentos\MVP\MVP - versão III\contracts\replay-temporal.md`
+- `C:\Users\helci\OneDrive\Documentos\Mackenzie\Desafio Sonda Documentos\MVP\MVP - versão III\implement\reports\replay-postgresql-pnd017.md`
+- `C:\Users\helci\OneDrive\Documentos\Mackenzie\Desafio Sonda Documentos\MVP\MVP - versão III\implement\src\persistence\REPLAY-POSTGRES.md`
+- `C:\Users\helci\OneDrive\Documentos\Mackenzie\Desafio Sonda Documentos\MVP\MVP - versão III\implement\src\persistence\sql\002_link_velocity.sql`
+- `C:\Users\helci\OneDrive\Documentos\Mackenzie\Desafio Sonda Documentos\MVP\MVP - versão III\implement\src\replay\importer.py`
+- `C:\Users\helci\OneDrive\Documentos\Mackenzie\Desafio Sonda Documentos\MVP\MVP - versão III\implement\tests\test_replay_importer.py`
+- `C:\Users\helci\OneDrive\Documentos\Mackenzie\Desafio Sonda Documentos\MVP\MVP - versão III\implement\tests\test_replay_postgres.py`
+- `C:\Users\helci\OneDrive\Documentos\Mackenzie\Desafio Sonda Documentos\MVP\MVP - versão III\implement\tools\replay_db.py`
+
+Limites: migração testada como atualização da instância local com 001 aplicada;
+instalação do zero não repetida. Se uma instância contiver valores legados inválidos,
+002 recusa a aplicação sem remediar dados. Novas reproduções de teste usam IDs
+exclusivos e são preservadas/encerradas. Logs/evidências anteriores não sobrescritos.
+Nova revisão do Copilot no VS Code necessária antes de versionar, conforme o
+fluxo do projeto; nenhum commit adicional criado nesta execução.
+
+Tentativas iniciais: .venv sem elevação não acessou o interpretador fora da
+sandbox (`No Python at ...`); com elevação na raiz, discovery falhou com oito
+erros `ModuleNotFoundError: No module named 'src'`. Resolvidos executando com
+acesso ao interpretador instalado e diretório implement. Nenhum runtime alterado.

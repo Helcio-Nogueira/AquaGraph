@@ -142,7 +142,9 @@ da consulta, sincronizada com seus clientes Python, CLI e testes.
   sem adiantar relógio, importar resultados ou recalcular a hidráulica.
 - Retorno nodal: node_id/node_type, pressure_mca, head_m, demand_ls, quality_pct.
   Retorno de ligações: link_id/link_type, start_node_id/end_node_id, flow_ls,
-  velocity_ms nullable, headloss_m e status_code. Unidades são as mesmas dos CSVs.
+  velocity_ms nullable somente para Pump (obrigatório para Pipe/Valve), headloss_m
+  e status_code. Unidades são as mesmas dos CSVs. A migração 002 reforça essa
+  nulabilidade no banco sem modificar o arquivo/hash da migração 001 aplicada.
 - ReplayReader sempre usa o papel de leitura. Preparador, scheduler e worker
   usam conexões próprias. CLI control usa worker; CLI read usa reader.
 - O processo explícito serve agenda e processa em cadência-alvo de 1 s,

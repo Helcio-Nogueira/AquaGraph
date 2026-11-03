@@ -66,6 +66,9 @@ def preparation_payload(directory: Path) -> dict:
         "no_jusante_id": ("end_node_id",str), "vazao_ls": ("flow_ls",float),
         "velocidade_ms": ("velocity_ms",lambda value: float(value) if value else None),
         "perda_carga_m": ("headloss_m",float), "estado_codigo": ("status_code",int)})
+    for row in links:
+        if row["velocity_ms"] is None and row["link_type"] != "Pump":
+            raise ValueError("Velocidade ausente permitida somente para Pump")
     if (len(samples),len(nodes),len(links)) != (counts["samples"],counts["node_rows"],counts["link_rows"]):
         raise ValueError("Contagens CSV divergentes do manifesto")
     for row in nodes + links:
