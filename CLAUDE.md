@@ -1,7 +1,8 @@
 # AquaGraph — instruções de sessão
 
-> Retomado em 2026-11-03 depois de uma pausa no M2. Comece pelo bloco do topo do
-> [PROJECT_STATE.md](PROJECT_STATE.md): ele diz onde o trabalho está e qual é o próximo passo.
+> **Marco atual: MF**, o front-end completo em modo demonstração (DEC-054; [docs/plano/06-demo-frontend.md](docs/plano/06-demo-frontend.md)).
+> O back-end está pausado no M2, passo 14; a ordem de retomada está no §6.5 desse capítulo.
+> Comece pelo bloco do topo do [PROJECT_STATE.md](PROJECT_STATE.md), que diz onde o trabalho está e qual é o próximo passo.
 
 Antes de qualquer ação:
 
