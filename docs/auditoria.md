@@ -3,7 +3,7 @@
 | Campo | Valor |
 |---|---|
 | Data da auditoria | 2026-11-01 — evidência técnica Net3 aprovada |
-| Atualização | 2026-11-02 — estado sincronizado com o git na §7 (T00-07; DEC-022) |
+| Atualização | 2026-11-02 — estado sincronizado com o git na §7 (T00-07; DEC-022); 2026-11-03 — evidência nova do fechamento do M1 na §8 (FECHA-M1) |
 | Escopo | Documentação SDD, contratos, mocks, código, testes e rede experimental |
 | Método | Inspeção de arquivos rastreados, busca de referências e `git status` |
 
@@ -178,3 +178,21 @@ notas "Atualizado em 2026-11-02"):
 A mesma sincronização foi feita em `docs/pendencias.md` e em
 `docs/coordenacao-agentes.md`, cujo backlog (§6) passou a apontar para o
 `PROJECT_STATE.md`.
+
+## 8. Fechamento do M1 em 2026-11-03 (FECHA-M1)
+
+Seção acrescentada no fechamento do M1 (`docs/plano/05-marcos.md` §5.10.3: "`docs/auditoria.md`
+atualizado quando há evidência nova verificável"). Vale sobre as seções anteriores no que diverge
+delas. O estado das tarefas continua só no [`PROJECT_STATE.md`](../PROJECT_STATE.md); o relatório
+completo do marco está em [`implement/reports/marcos/M1.md`](../implement/reports/marcos/M1.md). É
+evidência de ambiente local e de persistência da base fixa Net3 **simulada**, não validação
+operacional (AGENTS.md §2, regra 10).
+
+| Item | Estado verificado em 2026-11-03 | Evidência |
+|---|---|---|
+| PostgreSQL desta máquina | 17.11 em `127.0.0.1:55432`, só loopback, `aquagraph_dev` sem superusuário, `createdb` nem `createrole`. A evidência versionada desta máquina existe desde a TOP-03 (`54b042f`): [`postgres-dev-validation-lucas.json`](../implement/data/environment/postgres-dev-validation-lucas.json). A do PO, [`postgres-dev-validation.json`](../implement/data/environment/postgres-dev-validation.json), continua intacta (nenhum commit do M1 a tocou). Corrige a frase "A evidência versionada desta máquina vem na TOP-03 (M1)" da §7 | `tools/postgres_dev.ps1 -Action Check` → "Check aprovado"; `netstat -an` → só `127.0.0.1:55432 … LISTENING`; `test_conexao_servidor_escuta_so_em_loopback_ca048_local` (CA-048 local) |
+| Migrações | Alembic 1.20.1 com as revisões `0001_replay_temporal` e `0001a_replay_ativo_pendente`; aplicadas pela primeira vez no schema `aquagraph` do `aquagraph_dev` na demonstração do M1 (`alembic current` → `0001a (head)`). Os testes usam só schemas temporários do `aquagraph_test` | [`implement/reports/evidencias/M1/demonstracao.md`](../implement/reports/evidencias/M1/demonstracao.md) §3 |
+| Base fixa Net3 persistida | `reference-v1` importada no `aquagraph_dev` numa transação append-only (papel `aquagraph_prep`): 1 preparação, 169 amostras, 16.393 linhas de nó e 20.111 de ligação, `network_sha256` = SHA-256 aprovado da Net3 (§5), `source = simulado` (CA-021). A segunda execução foi recusada ("recusada: preparação já registrada (append-only)", saída 1) sem nenhuma linha nova (CA-040) | Mesma evidência, §4; `tools/matriz_ca.py --marco M1` → saída 0 ([`implement/reports/aceite/M1.md`](../implement/reports/aceite/M1.md)) |
+| Papel de aplicação | O login do Web App `aquagraph_app_login` recebe `permission denied` (42501) nas 7 tabelas-base e lê as views (RNF-014) | Mesma evidência, §5; `test_replay_login_do_app_nao_le_tabelas_base_e_le_as_views` |
+| Testes | Suíte com 351 testes, 0 pulados com `AQUAGRAPH_EXIGIR_PG=1` (os testes de banco rodam contra a instância local) | `PY -B -m unittest discover -s tests -v` a partir de `implement/` |
+| Continua ausente | Worker, agendador e fila de tarefas; reprodução temporal persistente em execução (cursor avançando); UI; repositórios PostgreSQL das entidades (TOP-08); VPS e implantação externa (DEC-053) | `git ls-files implement/src`; `PROJECT_STATE.md` §4 |
