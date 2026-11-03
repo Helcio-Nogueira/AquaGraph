@@ -25,6 +25,26 @@
 python -B -m unittest discover -s tests -p test_repositorios_memoria.py -v
 ```
 
+## Conexão PostgreSQL — TOP-04
+
+- `postgres/engine.py`: `criar_engine(banco)` monta o engine SQLAlchemy **Core** (`postgresql+psycopg`,
+  sem ORM; DEC-027) a partir da `ConfiguracaoBanco` de `src/config.py`. A URL não tem senha: a libpq
+  lê o arquivo de senhas dos processos (`pgpassfile`; `pgpass-processos.conf`), e o `pgpass.conf` do
+  setup, com a senha do superusuário, é recusado (DEC-026, item 4).
+- Com pool: `pool_size`/`max_overflow` da configuração, `pool_pre_ping=True` e `pool_recycle=1800`;
+  com `sem_pool` (perfil `teste`, ferramentas): `NullPool`, e quem cria chama `engine.dispose()`.
+  Orçamento de conexões em `implement/tools/POSTGRES-DEV.md` (DEC-026, item 6).
+- Sessão com `search_path` = schema configurado e `TimeZone=UTC`; `papel` configurado vira
+  `SET ROLE` no evento `connect`, confirmado com COMMIT (cap. 2 §2.6.4).
+- `pg_disponivel(banco)` / `diagnosticar_conexao(banco)`: uma tentativa com timeout curto; nunca
+  liga o servidor (DEC-026, item 3).
+- Ainda não há repositórios PostgreSQL, papéis NOLOGIN nem `aquagraph_test`: o perfil `postgres`
+  do `bootstrap.py` continua recusado até a TOP-05.
+
+```powershell
+$env:AQUAGRAPH_EXIGIR_PG = "1"; python -B -m unittest discover -s tests -p test_pg_conexao.py -v
+```
+
 # DataStore — T01-09
 
 Implementação in-memory em `data_store.py`, dependente somente dos modelos

@@ -17,6 +17,10 @@ DIRETAS_DO_M0 = {
     "wntr": "1.5.0", "numpy": "2.5.4", "pandas": "3.1.0", "scipy": "1.18.1", "networkx": "3.7",
     "matplotlib": "3.11.2", "six": "1.17.0", "python-dateutil": "4.0.0", "streamlit": "1.66.1",
 }
+# Diretas acrescentadas depois do M0, cada uma no commit que a instala e testa (DEC-027).
+DIRETAS_POSTERIORES = {
+    "psycopg": "3.3.6", "sqlalchemy": "2.1.6",              # M1, TOP-04
+}
 FORA_DO_LOCK = ("pytest", "pluggy", "iniconfig")
 
 
@@ -46,7 +50,7 @@ class ArquivosDeRequisitosTests(unittest.TestCase):
 
     def test_requirements_diretas_do_primeiro_commit_de_ambiente_fixadas(self):
         pins = verificar_ambiente.ler_pins(REQUIREMENTS)
-        self.assertEqual(pins, DIRETAS_DO_M0)
+        self.assertEqual(pins, DIRETAS_DO_M0 | DIRETAS_POSTERIORES)
         for pacote in FORA_DO_LOCK:
             self.assertNotIn(pacote, pins)
 

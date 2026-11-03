@@ -26,3 +26,8 @@ python-dateutil==4.0.0
 
 # Web App (DEC-005)
 streamlit==1.66.1
+
+# Persistência PostgreSQL (DEC-040; DEC-027, M1/TOP-04): driver psycopg 3 com a libpq embutida
+# (psycopg-binary 3.3.6) e SQLAlchemy só Core, sem ORM (DEC-027, itens 2 e 6)
+psycopg[binary]==3.3.6
+SQLAlchemy==2.1.6
