@@ -1,3 +1,30 @@
+# Persistência
+
+## Portas e repositórios em memória — T00-18
+
+- `ports.py`: portas (Protocolos) que serviços e tarefas usam; só biblioteca padrão. Hoje:
+  `EntityRepository` (entidades contratuais com histórico append-only: `add` registra a versão 1,
+  `append_version` acrescenta versões, `get`/`list_entities` devolvem a vigente, `history` lista
+  todas), `VersaoEntidade` e o agregado
+  `Repositorios` com `transacao()`. As demais portas do cap. 2 §2.5.1 entram com a fatia que cria
+  os tipos delas (tabela no topo de `ports.py`).
+- O parâmetro `ate` de `get`/`list_entities` é o instante simulado do cursor (não-futuro), aplicado
+  ao instante de referência do evento de cada tipo (`instante_referencia`, cap. 2 §2.5.1 e §2.6.3),
+  e não ao instante de registro. Ele entra na TOP-08.b; até lá, `ate` diferente de None levanta
+  `NotImplementedError`.
+- `memory.py`: `RepositoriosMemoria`, a implementação do perfil `memoria` (testes e AppTest; não é
+  persistência operacional — DEC-040). Usa o `DataStore` abaixo para a versão 1 (unicidade global
+  de IDs), um log append-only para as versões, um `threading.RLock` no lugar do `FOR UPDATE` e um
+  instantâneo restaurado quando o bloco de `transacao()` levanta exceção.
+- A semântica é verificada pelo mixin `ContratoRepositorios` de `tests/test_repositorios_memoria.py`,
+  que a TNET3-08/TOP-08 também executam contra o PostgreSQL (`postgres/`).
+- Quem escolhe a implementação é `src/bootstrap.py` (`criar_contexto`); o perfil `postgres` entra
+  na TOP-04/TOP-05.
+
+```powershell
+python -B -m unittest discover -s tests -p test_repositorios_memoria.py -v
+```
+
 # DataStore — T01-09
 
 Implementação in-memory em `data_store.py`, dependente somente dos modelos
