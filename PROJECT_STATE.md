@@ -7,31 +7,44 @@
 
 ---
 
-## ▶ Em andamento (retomado em 2026-11-03)
+## ▶ Agora: marco MF — front-end completo em modo demonstração (desde 2026-11-03)
 
-Retomado depois da pausa de 2026-11-03 no M2. O resto deste arquivo (§§1–9) é referência detalhada: consulte só o
-que precisar.
+O resto deste arquivo (§§1–9) é referência detalhada: consulte só o que precisar.
 
-- **Branch** `feature/mvp-aquagraph`. M0 e M1 concluídos e no GitHub (último push `4017682`, fechamento do M1).
-- **M2: passos 1–13 de 14 concluídos**, só nesta máquina (o push vem no fechamento do M2): de `ecc63d1` (TNET3-04) a
-  `cd96b51` (TUI-08). O passo 14 (fechamento, com revisão independente) começou: a revisão do diff `4017682..cd96b51`
-  achou 17 problemas (`C:\Users\lucas\.aquagraph\revisoes\M2-achados.md`); este commit, a **REV-M2.a** (14a), corrige a
-  parte A (A1–A7: backend, segurança e correção; revisão `0002b`).
-- **Próximo passo:** REV-M2.b (14b, parte B do mesmo arquivo: UI e documentação) e depois o FECHA-M2 (§1).
-- **Suíte mais lenta nesta máquina:** 585 s na REV-M2.a (689 testes), contra ≈ 375 s na TUI-02; a asserção do
-  `test_worker` que dependia do tempo de partida do filho ficou determinística (achado A7). Causas e ação na §6
-  ("Suíte lenta").
+**Decisão do usuário (2026-11-03, DEC-054):** interromper o back-end e construir **agora o front-end de tudo**,
+para rodar uma demonstração do software completo. O back-end continua depois. Plano do marco:
+[docs/plano/06-demo-frontend.md](docs/plano/06-demo-frontend.md) (passos DF-00…DF-09, cada um com executor,
+revisor independente e um commit).
 
-### Modo de execução a partir de agora
+- **Branch** `feature/mvp-aquagraph`. M0 e M1 concluídos e no GitHub (último push `4017682`).
+- **Progresso do MF:** DF-00 (plano, DEC-054 e este bloco) feito. **Próximo: DF-01**, as interfaces de serviço
+  da UI e o perfil `demo` (`docs/plano/06-demo-frontend.md` §6.3).
 
-Em 2026-11-03 o usuário trocou o `/effort` de max para **xhigh** e pediu: *"Faça o resto do projeto, nas
-mesmas métricas anteriores, finalizando com ele"*. O "esforço menor" é o nível de esforço do modelo,
-não o processo.
-- Mesmas métricas dos marcos M0–M2: **executor + revisor adversarial independente por passo** (subagentes),
-  correção até a aprovação e depois commit atômico. Nos marcos críticos (M3, M8, M10, M12), revisão do diff
-  do marco por lentes independentes. Push no fim de cada marco; nada na `main`; regras do `AGENTS.md`.
-- O escopo é o do plano inteiro, até o M16. A instalação do Ollama (F09) continua dependendo de nova
-  confirmação do usuário (DEC-050), e o deploy em VPS continua fora (DEC-053).
+### Onde o back-end parou (retomar depois do MF)
+
+- **M2:** passos 1–13 de 14 concluídos (de `ecc63d1` a `cd96b51`, TUI-08), só nesta máquina.
+- **Passo 14 (fechamento) em curso:**
+  - A revisão independente do diff `4017682..cd96b51` achou 17 problemas, todos em
+    `C:\Users\lucas\.aquagraph\revisoes\M2-achados.md`.
+  - A **REV-M2.a** (14a, achados A1–A7: login do Web App, revisão `0002b` da fila, última amostra, lock do
+    agendador, CA-039) foi commitada como `8cc6eba`, com a suíte 689 OK pelo executor.
+  - **A revisão independente da REV-M2.a foi interrompida** a pedido do usuário: revisar esse commit primeiro.
+  - A migração `0002b` já está aplicada no `aquagraph_dev` (schemas `aquagraph` e `aquagraph_capturas`).
+- **Ordem de retomada** (`docs/plano/06-demo-frontend.md` §6.5):
+  1. revisar o `8cc6eba`;
+  2. REV-M2.b só com B6–B10 (B1–B5, de UX, são resolvidos na DF-02);
+  3. FECHA-M2 e push;
+  4. M3 em diante, com as tarefas de UI virando integração das telas já prontas (§6.4).
+
+### Modo de execução
+
+O usuário trocou o `/effort` para **xhigh** e pediu "as mesmas métricas anteriores":
+- **executor + revisor adversarial independente por passo** (subagentes da ferramenta Agent, protocolo em
+  `C:\Users\lucas\.aquagraph\protocolo\`), com correção até a aprovação e depois commit atômico;
+- revisão do diff do marco por lentes independentes nos marcos críticos;
+- push no fim de cada marco; nada na `main`; regras do `AGENTS.md`;
+- a instalação do Ollama (F09 real) depende de nova confirmação do usuário (DEC-050); na demo, o assistente
+  usa respostas pré-definidas rotuladas.
 
 ---
 
@@ -41,10 +54,10 @@ não o processo.
 |---|---|
 | **Última atualização** | 2026-11-03 |
 | **Branch de trabalho** | `feature/mvp-aquagraph` (base `main` @ `0e6d380`; remoto `origin/feature/mvp-aquagraph` @ `4017682`, push do M1, conferido com `git ls-remote origin`) |
-| **Marco atual** | M2 — Reprodução temporal persistente operando (+ primeira fatia de UI) · passo 14/14 (fechamento) em curso: 14a concluído (REV-M2.a). M1 integrado: push `4017682`; M0 integrado: push `7d238b1` |
-| **Passo deste commit** | REV-M2.a (14a) — achados A1–A7 da revisão independente do M2 (`C:\Users\lucas\.aquagraph\revisoes\M2-achados.md`, parte A; §5.5.3, fechamento, item 5): login do Web App forçado e conferido, revisão `0002b_fila_endurecida` (evento por gatilho, CHECKs, RLS), claim tolerante, última amostra sem ficar presa, lock do agendador conferido, partida em `falhou` sem execução ativa presa e CA-039 fora do teste instável. `git log --grep REV-M2.a` |
-| **Hash do passo anterior** | `cd96b51` (TUI-08; HEAD) |
-| **Próximo passo exato** | **M2 · 14b · REV-M2.b**: parte B (B1–B10: UI e documentação) do mesmo arquivo de achados — `replay_bar.py`, `theme.css`, `textos.py`, `app.py`, `replay_ctl.py` (logs), `docs/specs/README.md`, `src/persistence/README.md`, `PROJECT_STATE.md` §9; capturas do M2 regeneradas. Depois, **14c · FECHA-M2** (§5.5.3; §5.6, M2) |
+| **Marco atual** | **MF — front-end completo em modo demonstração** (DEC-054; `docs/plano/06-demo-frontend.md`) · DF-00 concluído. Back-end pausado no M2, passo 14 (14a `8cc6eba` commitado com a revisão interrompida); M1 integrado: push `4017682`; M0 integrado: push `7d238b1` |
+| **Passo deste commit** | DF-00 — plano do marco MF (`docs/plano/06-demo-frontend.md`), DEC-054 em `docs/decisoes.md` e o ponto de parada do back-end (bloco do topo) |
+| **Hash do passo anterior** | `8cc6eba` (REV-M2.a) |
+| **Próximo passo exato** | **MF · DF-01** `feat(demo)`: interfaces de serviço da UI (cap. 2 §2.5.5) e o perfil `demo` (`implement/src/demo/`), com catálogo sintético determinístico ancorado nas fixtures do cap. 3 §3.5, topologia Net3, replay da `reference-v1` em memória com relógio de demonstração e testes. Critério: `docs/plano/06-demo-frontend.md` §6.3, linha DF-01 |
 
 ---
 
@@ -101,7 +114,8 @@ Cuidados conhecidos:
 |---|---|---|---|---|---|
 | M0 | Fundação e governança | ✅ concluído, verificado e integrado (tarefas `Integrada`) | 15/15 | `7d238b1` (FECHA-M0) | `7d238b1` em `origin/feature/mvp-aquagraph` (coordenador, 2026-11-02; `origin/main` = `0e6d380`, sem commits à frente) |
 | M1 | PostgreSQL local e base fixa Net3 persistida | ✅ concluído, verificado e integrado (tarefas `Integrada`) | 9/9 (passo 9 = 9a REV-M1 + 9b FECHA-M1) | `4017682` (FECHA-M1) | `4017682` em `origin/feature/mvp-aquagraph` (coordenador, 2026-11-03; conferido com `git ls-remote origin`; `origin/main` = `0e6d380`, ancestral do HEAD, sem commits à frente) |
-| M2 | Reprodução persistente + primeira fatia de UI | 🟡 em andamento (passo 14: 14a feito) | 13/14 | este (REV-M2.a, 14a); anterior `cd96b51` (TUI-08) | — |
+| M2 | Reprodução persistente + primeira fatia de UI | ⏸ pausado no passo 14 (14a `8cc6eba` commitado; revisão dele interrompida) | 13/14 | `8cc6eba` (REV-M2.a, 14a) | — |
+| **MF** | **Front-end completo em modo demonstração (DEC-054, `docs/plano/06-demo-frontend.md`)** | 🟡 em andamento | 1/10 | este (DF-00) | — |
 | M3 | Contrato v2, topologia e dados demonstrativos | ⚪ | 0/15 | — | — |
 | M4 | F01 — modelo digital integrado | ⚪ | 0/14 | — | — |
 | M5 | Tela 1 v1 (mapa, F02, faixa completa) | ⚪ | 0/14 | — | — |
@@ -120,7 +134,22 @@ Cuidados conhecidos:
 
 Legenda: ⚪ não iniciado · 🟡 em andamento · ✅ concluído e verificado · ⛔ bloqueado
 
-### Tarefas do marco atual (M2 — Reprodução temporal persistente operando)
+### Tarefas do marco MF (front-end em modo demonstração)
+
+| Passo | ID | Descrição | Estado | Commit |
+|---|---|---|---|---|
+| 0 | DF-00 | Plano do MF, DEC-054 e ponto de parada do back-end | Concluída | este — `git log --grep DF-00` |
+| 1 | DF-01 | Interfaces de serviço da UI e perfil `demo` | Pronta | — |
+| 2 | DF-02 | Fundação visual completa (TUI-03 + B1–B5) | Planejada | — |
+| 3 | DF-03 | Tela 1: mapa e detalhes (F02, F03) | Planejada | — |
+| 4 | DF-04 | Tela 1: Detecta, Localiza e investiga, Integração (F02, F10, F04, F01) | Planejada | — |
+| 5 | DF-05 | Tela 1: Prioriza e Aprende (F07, F08) | Planejada | — |
+| 6 | DF-06 | Tela 2: cenários (F05) | Planejada | — |
+| 7 | DF-07 | Tela 2: sensores (F06) | Planejada | — |
+| 8 | DF-08 | Assistente F09, fontes de dados, passagem de contexto | Planejada | — |
+| 9 | DF-09 | Demo pronta: lançador, roteiro, capturas, revisão UX, push | Planejada | — |
+
+### Tarefas do marco M2 (pausado — Reprodução temporal persistente operando)
 
 Estados conforme a DEC-020: `Planejada`, `Pronta`, `Em execução`, `Bloqueada`, `Em revisão`, `Concluída`, `Verificada`, `Integrada`. Passos de `docs/plano/05-marcos.md` §5.6, M2.
 

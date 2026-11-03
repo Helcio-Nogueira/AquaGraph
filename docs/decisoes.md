@@ -1914,3 +1914,24 @@ C:\Users\lucas\.venvs\aquagraph\Scripts\python.exe -B implement\tools\verificar_
 - **Consequências:** o escopo fica fechado e verificável localmente, com o caminho de implantação documentado e pronto para autorização.
 - **Artefatos afetados:** `deploy/**`; `docs/implantacao.md` (§3 tecnologias conforme DEC-027, §9 CA-037..054); `docs/roadmap.md` §4–5; `docs/coordenacao-agentes.md` §6 (separar "infraestrutura local" de "implantação externa").
 - **Como reverter:** os artefatos ficam isolados em `deploy/`; a autenticação é configuração do Caddy.
+
+### DEC-054: Front-end completo antecipado em modo demonstração (perfil `demo`)
+
+- **Chave:** `demo-frontend`
+- **Status:** Decisão do usuário/colaborador (2026-11-03); o PO é informado na ratificação geral (PND-020).
+- **Responsável:** colaborador que executa o projeto; registro pelo executor (Papel 1).
+- **Data:** 2026-11-03.
+- **Ratificação:** Helcio Nogueira (PO), junto com DEC-019..053.
+- **Contexto:** o back-end foi interrompido no M2, passo 14a (REV-M2.a commitada como `8cc6eba`, com a revisão independente interrompida). O usuário pediu: "apenas agora construa o front end de tudo o que vamos fazer, para rodar uma demo do que seria esse software por completo, e guarde onde paramos para saber como devemos continuar depois com o back".
+- **Decisão:**
+  1. Antecipar todo o front-end (Tela 1 e Tela 2, F01–F10, cap. 4) no marco **MF**, conforme `docs/plano/06-demo-frontend.md`.
+  2. As telas consomem interfaces de serviço (cap. 2 §2.5.5). Na demo, essas interfaces são implementadas pelo **perfil `demo`** (`implement/src/demo/`), sem PostgreSQL, worker nem Ollama.
+  3. Rotulagem obrigatória:
+     - hidráulica do replay: real Net3/WNTR (`reference-v1`), com o selo `Simulado — Net3/WNTR`;
+     - cadastro, sensores, ocorrências, ranking, laudos, detecções e integração: sintéticos e determinísticos, com o selo `Sintético — dado demonstrativo`;
+     - resultados de cenário e respostas do assistente sem o motor real: selo `ILUSTRATIVO`.
+  4. Os marcos M3–M16 trocam as implementações demo pelas reais. As tarefas de UI desses marcos passam a ser de integração (§6.4 do cap. 6).
+- **Alternativas consideradas:** seguir a ordem M2→M16 (a demo completa só existiria no fim); maquete separada e descartável (retrabalho e risco de divergir das telas reais).
+- **Consequências:** a demo completa existe cedo; os riscos de UX aparecem antes; o perfil `demo` precisa continuar coerente com as interfaces reais. Rótulo errado ou ausente vira defeito (AGENTS §2, regras 8–10).
+- **Artefatos afetados:** `implement/src/demo/**`, `implement/src/ui/**`, `implement/src/bootstrap.py`, `implement/tests/test_demo_*.py` e `test_ui_*.py`, `implement/tools/demo.ps1`, `docs/plano/06-demo-frontend.md`, `docs/roteiro-demo.md`, `PROJECT_STATE.md`.
+- **Como reverter:** o perfil `demo` é isolado em `src/demo/` e escolhido só pela configuração; removê-lo não afeta os perfis `memoria` e `postgres`.
