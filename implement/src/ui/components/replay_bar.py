@@ -41,6 +41,9 @@ DIA_1 = date(2026, 11, 1)
 AMOSTRAS_POR_DIA = 24
 """Passo fixo de 3.600 s (`hydraulic_preparations.sample_step_s = 3600`): 24 amostras por dia simulado."""
 
+SEGUNDOS_POR_AMOSTRA_PADRAO = 60
+"""DEC-017: 1 h simulada = 1 min (o texto `textos.VELOCIDADE`)."""
+
 NAO_INICIADA = "nao_iniciada"
 
 log = logging.getLogger("aquagraph.ui")
@@ -52,9 +55,19 @@ def rotulo_instante(instante: datetime) -> str:
     return textos.INSTANTE.format(dia=(utc.date() - DIA_1).days + 1, hora=utc.strftime("%H:%M"))
 
 
-def vm_reproducao(dto: EstadoOperacionalDTO) -> ReproducaoVM:
+def rotulo_velocidade(segundos_por_amostra: int | None) -> str:
+    """Velocidade da reprodução (DEC-017): o texto padrão (60 s por amostra) ou, no perfil `demo` com outra
+    velocidade configurada (DF-01), a que o serviço informou — nunca um rótulo que não corresponda ao relógio."""
+    if segundos_por_amostra is None or segundos_por_amostra == SEGUNDOS_POR_AMOSTRA_PADRAO:
+        return textos.VELOCIDADE
+    return textos.VELOCIDADE_AJUSTADA.format(segundos=segundos_por_amostra)
+
+
+def vm_reproducao(dto: EstadoOperacionalDTO, *, segundos_por_amostra: int | None = None) -> ReproducaoVM:
     """`EstadoOperacionalDTO` → `ReproducaoVM`. Antes da primeira amostra não há amostra, instante nem selo
-    (nunca "Amostra 0"); a trilha nunca passa do cursor."""
+    (nunca "Amostra 0"); a trilha nunca passa do cursor. `segundos_por_amostra`: a velocidade informada pelo
+    controle da demonstração (perfil `demo`, DF-01); None = DEC-017."""
+    velocidade = rotulo_velocidade(segundos_por_amostra)
     replay = dto.replay
     estado = NAO_INICIADA if replay is None else replay.state
     estado_rotulo = textos.REPRODUCAO_NAO_INICIADA if replay is None else textos.ESTADOS_REPRODUCAO[replay.state]
@@ -71,7 +84,7 @@ def vm_reproducao(dto: EstadoOperacionalDTO) -> ReproducaoVM:
 
     selo = None
     if liberou:
-        detalhes = [(textos.DETALHE_VELOCIDADE, textos.VELOCIDADE),
+        detalhes = [(textos.DETALHE_VELOCIDADE, velocidade),
                     (textos.DETALHE_CENARIO, replay.scenario_id),
                     (textos.DETALHE_PREPARACAO, replay.preparation_id),
                     (textos.DETALHE_REPRODUCAO, replay.replay_id)]
@@ -92,7 +105,7 @@ def vm_reproducao(dto: EstadoOperacionalDTO) -> ReproducaoVM:
         estado_rotulo=estado_rotulo,
         amostra_rotulo=textos.AMOSTRA.format(numero=cursor + 1, total=total) if liberou else "",
         instante_rotulo=rotulo_instante(instante) if instante is not None else "",
-        velocidade_rotulo=textos.VELOCIDADE,
+        velocidade_rotulo=velocidade,
         processamento=dto.processamento,
         processamento_rotulo=textos.PROCESSAMENTO[dto.processamento],
         fracao_liberada=fracao,

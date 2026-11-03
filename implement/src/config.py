@@ -8,6 +8,10 @@ Só biblioteca padrão (cap. 2 §2.3.1): `tomllib` para as regras e um leitor pr
 - `carregar_configuracao(ambiente=None, arquivo_env=None)`: variáveis de ambiente > `.env` >
   padrões; nos campos do assistente (DEC-050), variáveis > `.env` > `[f09]` das regras.
 
+Perfis de persistência (`AQUAGRAPH_PERSISTENCIA`): `postgres` (processos reais), `memoria` (testes e AppTest) e
+`demo` (DF-01, DEC-054: front-end em modo demonstração, sem PostgreSQL, worker nem Ollama; velocidade do relógio da
+demonstração em `AQUAGRAPH_DEMO_S_POR_AMOSTRA`, padrão 60 s por amostra, divisor de 3600).
+
 Nenhum segredo é lido de arquivo versionado. O token do Ollama (`AQUAGRAPH_OLLAMA_TOKEN`) só vem
 do ambiente do processo e não aparece no `repr`.
 """
@@ -31,12 +35,13 @@ PASTA_POSTGRES_DEV = Path("AquaGraph") / "PostgreSQL-17.11-5"   # ao lado do run
 PGPASS_PROCESSOS = "pgpass-processos.conf"          # nunca o pgpass.conf do superusuário (DEC-026, item 4)
 
 PERFIS = ("dev", "teste", "producao")
-PERSISTENCIAS = ("postgres", "memoria")
+PERSISTENCIAS = ("postgres", "memoria", "demo")   # demo: demonstração sem PostgreSQL, worker nem Ollama (DEC-054)
 FORMATOS_LOG = ("json", "texto")
 NIVEIS_LOG = ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL")
 SEVERIDADES = ("informativo", "atencao", "alerta", "critico")   # DEC-042: informativo < atencao < alerta < critico
 CATEGORIAS_F07 = ("critica", "alta", "media", "baixa", "insignificante")
 TIPOS_TAREFA_COM_LIMITE = ("simulacao", "avaliacao_hipoteses", "deteccao", "priorizacao", "treinamento", "ingestao")
+PASSO_AMOSTRA_S = 3600                              # DEC-017: amostras horárias (sample_step_s da preparação)
 
 # Padrões das variáveis sem segredo (cap. 2 §2.7.2; iguais aos de implement/.env.example).
 # Ficam fora daqui: AQUAGRAPH_DB_USUARIO e AQUAGRAPH_DB_PAPEL (definidos por processo pelo lançador),
@@ -60,6 +65,7 @@ PADROES = MappingProxyType({
     "AQUAGRAPH_MOCKS": "../mocks",
     "AQUAGRAPH_REGRAS": "regras-v1",
     "AQUAGRAPH_FUSO_EXIBICAO": "UTC",
+    "AQUAGRAPH_DEMO_S_POR_AMOSTRA": "60",
     "AQUAGRAPH_WORKER_INTERVALO_S": "1",
     "AQUAGRAPH_WORKER_HEARTBEAT_S": "5",
     "AQUAGRAPH_TAREFA_PRAZO_ABANDONO_S": "30",
@@ -319,7 +325,7 @@ class ConfiguracaoLog:
 @dataclass(frozen=True, kw_only=True)
 class Configuracao:
     perfil: Literal["dev", "teste", "producao"]
-    persistencia: Literal["postgres", "memoria"]
+    persistencia: Literal["postgres", "memoria", "demo"]
     banco: ConfiguracaoBanco | None
     banco_teste_nome: str                # AQUAGRAPH_TESTE_DB_NOME
     exigir_pg: bool                      # AQUAGRAPH_EXIGIR_PG=1: teste de integração falha em vez de pular
@@ -332,6 +338,7 @@ class Configuracao:
     worker: ConfiguracaoWorker
     assistente: ConfiguracaoAssistente
     log: ConfiguracaoLog
+    demo_s_por_amostra: int = 60         # perfil demo (DF-01): segundos reais por amostra; divisor de 3600
 
 
 _PADRAO_VARIAVEL = re.compile(r"%([^%]+)%")
@@ -464,6 +471,11 @@ def carregar_configuracao(ambiente: Mapping[str, str] | None = None,
             pgpassfile=pgpassfile,
         )
 
+    demo_s_por_amostra = _inteiro(valor("AQUAGRAPH_DEMO_S_POR_AMOSTRA"), "AQUAGRAPH_DEMO_S_POR_AMOSTRA", 1)
+    if PASSO_AMOSTRA_S % demo_s_por_amostra:
+        raise ValueError(f"AQUAGRAPH_DEMO_S_POR_AMOSTRA: deve dividir {PASSO_AMOSTRA_S} s (1 h simulada) sem resto, "
+                         f"obtido {demo_s_por_amostra} (ex.: 60, 30, 15, 10, 5, 1)")
+
     fuso = valor("AQUAGRAPH_FUSO_EXIBICAO")
     try:
         ZoneInfo(fuso)
@@ -515,4 +527,5 @@ def carregar_configuracao(ambiente: Mapping[str, str] | None = None,
         worker=worker,
         assistente=assistente,
         log=log,
+        demo_s_por_amostra=demo_s_por_amostra,
     )

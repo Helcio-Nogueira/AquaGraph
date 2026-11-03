@@ -17,6 +17,9 @@ sessão e conferência da execução local.
 - `leitura_replay(ctx)`: um `ReplayService` montado **só** com a porta de leitura (`ReplayReadRepository`,
   `repos.replay_leitura`) e os sinais de vida (`repos.heartbeats`): sem `repos.replay` nem `repos.tarefas`, nenhum
   comando (`liberar`, `aplicar_controle`, `pedir`) é possível a partir da interface (DEC-015, DEC-041, DEC-042).
+- `servico_reproducao(ctx)` (DF-01): a leitura da reprodução que a faixa consome (`LeituraReproducao`) — no perfil
+  `demo`, o relógio de demonstração do processo (`ctx.replay`, compartilhado entre sessões; DEC-054); nos perfis
+  `memoria` e `postgres`, o `ReplayService` só de leitura acima.
 - `consultar_reproducao()`: o view-model da faixa a partir de `estado_operacional()` — só consulta.
 - `exigir_execucao_local()`: para a página com `st.error` + `st.stop()` se o processo não roda a partir de
   `implement/` (o Streamlit só lê `<cwd>/.streamlit/config.toml`) ou se, no perfil `dev`, o servidor não escuta só
@@ -31,7 +34,7 @@ import streamlit as st
 
 from src.bootstrap import ContextoAplicacao, criar_contexto
 from src.config import RAIZ, Configuracao, carregar_configuracao
-from src.services.replay_service import ReplayService
+from src.services.replay_service import ControleDemonstracao, LeituraReproducao, ReplayService
 from src.ui.components import replay_bar, textos
 from src.ui.components.vm import ReproducaoVM
 
@@ -88,9 +91,18 @@ def leitura_replay(ctx: ContextoAplicacao) -> ReplayService:
     return ReplayService(_SoLeituraReplay(ctx.repos), relogio=ctx.relogio, regras=ctx.regras)
 
 
+def servico_reproducao(ctx: ContextoAplicacao) -> LeituraReproducao:
+    """A leitura da reprodução da faixa: a do perfil `demo` (`ctx.replay`, relógio de demonstração do processo) ou,
+    sem ela, o `ReplayService` só de leitura (perfis `memoria` e `postgres`)."""
+    return ctx.replay if ctx.replay is not None else leitura_replay(ctx)
+
+
 def consultar_reproducao() -> ReproducaoVM:
-    """View-model da faixa a partir de `ReplayService.estado_operacional()` (cap. 4 §4.4.2)."""
-    return replay_bar.vm_reproducao(leitura_replay(contexto()).estado_operacional())
+    """View-model da faixa a partir de `estado_operacional()` (cap. 4 §4.4.2); no perfil `demo`, com a velocidade do
+    relógio de demonstração (`ControleDemonstracao.segundos_por_amostra`)."""
+    servico = servico_reproducao(contexto())
+    segundos = servico.segundos_por_amostra if isinstance(servico, ControleDemonstracao) else None
+    return replay_bar.vm_reproducao(servico.estado_operacional(), segundos_por_amostra=segundos)
 
 
 def _mesma_pasta(a: Path, b: Path) -> bool:

@@ -122,6 +122,28 @@ Regras: sempre `python -m …` a partir de `implement/`; `-B` em todo comando (s
 OneDrive); a interface escuta só em `127.0.0.1`; no PowerShell 5.1, nada de `python -c` com aspas nem
 de arquivos gerados com `>`.
 
+### Perfil demo (DF-01; DEC-054; `../docs/plano/06-demo-frontend.md`)
+
+Front-end em modo demonstração, **sem PostgreSQL, worker nem Ollama**, num único processo:
+
+```powershell
+$env:AQUAGRAPH_PERSISTENCIA = 'demo'
+& $py -B -m streamlit run src/ui/app.py --server.address 127.0.0.1
+```
+
+- As telas consomem as interfaces de serviço de `src/services/` (`network_query.py`, `alert_service.py`,
+  `hydraulic_data.py`, `simulated_telemetry.py` e, para a faixa, `LeituraReproducao`/`ControleDemonstracao` em
+  `replay_service.py`); no perfil `demo`, `src/demo/` as implementa e só `src/bootstrap.py` o importa. Os marcos de
+  back-end trocam a demo pela implementação real sem reescrever telas.
+- Hidráulica: a `reference-v1` real (Net3/WNTR), em memória, selo `Simulado — Net3/WNTR`. Topologia: o `Net3.inp`
+  (coordenadas de desenho, sem georreferência), lido sem WNTR e conferido contra a preparação. Cadastro complementar,
+  sensores `S-001`…`S-006`, leitura de borda do S-002 e `OCO-2026-001`: catálogo **sintético** determinístico (semente
+  20261101, `demo-net3@1.0.0+s20261101`), selo `Sintético — dado demonstrativo`.
+- Relógio de demonstração no processo, compartilhado entre as sessões: começa na amostra 0 quando a primeira página é aberta
+  (é quando o processo cria o contexto) e libera **1 amostra por minuto** (`AQUAGRAPH_DEMO_S_POR_AMOSTRA`, divisor de 3600, ex.: `5` para ensaiar). Recarregar a página
+  (F5) não avança; o cursor só depende do tempo decorrido. Pausar, retomar e reiniciar (nova reprodução, amostra 0)
+  são do operador da demo (`ControleDemonstracao`; painel na DF-02). Nada além do cursor é consultado (RNF-014).
+
 ## 3. Configuração (cap. 2 §2.7.2; `src/config.py`)
 
 - **Variáveis de processo:** `.env.example` lista todas, sem segredos. Copie para `.env` (ignorado
@@ -130,6 +152,8 @@ de arquivos gerados com `>`.
   `.env.example`). Uma variável definida com valor vazio conta como não definida.
 - **`%VAR%`** é expandido (ex.: `%LOCALAPPDATA%`); variável inexistente é erro com mensagem clara.
   Caminhos relativos são relativos a `implement/`.
+- **Perfis de persistência:** `postgres` (processos reais), `memoria` (testes e AppTest) e `demo` (front-end em modo
+  demonstração, sem banco; acima, em §2).
 - **Banco:** com `AQUAGRAPH_PERSISTENCIA=postgres`, faltar `AQUAGRAPH_DB_HOST`, `_NOME` ou `_USUARIO`
   é erro com mensagem clara (use `memoria` em testes). No perfil `dev`, sem `PGPASSFILE`, usa-se o
   `pgpass-processos.conf` ao lado do `runtime.json` (`%LOCALAPPDATA%\AquaGraph\PostgreSQL-17.11-5`),
@@ -164,7 +188,7 @@ O executor é o `unittest` da biblioteca padrão; o pytest é opcional e fica fo
 | Pasta | Conteúdo |
 |---|---|
 | `config/` | Regras versionadas (`regras-v1.toml`), CAs de saída por marco (`marcos.toml`) e, depois, `gerador_mocks.toml` [TMOCK-02] |
-| `src/` | Código do produto (`config.py`, `domain/`, `persistence/`, `replay/`, `simulation/`; demais pacotes nas tarefas do plano) |
+| `src/` | Código do produto (`config.py`, `domain/`, `persistence/`, `replay/`, `simulation/`, `services/`, `tasks/`, `ui/` e `demo/`, o perfil de demonstração; demais pacotes nas tarefas do plano) |
 | `tests/` | Suíte `unittest` |
 | `tools/` | Ferramentas de linha de comando (ambiente, lock, matriz CA → teste, Net3, PostgreSQL local) |
 | `data/` | Referência Net3 imutável, preparações e evidências de ambiente |

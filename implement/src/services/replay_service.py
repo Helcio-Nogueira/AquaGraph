@@ -61,12 +61,16 @@ Ponte com a fila (TOP-01; cap. 2 §2.5.3; DEC-041, item 3; DEC-042), pela porta 
 
 Eventos de log (cap. 2 §2.7.3; `src/observabilidade.py`): `replay.pedido` (`pedir`), `replay.tick` (`liberar`),
 `replay.falhou` (`falhar`) e `tarefa.enfileirada` (`registrar_liberacoes_devidas`, só as tarefas novas).
+
+Interfaces da UI (DF-01; DEC-054): `LeituraReproducao` (`estado_ativo`, `estado_operacional`), que este serviço
+satisfaz e o relógio de demonstração do perfil `demo` também, e `ControleDemonstracao` (pausar, retomar e reiniciar a
+reprodução da demonstração), só do perfil `demo`.
 """
 
 from collections.abc import Callable
 from datetime import datetime, timezone
 import logging
-from typing import Literal
+from typing import Literal, Protocol, runtime_checkable
 import uuid
 
 from src.domain.replay import EstadoOperacionalDTO, EstadoReproducao, ReproducaoInexistente
@@ -99,6 +103,43 @@ def chave_controle(replay_id: str, acao: str, revision: int) -> str:
     return f"controle:{replay_id}:{acao}:{revision}"
 
 log = logging.getLogger("aquagraph.replay")
+
+
+@runtime_checkable
+class LeituraReproducao(Protocol):
+    """O que a UI consome do replay (DF-01; cap. 4 §4.4.2, linha `replay`): só leitura, restrita ao cursor.
+
+    Implementado pelo `ReplayService` montado só com a leitura (`ui/state.leitura_replay`, perfis `memoria` e
+    `postgres`) e, no perfil `demo`, pelo relógio de demonstração do processo (`src/demo/relogio.py`; DEC-054).
+    """
+
+    def estado_ativo(self) -> EstadoReproducao | None:
+        ...
+
+    def estado_operacional(self) -> EstadoOperacionalDTO:
+        ...
+
+
+@runtime_checkable
+class ControleDemonstracao(Protocol):
+    """Controle da reprodução pelo operador da demonstração (DF-01; perfil `demo`, DEC-054): pausar, retomar e
+    reiniciar o relógio de demonstração do processo, compartilhado entre as sessões. Reiniciar é sempre uma
+    **nova** reprodução, com novo ID, a partir da amostra 0 (CA-052). O painel "Controle da demonstração" (DF-02) o
+    usa; nos perfis `memoria` e `postgres`, o operador registra tarefas `controle_replay` por `ReplayService.pedir`
+    (DEC-042)."""
+
+    @property
+    def segundos_por_amostra(self) -> int:
+        ...
+
+    def pausar(self, *, solicitado_por: str) -> EstadoReproducao:
+        ...
+
+    def retomar(self, *, solicitado_por: str) -> EstadoReproducao:
+        ...
+
+    def reiniciar(self, *, solicitado_por: str) -> EstadoReproducao:
+        ...
 
 
 def novo_replay_id() -> str:

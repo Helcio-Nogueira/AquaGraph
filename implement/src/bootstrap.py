@@ -13,6 +13,11 @@ Estado desta fatia:
   `EntityRepository` PostgreSQL nem `transacao()` que abranja vários repositórios (cada repositório PostgreSQL abre
   a própria transação): os dois entram na TOP-08 e, até lá, levantam `NotImplementedError`, sem cair para memória
   em silêncio. Os módulos PostgreSQL (`sqlalchemy`, `psycopg`) só são importados neste perfil;
+- perfil `demo` (`AQUAGRAPH_PERSISTENCIA=demo`; DF-01, DEC-054): front-end em modo demonstração, sem PostgreSQL,
+  worker nem Ollama. Os repositórios são os de memória, vazios (nenhum serviço da demo os usa); o contexto recebe os
+  serviços da base implementados por `src/demo/` (`criar_perfil_demo`, import tardio: os outros perfis não carregam a
+  demo) — `consulta`, `alertas`, `hidraulica`, `telemetria` e `replay` (o relógio de demonstração do processo, que
+  inicia ao criar o contexto). Este é o único módulo que importa `src.demo` (teste de arquitetura);
 - `criar_engine_banco(banco, aplicacao=…)`: engine avulso para quem não pode importar a persistência PostgreSQL
   (cap. 2 §2.3.1), como a conexão dedicada ao lock consultivo do agendador;
 - serviços, motores (`src/services/motores.py`), adaptador WNTR (import tardio) e assistente
@@ -26,6 +31,11 @@ from typing import Any
 from src.config import DIRETORIO_REGRAS, Configuracao, ConfiguracaoBanco, Regras, carregar_regras
 from src.persistence.memory import RepositoriosMemoria
 from src.persistence.ports import Relogio, Repositorios
+from src.services.alert_service import AlertService
+from src.services.hydraulic_data import HydraulicDataService
+from src.services.network_query import NetworkQueryService
+from src.services.replay_service import LeituraReproducao
+from src.services.simulated_telemetry import SimulatedTelemetryService
 
 
 APLICACAO_PADRAO = "aquagraph"
@@ -39,12 +49,23 @@ def agora_utc() -> datetime:
 
 @dataclass(frozen=True, kw_only=True)
 class ContextoAplicacao:
-    """Tudo o que um processo do AquaGraph usa, montado uma vez pela raiz de composição."""
+    """Tudo o que um processo do AquaGraph usa, montado uma vez pela raiz de composição.
+
+    Serviços que a UI consome (cap. 2 §2.5.8; cap. 4 §4.4.2), pelas interfaces de `src/services/` (DF-01): no perfil
+    `demo`, as implementações de `src/demo/`; nos perfis `memoria` e `postgres`, None até a fatia que cria a
+    implementação real (T02-01, T02-03, T03-02, TNET3-12) — a faixa usa então o `ReplayService` só de leitura
+    (`ui/state.leitura_replay`).
+    """
 
     config: Configuracao
     regras: Regras
     repos: Repositorios
     relogio: Relogio
+    consulta: NetworkQueryService | None = None
+    alertas: AlertService | None = None
+    hidraulica: HydraulicDataService | None = None
+    telemetria: SimulatedTelemetryService | None = None
+    replay: LeituraReproducao | None = None
 
 
 class _NaoMontado:
@@ -101,13 +122,13 @@ def criar_repositorios(config: Configuracao, *, papel: str | None = None,
 
     `papel` (papel PostgreSQL do processo, DEC-026) só vale para o perfil `postgres`, onde substitui o
     `AQUAGRAPH_DB_PAPEL` da configuração; sem ele, vale o da configuração (None = sem `SET ROLE`, como no Web App).
-    `aplicacao` é o `application_name` das conexões. No perfil `memoria` não há papéis nem conexões e os dois
-    valores não mudam nada. No perfil `postgres` o engine não conecta ao nascer: a primeira conexão é a do primeiro
-    uso.
+    `aplicacao` é o `application_name` das conexões. Nos perfis `memoria` e `demo` não há papéis nem conexões e os
+    dois valores não mudam nada (no `demo`, os repositórios em memória ficam vazios: a demo lê os seus serviços). No
+    perfil `postgres` o engine não conecta ao nascer: a primeira conexão é a do primeiro uso.
     """
     if papel is not None and (not isinstance(papel, str) or not papel.strip()):
         raise ValueError("papel deve ser None ou texto não vazio")
-    if config.persistencia == "memoria":
+    if config.persistencia in ("memoria", "demo"):
         return RepositoriosMemoria(relogio=relogio)
     if config.persistencia == "postgres":
         if config.banco is None:
@@ -122,7 +143,8 @@ def criar_contexto(config: Configuracao, *, papel: str | None = None, relogio: R
     """Monta o `ContextoAplicacao` (cap. 2 §2.5.8).
 
     `repos` injeta repositórios prontos (testes); sem ele, `criar_repositorios` escolhe pelo perfil (com `papel` e
-    `aplicacao`). As regras são as da versão `config.regras_versao`, lidas de `implement/config/`.
+    `aplicacao`). As regras são as da versão `config.regras_versao`, lidas de `implement/config/`. No perfil `demo`,
+    os serviços da base vêm de `src/demo/` (`criar_perfil_demo`), com o relógio de demonstração sobre `relogio`.
     """
     if not callable(relogio):
         raise TypeError("relogio deve ser chamável e devolver datetime com timezone")
@@ -131,4 +153,11 @@ def criar_contexto(config: Configuracao, *, papel: str | None = None, relogio: R
         repos = criar_repositorios(config, papel=papel, relogio=relogio, aplicacao=aplicacao)
     elif not isinstance(repos, Repositorios):
         raise TypeError("repos deve satisfazer a porta Repositorios (src/persistence/ports.py)")
+    if config.persistencia == "demo":
+        from src.demo.perfil import criar_perfil_demo
+
+        perfil = criar_perfil_demo(config, regras, relogio=relogio)
+        return ContextoAplicacao(config=config, regras=regras, repos=repos, relogio=relogio, consulta=perfil.consulta,
+                                 alertas=perfil.alertas, hidraulica=perfil.hidraulica, telemetria=perfil.telemetria,
+                                 replay=perfil.replay)
     return ContextoAplicacao(config=config, regras=regras, repos=repos, relogio=relogio)

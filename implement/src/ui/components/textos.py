@@ -34,6 +34,7 @@ AMOSTRA = "Amostra {numero} de {total}"                                         
 INSTANTE = "Dia {dia} · {hora} UTC"                                                 # (+) DEC-035: Dia 1 = 2026-11-01
 ROTULO_UTC = "UTC · data de demonstração"                                           # DEC-035
 VELOCIDADE = "1 h simulada = 1 min (60×)"                                           # (+) DEC-017
+VELOCIDADE_AJUSTADA = "1 h simulada = {segundos} s"                                 # (DF-01) perfil demo, outra velocidade
 PROCESSAMENTO = MappingProxyType({
     "ativo": "Processamento: ativo",
     "indisponivel": "Processamento: indisponível",

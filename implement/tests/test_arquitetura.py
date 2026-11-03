@@ -6,6 +6,12 @@ de dependências e regras complementares), §2.3.2 (verificações por regra do 
 de `src` é importado e nenhuma dependência nova é usada (só biblioteca padrão). As ferramentas em
 `implement/tools/` ficam fora da varredura.
 
+Camada `demo` (DF-01, DEC-054): `src/demo/` é um **adaptador das interfaces** de serviço da UI — implementa os
+Protocolos de `src/services/` sobre a `reference-v1` em memória e o catálogo sintético. Pode importar `domain`,
+`services` (interfaces, DTOs e regras puras), `replay` (núcleo puro e validação da preparação), `config`,
+`observabilidade` e, de `simulation`, só o leitor sem WNTR `topologia_inp`; nenhum terceiro (só biblioteca padrão).
+Só `src/bootstrap.py` importa `src.demo` (a UI consome as interfaces, nunca a demo).
+
 Cada verificador devolve a lista de violações no formato `<caminho relativo a src>:<linha>: <motivo>`.
 Os testes exigem a lista vazia no `implement/src` real e, numa amostra negativa sintética criada em
 diretório temporário, exigem que cada regra acuse as violações plantadas e nada nos arquivos corretos.
@@ -29,7 +35,7 @@ BIBLIOTECA_PADRAO = frozenset(sys.stdlib_module_names)
 
 # Camadas do cap. 2 §2.3.1. Pacotes simples: a camada é a primeira pasta (ou o arquivo) abaixo de src/.
 CAMADAS_SIMPLES = frozenset({
-    "domain", "adapters", "analysis", "simulation", "replay", "services", "tasks", "assistant", "ui",
+    "domain", "adapters", "analysis", "simulation", "replay", "services", "tasks", "assistant", "ui", "demo",
 })
 CAMADAS_DE_ARQUIVO = {"config.py": "config", "observabilidade.py": "observabilidade", "bootstrap.py": "bootstrap"}
 PERSISTENCIA_PORTAS = frozenset({"ports", "data_store"})  # "Persistência (portas)": ports.py e data_store.py
@@ -51,6 +57,7 @@ DEPENDENCIAS_PERMITIDAS = {
     "tasks": frozenset({"domain", "services", "replay", "persistence.portas", "config", "observabilidade", "bootstrap"}),
     "assistant": frozenset({"domain", "services", "config", "observabilidade"}),
     "ui": frozenset({"domain", "services", "config", "bootstrap"}),
+    "demo": frozenset({"domain", "services", "replay", "config", "observabilidade", "simulation"}),  # DF-01
     "bootstrap": None,  # raiz de composição: importa tudo
 }
 # Restrições da matriz: "persistence.ports (só portas)", "simulation.adapter_interface (só a interface)".
@@ -58,6 +65,7 @@ SUBMODULOS_PERMITIDOS = {
     ("services", "persistence.portas"): frozenset({"ports"}),
     ("tasks", "persistence.portas"): frozenset({"ports"}),
     ("services", "simulation"): frozenset({"adapter_interface"}),
+    ("demo", "simulation"): frozenset({"topologia_inp"}),          # DF-01: leitor do .inp sem WNTR
 }
 # "adapters (só em integration_service.py)"; regras complementares de `src.bootstrap` e `src.assistant`.
 IMPORTADORES_PERMITIDOS = {
@@ -82,6 +90,7 @@ TERCEIROS_PERMITIDOS = {
     "tasks": frozenset({"apscheduler"}),
     "assistant": frozenset(),
     "ui": frozenset({"streamlit", "pydeck", "altair", "pandas"}),
+    "demo": frozenset(),                                           # DF-01: só biblioteca padrão
     "bootstrap": None,
 }
 # Protótipo do cap. 2 §2.3.3 (lista de proibidas, mantida para mensagens explícitas).
@@ -93,13 +102,14 @@ EXTERNAS_PROIBIDAS = {
     "replay": frozenset({"wntr", "streamlit", "sqlalchemy", "psycopg"}),
     "assistant": frozenset({"wntr", "streamlit", "sqlalchemy", "psycopg"}),
     "ui": frozenset({"wntr", "scipy", "networkx", "sklearn", "sqlalchemy", "psycopg", "apscheduler"}),
+    "demo": frozenset({"wntr", "streamlit", "pydeck", "altair", "sqlalchemy", "psycopg", "apscheduler"}),
 }
 # Terceiros restritos a arquivos: wntr (lista fechada, import tardio) e apscheduler (só scheduler.py).
 WNTR_PERMITIDO = frozenset({"simulation/wntr_adapter.py", "simulation/preparation.py"})
 TERCEIRO_RESTRITO_A_ARQUIVO = {"wntr": WNTR_PERMITIDO, "apscheduler": frozenset({"tasks/scheduler.py"})}
 
 BIBLIOTECAS_DE_INTERFACE = frozenset({"streamlit", "pydeck", "altair"})
-UI_INTERNOS_PROIBIDOS = frozenset({"persistence", "simulation", "analysis", "replay", "adapters", "assistant"})
+UI_INTERNOS_PROIBIDOS = frozenset({"persistence", "simulation", "analysis", "replay", "adapters", "assistant", "demo"})
 DRIVERS_DE_BANCO = frozenset({"sqlalchemy", "psycopg", "psycopg2"})
 MODOS_DE_ESCRITA = frozenset("wax+")
 CHAMADAS_DE_ESCRITA = frozenset({"write_text", "write_bytes"})
@@ -302,6 +312,16 @@ def violacoes_assistente(modulos: list[Modulo]) -> list[str]:
     ]
 
 
+def violacoes_demo(modulos: list[Modulo]) -> list[str]:
+    """DF-01 (DEC-054): src.demo só é importado por src/bootstrap.py — a UI e os demais consomem as interfaces de
+    src/services/, nunca a implementação demo. Os módulos do próprio src/demo/ podem importar uns aos outros."""
+    return [
+        f"{modulo.rel}:{imp.linha}: importa {imp.nome} fora de src/bootstrap.py"
+        for modulo in modulos if modulo.camada not in ("bootstrap", "demo")
+        for imp in importacoes(modulo) if imp.interna and destino(imp.nome)[0] == "demo"
+    ]
+
+
 def _abre_para_escrita(chamada: ast.Call) -> str | None:
     nome = _nome_chamado(chamada)
     if nome in CHAMADAS_DE_ESCRITA:
@@ -456,6 +476,7 @@ VERIFICADORES = {
     "regra3_domain": violacoes_domain,
     "regra4_ui": violacoes_ui,
     "regra5_assistente": violacoes_assistente,
+    "regra_demo": violacoes_demo,
     "regra6_escrita_adapters": violacoes_escrita_em_adapters,
     "matriz_dependencias_internas": violacoes_dependencias_internas,
     "matriz_terceiros": violacoes_terceiros,
@@ -514,6 +535,21 @@ class ArquiteturaSrcRealTests(unittest.TestCase):
     @rastreia("AGENTS-3.6", "RNF-004", "T00-12")
     def test_assistente_src_real_so_importado_pelo_bootstrap(self):
         self.assertSemViolacoes(violacoes_assistente(self.modulos))
+
+    @rastreia("AGENTS-3.1", "AGENTS-3.8", "T00-12")
+    def test_demo_src_real_so_importado_pelo_bootstrap(self):
+        """DF-01: o perfil demo é escolhido só na raiz de composição; a UI depende das interfaces, não da demo."""
+        self.assertSemViolacoes(violacoes_demo(self.modulos))
+
+    def test_demo_src_real_adaptador_so_das_interfaces(self):
+        """DF-01: src/demo importa só domain, services, replay, config, observabilidade e simulation.topologia_inp,
+        sem terceiros (a matriz completa é conferida em test_dependencias_internas_src_real_conforme_matriz)."""
+        demo = [modulo for modulo in self.modulos if modulo.camada == "demo"]
+        self.assertTrue({"demo/catalogo.py", "demo/dados.py", "demo/relogio.py", "demo/servicos.py", "demo/perfil.py"}
+                        <= {modulo.rel for modulo in demo})
+        destinos = {destino(imp.nome)[0] for modulo in demo for imp in importacoes(modulo) if imp.interna}
+        self.assertLessEqual(destinos, {"demo", *DEPENDENCIAS_PERMITIDAS["demo"]})
+        self.assertEqual([imp.nome for modulo in demo for imp in importacoes(modulo) if imp.terceira], [])
 
     @rastreia("RNF-002", "T00-12")
     def test_adapters_src_real_sem_escrita_em_arquivo(self):
@@ -603,6 +639,13 @@ AMOSTRA_NEGATIVA = {
     "replay/principal.py": "if __name__ == '__main__':\n    pass\n",
     "assistant/leitor.py": "CAMINHO = 'AGENTS.md'\nPASTA = 'agents/README.md'\n",
     "domain/__init__.py": "",
+    # DF-01: demo fora do papel de adaptador das interfaces; demo importada fora do bootstrap
+    "demo/ruim.py": (
+        "from src.persistence.memory import RepositoriosMemoria\nfrom src.ui import state\nimport streamlit\n"
+        "from src.simulation.wntr_adapter import WNTRSimulationAdapter\n"
+    ),
+    "services/usa_demo.py": "from src.demo.perfil import criar_perfil_demo\n",
+    "ui/usa_demo.py": "from src.demo.servicos import ConsultaRedeDemo\n",
 }
 AMOSTRA_CORRETA = {
     "simulation/preparation.py": "import json\n\ndef preparar():\n    import numpy as np\n    import wntr\n",
@@ -618,6 +661,7 @@ AMOSTRA_CORRETA = {
     "bootstrap.py": (
         "from src.assistant.service import AssistantService\nfrom src.persistence.memory import RepositoriosMemoria\n"
         "def montar_contexto():\n    from src.simulation.wntr_adapter import WNTRSimulationAdapter\n"
+        "    from src.demo.perfil import criar_perfil_demo\n"
     ),
     "tasks/worker.py": "from src.bootstrap import montar_contexto\nfrom src.persistence.ports import Repositorios\n"
                        "if __name__ == '__main__':\n    pass\n",
@@ -637,23 +681,31 @@ AMOSTRA_CORRETA = {
     "domain/ids.py": "import re\n",
     "domain/models.py": "from dataclasses import dataclass\nfrom src.domain.ids import IdCanonico\n",
     "analysis/grafo.py": "import networkx as nx\nfrom src.domain.models import Trecho\n",
+    "demo/servicos.py": (
+        "import random\nfrom src.services.network_query import NetworkQueryService\n"
+        "from src.services.proveniencia import Proveniencia\nfrom src.replay.preparacao import carregar_preparacao\n"
+        "from src.simulation.topologia_inp import ler_topologia_inp\nfrom src.config import Regras\n"
+        "from src.demo.dados import DadosDemo\nfrom src.observabilidade import configurar_logs\n"
+    ),
 }
 VIOLACOES_ESPERADAS = {
     "regra1_wntr": {"ui/mapa.py:4", "simulation/outro.py:2", "simulation/wntr_adapter.py:1"},
-    "regra2_interface": {"services/painel.py:1"},
+    "regra2_interface": {"services/painel.py:1", "demo/ruim.py:3"},
     "regra3_domain": {"domain/modelo_ruim.py:1", "domain/modelo_ruim.py:2"},
-    "regra4_ui": {"ui/painel.py:1", "ui/painel.py:2", "ui/painel.py:3", "ui/painel.py:4"},
+    "regra4_ui": {"ui/painel.py:1", "ui/painel.py:2", "ui/painel.py:3", "ui/painel.py:4", "ui/usa_demo.py:1"},
     "regra5_assistente": {"services/assistente_uso.py:1"},
+    "regra_demo": {"services/usa_demo.py:1", "ui/usa_demo.py:1"},
     "regra6_escrita_adapters": {"adapters/gravador.py:4", "adapters/gravador.py:6", "adapters/gravador.py:7",
                                 "adapters/gravador.py:9"},
     "matriz_dependencias_internas": {
         "services/consulta.py:1", "services/consulta.py:2", "services/consulta.py:3", "services/consulta.py:4",
         "tasks/fila.py:2", "tasks/fila.py:3", "extra/solto.py:1", "config.py:2", "domain/modelo_ruim.py:2",
         "ui/painel.py:1", "ui/painel.py:3", "ui/painel.py:4", "services/assistente_uso.py:1",
+        "demo/ruim.py:1", "demo/ruim.py:2", "demo/ruim.py:4", "services/usa_demo.py:1", "ui/usa_demo.py:1",
     },
     "matriz_terceiros": {
         "ui/mapa.py:4", "simulation/outro.py:2", "services/painel.py:1", "domain/modelo_ruim.py:1",
-        "ui/painel.py:2", "tasks/fila.py:1", "config.py:1",
+        "ui/painel.py:2", "tasks/fila.py:1", "config.py:1", "demo/ruim.py:3",
     },
     "imports_relativos": {"services/relativo.py:1", "services/relativo.py:2"},
     "pontos_de_entrada": {"replay/principal.py:1"},

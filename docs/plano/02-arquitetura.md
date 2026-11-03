@@ -227,7 +227,9 @@ implement/src/                         pacote raiz `src` (namespace PEP 420; NÃ
 │   │                                  estado_operacional() = replay + processamento (heartbeats × [operacao] worker_sem_sinal_s); usa ReplayClock + ReplayRepository  [TNET3-09; TOP-15]
 │   ├── simulated_telemetry.py         ingestão na liberação: Leituras dos sensores do catálogo (perfil de telemetria) e eventos derivados; consulta até o cursor  [TNET3-12] DEC-035
 │   ├── task_service.py                TaskService: enfileirar idempotente, status, listar (UI, agendador, worker)  [TOP-01]
-│   ├── network_query.py               NetworkQueryService (setor, trecho, ocorrência, estado do replay, mapa)  [T02-01, T02-02, T03-01, T04-01]
+│   ├── proveniencia.py                Proveniencia dos blocos de dados das interfaces da UI (passa ao tipo do domínio na TCV-02)  [DF-01] DEC-054
+│   ├── network_query.py               NetworkQueryService (setor, trecho, ocorrência, estado do replay, mapa)  [T02-01, T02-02, T03-01, T04-01;
+│   │                                  Protocolo e DTOs desde a DF-01, implementados pelo perfil demo; idem alert_service, hydraulic_data e simulated_telemetry]
 │   ├── alert_service.py               AlertService: alertas derivados no instante simulado (regras versionadas)  [T02-03] DEC-036
 │   ├── hydraulic_data.py              DadosHidraulicos/ValorComOrigem: pressão nos nós, vazão/velocidade no trecho  [T03-02]
 │   ├── occurrence_investigation.py    OccurrenceInvestigationService (DiagnosticEngine; CA-007; contexto do simulador)  [T04-08] DEC-044
@@ -252,6 +254,7 @@ implement/src/                         pacote raiz `src` (namespace PEP 420; NÃ
 │   ├── preparation.py                 (existe, TNET3-03) prepare_reference; refatoração neutra para usar extracao.py  [T05-02]
 │   ├── adapter_interface.py           SimulationAdapter (ABC) e TipoAlteracao suportada (usa SerieHidraulica de domain/)  [T05-01]
 │   ├── extracao.py                    resultados WNTR → séries canônicas (unidades, IDs, bomba sem velocidade); sem `import wntr`  [T05-02]
+│   ├── topologia_inp.py               leitura mínima, sem WNTR, da topologia do `.inp` (coordenadas de desenho, atributos em SI) para o perfil demo  [DF-01] DEC-054
 │   └── wntr_adapter.py                WNTRSimulationAdapter: referência, topologia, cenários alterados, ilustrativo  [TNET3-11, T05-02]
 ├── replay/                            núcleo temporal PURO e validação do artefato de preparação
 │   ├── README.md                      (existe) atualizar
@@ -284,6 +287,12 @@ implement/src/                         pacote raiz `src` (namespace PEP 420; NÃ
 │   ├── prompts.py                     prompt de sistema e recusa de cálculo (CA-012)  [T09-02]
 │   ├── sanitizer.py                   textos de campo encapsulados como dados (CA-013)  [T09-03]
 │   └── service.py                     AssistantService e AssistenteIndisponivel (falha segura, CA-011)  [T09-04]
+├── demo/                              perfil `demo` (DEC-054): adaptador das interfaces de serviço da UI, sem PostgreSQL, worker nem Ollama  [DF-01; DF-04..DF-08 acrescentam]
+│   ├── catalogo.py                    catálogo sintético determinístico (semente 20261101), ancorado nas fixtures do cap. 3 §3.5
+│   ├── dados.py                       reference-v1 + topologia Net3 + catálogo em memória, conferidos entre si
+│   ├── relogio.py                     RelogioDemonstracao: ReplayClock no processo (pausa, retomada, reinício; F5 não avança)
+│   ├── servicos.py                    NetworkQueryService, AlertService, HydraulicDataService e SimulatedTelemetryService da demo
+│   └── perfil.py                      criar_perfil_demo → serviços do ContextoAplicacao (só a raiz de composição o importa)
 └── ui/                                Camada 6 — Streamlit (DEC-005); sem fórmulas, sem SQL, sem WNTR; acréscimos do cap. 4 §4.4.1: vm.py, theme.css, assets/, pages/galeria.py
     ├── app.py                         entrada: confere cwd = implement/ e endereço de loopback (para com st.error se não), set_page_config,
     │                                  CSS único, st.navigation com 2 páginas; sem shim de sys.path  [TUI-02]
@@ -445,11 +454,13 @@ implement/tests/                       unittest; executar de implement/ (2.8.4);
 | Aplicação | `src/services` | `domain`, `analysis`, `replay`, `config`, `observabilidade`, `persistence.ports` (só portas), `simulation.adapter_interface` (só a interface), `adapters` (só em `integration_service.py`) | numpy, pandas | implementações de persistência, `wntr`, `streamlit`, `sqlalchemy` |
 | Processamento | `src/tasks` | `domain`, `services`, `replay`, `persistence.ports`, `config`, `observabilidade`; `bootstrap` só nos pontos de entrada | apscheduler (só `scheduler.py`) | `ui`, `wntr` direto |
 | C5 assistente | `src/assistant` | `domain`, `services`, `config`, `observabilidade` | biblioteca padrão (urllib) | `persistence`, `simulation`, `ui`, `wntr` |
-| C6 interface | `src/ui` | `domain`, `services` (tipos e DTOs), `ui`, `config`; `bootstrap` só em `ui/state.py` | streamlit, pydeck, altair, pandas | `analysis`, `simulation`, `persistence`, `adapters`, `assistant`, `replay`, `wntr`, `sqlalchemy`, `psycopg`, `scipy`, `networkx` |
+| C6 interface | `src/ui` | `domain`, `services` (tipos e DTOs), `ui`, `config`; `bootstrap` só em `ui/state.py` | streamlit, pydeck, altair, pandas | `analysis`, `simulation`, `persistence`, `adapters`, `assistant`, `replay`, `demo`, `wntr`, `sqlalchemy`, `psycopg`, `scipy`, `networkx` |
+| Perfil demo (DF-01, DEC-054) | `src/demo` | `domain`, `services` (interfaces, DTOs e regras puras), `replay`, `config`, `observabilidade`, `simulation` (só `topologia_inp`) | biblioteca padrão | `persistence`, `ui`, `tasks`, `assistant`, `adapters`, `analysis`, `wntr`, `streamlit`, `sqlalchemy`, `psycopg` |
 | Raiz de composição | `src/bootstrap.py` | tudo | — | — |
 
 Regras complementares:
 - `src.assistant` só pode ser importado por `src/bootstrap.py` (DEC-011).
+- `src.demo` só pode ser importado por `src/bootstrap.py` (DF-01, DEC-054): a UI consome as interfaces de `src/services/`, nunca a demo.
 - `src.bootstrap` só pode ser importado por `ui/state.py`, `tasks/worker.py`, `tasks/scheduler.py`, `tasks/executor.py` (processo filho) e `tools/`.
 - Não há imports relativos.
 - Só `tasks/worker.py` e `tasks/scheduler.py` têm `if __name__ == "__main__"` dentro de `src/`.

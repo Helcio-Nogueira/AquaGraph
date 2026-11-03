@@ -16,6 +16,10 @@ Cobre o "Pronto quando" da TUI-02:
   seletores permitidos; nada do conteúdo descartado da imagem de referência (DEC-052).
 
 A captura da faixa avançando no navegador depende da TUI-08 (passo seguinte do M2).
+
+DF-01 (DEC-054; `CascaDemoUITests`): a mesma casca roda no perfil `demo`, sem PostgreSQL nem worker, com a faixa lida
+do relógio de demonstração do processo (compartilhado entre sessões pelo `st.cache_resource`) e avançando com o tempo;
+reexecutar e abrir sessão nova não avançam; a velocidade configurada aparece no popover.
 """
 
 from datetime import datetime, timedelta, timezone
@@ -31,7 +35,7 @@ from unittest import mock
 import xml.etree.ElementTree as ET
 
 from apoio import (
-    SEM_ENV, CasoPostgres, CasoUI, IMPLEMENT, REPOSITORIO, contexto_memoria, rastreia, sinal_do_worker,
+    SEM_ENV, CasoPostgres, CasoUI, IMPLEMENT, REPOSITORIO, contexto_demo, contexto_memoria, rastreia, sinal_do_worker,
 )
 from src.config import carregar_configuracao
 from src.domain.replay import EstadoOperacionalDTO, EstadoReproducao
@@ -471,6 +475,103 @@ class CascaUITests(CasoUI):
             self.assertEqual([cabecalho.value for cabecalho in at.header], [textos.TELA_1])
         finally:
             config_streamlit.set_option("server.address", anterior)
+
+
+# --------------------------------------------------------------------------------------------------
+# Perfil demo (DF-01; DEC-054)
+
+
+class CascaDemoUITests(CasoUI):
+    """A casca da TUI-02 no perfil `demo`: sem PostgreSQL nem worker, a faixa vem do relógio de demonstração."""
+
+    def rodar(self, contexto, *, pagina: str | None = None):
+        at = self.app(contexto)
+        at.run()
+        if pagina is not None:
+            at.switch_page(pagina).run()
+        self.assertEqual(len(at.exception), 0, [excecao.value for excecao in at.exception])
+        return at
+
+    def test_demo_casca_duas_paginas_sem_excecao_e_faixa_avancando_com_o_relogio(self):
+        contexto = contexto_demo()
+        at = self.rodar(contexto)
+        self.assertEqual([cabecalho.value for cabecalho in at.header], [textos.TELA_1])
+        faixa = html_da_faixa(at)
+        for trecho in (textos.FAIXA_MODO, textos.ESTADOS_REPRODUCAO["executando"], "Amostra 1 de 169",
+                       "Dia 1 · 00:00 UTC", textos.PROCESSAMENTO["ativo"], textos.SELO_SIMULADO):
+            self.assertIn(trecho, faixa)
+        self.assertEqual(faixa, replay_bar.html_faixa(replay_bar.vm_reproducao(contexto.replay.estado_operacional())))
+        self.assertIn(textos.VELOCIDADE, texto_visivel(at))                       # 60 s por amostra (padrão)
+        contexto.relogio.avancar(minutes=47)
+        at.run()
+        self.assertIn("Amostra 48 de 169", html_da_faixa(at))
+        self.assertIn("Dia 2 · 23:00 UTC", html_da_faixa(at))
+        at.switch_page(PAGINA_TELA_2).run()
+        self.assertEqual(len(at.exception), 0)
+        self.assertEqual([cabecalho.value for cabecalho in at.header], [textos.TELA_2])
+        self.assertIn("Amostra 48 de 169", html_da_faixa(at))
+
+    @rastreia("CA-019")
+    def test_demo_casca_reexecutar_e_sessao_nova_nao_avancam_a_reproducao(self):
+        """DEC-015 no perfil demo: com o relógio parado, reexecutar a página e abrir sessões novas (F5) não mudam o
+        cursor nem a `revision`; só o tempo real decorrido avança a faixa."""
+        contexto = contexto_demo(cursor=5)
+        contexto.relogio.avancar(seconds=30)
+        antes = contexto.replay.estado_ativo()
+        at = self.rodar(contexto)
+        for _ in range(3):
+            at.run()
+            self.assertEqual(len(at.exception), 0)
+        for _ in range(2):
+            self.rodar(contexto)
+        depois = contexto.replay.estado_ativo()
+        self.assertEqual((depois.replay_id, depois.cursor, depois.revision),
+                         (antes.replay_id, antes.cursor, antes.revision))
+        self.assertIn("Amostra 6 de 169", html_da_faixa(at))
+        contexto.relogio.avancar(seconds=30)
+        at.run()
+        self.assertIn("Amostra 7 de 169", html_da_faixa(at))
+
+    def test_demo_casca_sem_controles_para_avaliador_e_sem_conteudo_descartado(self):
+        """DEC-042: o painel "Controle da demonstração" entra na DF-02; até lá, nenhuma tela oferece controle."""
+        contexto = contexto_demo(cursor=24)
+        for pagina in (None, PAGINA_TELA_2):
+            at = self.rodar(contexto, pagina=pagina)
+            self.assertEqual(list(at.button), [])
+            visivel = texto_visivel(at)
+            self.assertNotRegex(visivel, r"\b(Iniciar|Pausar|Retomar|Encerrar|Reiniciar)\b")
+            for padrao in DESCARTADOS_DA_REFERENCIA:
+                self.assertNotRegex(visivel.lower(), padrao)
+
+    def test_demo_casca_velocidade_configurada_no_popover_da_faixa(self):
+        """`AQUAGRAPH_DEMO_S_POR_AMOSTRA=5`: o popover mostra a velocidade real do relógio, nunca a padrão."""
+        contexto = contexto_demo(ambiente={"AQUAGRAPH_DEMO_S_POR_AMOSTRA": "5"})
+        at = self.rodar(contexto)
+        visivel = texto_visivel(at)
+        self.assertIn(textos.VELOCIDADE_AJUSTADA.format(segundos=5), visivel)
+        self.assertNotIn(textos.VELOCIDADE, visivel)
+        contexto.relogio.avancar(seconds=10)
+        at.run()
+        self.assertIn("Amostra 3 de 169", html_da_faixa(at))
+
+    def test_demo_contexto_do_processo_compartilhado_entre_sessoes(self):
+        """`AQUAGRAPH_PERSISTENCIA=demo` no ambiente do processo: o contexto (e o relógio da demonstração) é um só,
+        guardado pelo `st.cache_resource`; a faixa usa o relógio da demo, não o `ReplayService` de leitura."""
+        import streamlit as st
+
+        config = carregar_configuracao({"AQUAGRAPH_PERFIL": "teste", "AQUAGRAPH_PERSISTENCIA": "demo",
+                                        "AQUAGRAPH_DIR_DADOS": str(Path(tempfile.gettempdir()) / "aquagraph-testes")},
+                                       SEM_ENV)
+        try:
+            with mock.patch.object(state, "carregar_configuracao", return_value=config):
+                primeiro = state._contexto_do_processo()
+                segundo = state._contexto_do_processo()
+            self.assertIs(primeiro, segundo)
+            self.assertIs(state.servico_reproducao(primeiro), primeiro.replay)
+            self.assertEqual(primeiro.replay.estado_ativo().cursor, 0)
+            self.assertIsInstance(state.servico_reproducao(contexto_memoria(cursor=0)), ReplayService)
+        finally:
+            st.cache_resource.clear()
 
 
 # --------------------------------------------------------------------------------------------------

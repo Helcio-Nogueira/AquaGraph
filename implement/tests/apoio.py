@@ -7,6 +7,8 @@ Conteúdo:
 - `rastreia` — decorador de rastreio (cap. 2 §2.8.3; `docs/testing.md` §7.1) [T00-12];
 - `contexto_memoria()` — `ContextoAplicacao` do perfil `memoria`, isolado do ambiente [T00-18]; com `cursor=`,
   já com a `reference-v1` importada e uma reprodução nesse cursor, sob o `RelogioAjustavel` [TUI-02];
+- `contexto_demo()` — `ContextoAplicacao` do perfil `demo`, com o relógio de demonstração sob um `RelogioAjustavel`
+  e `cursor=k` amostras já decorridas [DF-01];
 - `fixture()` — resolve uma fixture do catálogo pelo papel `FX-nn` (DEC-037) [T00-18];
 - `CasoUI` — base dos testes de UI com `AppTest`: limpa `st.cache_data`/`st.cache_resource` no `setUp` e abre o
   `src/ui/app.py` por caminho absoluto, com o contexto injetado em `session_state` (cap. 2 §2.8.2) [TUI-02];
@@ -194,6 +196,39 @@ def contexto_memoria(*, relogio=None, ambiente=None, cursor=None, worker_ativo=T
             raise AssertionError(f"contexto_memoria: cursor {obtido}, esperado {cursor}")
     if worker_ativo:
         sinal_do_worker(contexto)
+    return contexto
+
+
+INICIO_DEMO_TESTE = (2026, 11, 3, 12, 0)                   # instante real (UTC) em que a demo dos testes inicia
+
+
+def contexto_demo(*, relogio=None, ambiente=None, cursor=0):
+    """`ContextoAplicacao` do perfil `demo` (DF-01; DEC-054), isolado do ambiente como `contexto_memoria`.
+
+    A configuração vem só de `ambiente` (sobre `AQUAGRAPH_PERFIL=teste`, `AQUAGRAPH_PERSISTENCIA=demo` e
+    `AQUAGRAPH_DIR_DADOS` temporário). O relógio de demonstração inicia na criação do contexto, no instante do
+    `relogio` (padrão: `RelogioAjustavel` em 2026-11-03T12:00Z), e `cursor=k` avança o relógio `k` amostras
+    (`k × AQUAGRAPH_DEMO_S_POR_AMOSTRA` s; nenhuma consulta é feita aqui). Os dados da demo (preparação, topologia e
+    catálogo) ficam em cache por processo.
+    """
+    from datetime import datetime, timezone
+    from src.bootstrap import criar_contexto
+    from src.config import carregar_configuracao
+
+    variaveis = {
+        "AQUAGRAPH_PERFIL": "teste",
+        "AQUAGRAPH_PERSISTENCIA": "demo",
+        "AQUAGRAPH_DIR_DADOS": str(Path(tempfile.gettempdir()) / "aquagraph-testes"),
+        **(ambiente or {}),
+    }
+    sem_env = Path(tempfile.gettempdir()) / "aquagraph-testes-sem-env" / ".env"   # nunca existe
+    config = carregar_configuracao(variaveis, sem_env)
+    relogio = relogio or RelogioAjustavel(datetime(*INICIO_DEMO_TESTE, tzinfo=timezone.utc))
+    contexto = criar_contexto(config, relogio=relogio)
+    if cursor:
+        if not hasattr(relogio, "avancar"):
+            raise TypeError("contexto_demo(cursor=…) exige um relógio com avancar(**timedelta)")
+        relogio.avancar(seconds=cursor * config.demo_s_por_amostra)
     return contexto
 
 
