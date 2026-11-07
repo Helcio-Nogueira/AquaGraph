@@ -1,5 +1,21 @@
 # F02 — Plano de Implementação: Consultar Rede por Setor
 
+## Recorte implementado da Tela 1
+
+implement/src/adapters/net3_inventory.py fornece extremos/vértices de Pipes;
+NetworkQueryService.schematic_layout exige hash da rede igual ao snapshot.
+implement/src/ui/schematic_map.py desenha polilinhas Plotly selecionáveis;
+app.py gerencia uma seleção para mapa/lista/ficha/detalhe e fixa o snapshot até
+atualização explícita. Callback de mapa recebe o ID em customdata, validado
+contra Pipes do contexto; eventos anteriores não prevalecem sobre a lista.
+O callback de lista é aplicado antes do redesenho do destaque.
+
+A ficha fica ao lado do mapa, seletores técnicos em opções secundárias. Sem
+leitura, a geometria permanece; sem traçado compatível, usa a lista. Composição
+baseada em docs/design/frontend-reference.png, sem indicadores fictícios.
+Tela 2 somente especificada em F05. O desenho genérico abaixo é planejamento
+da feature completa, não afirmação de que seus componentes nominais existem.
+
 ## Componentes Afetados
 
 | Componente | Status | Descrição |

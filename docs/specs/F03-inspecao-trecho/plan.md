@@ -1,5 +1,20 @@
 # F03 — Plano de Implementação: Inspecionar Trecho e Leituras
 
+## Recorte implementado — ficha e detalhe da Tela 1
+
+app.py reaproveita render_full_detail e consome pipe_detail(snapshot, pipe_id,
+layout) de implement/src/services/network_query.py. O retorno associa os nós
+pelos endpoints da ligação, cadastro ou traçado; sem leitura da ligação, não
+infere vazão/velocidade. IDs dos nós continuam disponíveis para rotular pressões.
+“Ver mais opções” e “Voltar ao mapa” alteram só o estado de navegação, mantendo
+selected_pipe e snapshot. Snapshot novo é obtido somente ao trocar contexto ou
+atualizar explicitamente. Não há consulta de resultado futuro nem cálculo na UI.
+
+Contrato auxiliar integracao-mocks.md 1.1 e DEC-022. Gráfico de leituras SCADA,
+frescor e funções completas F03 seguem pendentes. A descrição canônica original
+abaixo permanece planejamento; não implica existência de get_pipe_detail ou
+PipeInspector nominais no recorte atual.
+
 ## Componentes Afetados
 
 | Componente | Status | Descrição |

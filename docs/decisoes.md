@@ -225,3 +225,29 @@ Este documento consolida as decisões estruturais, metodológicas e tecnológica
 - **Tempo e segurança:** Leitor somente views filtradas pela amostra efetivamente liberada; UI não importa arquivos nem inicia o worker. Relatório privado preserva inválidos; duplicatas/vínculos ausentes não são resolvidos silenciosamente.
 - **Dependência justificada e aplicada:** Streamlit previsto na DEC-005 estava ausente; biblioteca padrão e stack científica não fornecem seu runtime nem AppTest. Instalado streamlit==1.67.0, release estável de 2026-11-05, com pin em requirements.txt. Fonte oficial: https://docs.streamlit.io/develop/quick-reference/release-notes/2026. Dry-run inspecionou as dependências transitivas; numpy/pandas/WNTR existentes preservados e pip check sem conflitos. Sem framework alternativo, driver de banco ou serviço externo novo.
 - **Evidência vigente:** integration-mocks-postgres-validation.json registra schema 3, 168 registros/117 tubulações e 59 testes aprovados, sem falhas/erros/ignorados, incluindo PostgreSQL real e AppTest. Prova real: 3600 s simulados em 61,443276 s reais. Relatório: implement/reports/integration-mocks-postgresql.md. Inspeção visual no navegador não verificada; não confundir AppTest com validação visual ou operacional.
+
+### DEC-022: Mapa esquemático selecionável da Tela 1
+
+- **Data:** 2026-11-07.
+- **Status:** Implementada e validada localmente por testes de traçado/PostgreSQL/AppTest; clique real e inspeção visual no navegador não verificados (host de acesso indisponível). Mapa cartográfico permanece pendente.
+- **Decisão:** Quando a Net3 possuir coordenadas de desenho sem CRS validado, a Tela 1
+  exibirá um mapa esquemático interativo derivado exclusivamente do traçado do
+  modelo. A representação será identificada como “Mapa esquemático da Net3” e
+  não será apresentada como mapa geográfico.
+- **Invariantes:** A seleção do trecho usa o mesmo snapshot temporal, dataset e
+  reprodução da consulta detalhada. A ausência de uma leitura hidráulica não
+  remove uma geometria selecionável; a ficha informa a ausência. O fundo
+  cartográfico somente poderá ser habilitado após validação de CRS.
+- **Dependência:** Plotly é usado apenas para interação visual e seleção de
+  linhas; plotly==6.5.0 fixado em `requirements.txt` e instalado. A stack
+  matplotlib existente não fornece eventos de seleção Streamlit para a linha;
+  Plotly reutiliza st.plotly_chart, sem novo serviço/bridge JS. O adaptador
+  encapsula WNTR; o serviço exige hash igual ao snapshot e a UI recebe só
+  polilinhas de desenho. Vértices preservados; pontos de interação internos
+  são interpolação visual, sem inferência de geometria geográfica/hidráulica.
+- **Navegação:** mapa, ficha e detalhes usam snapshot fixo por reprodução/dataset
+  até “Atualizar consulta”; callback único por origem sincroniza lista/destaque.
+  Troca de contexto reinicia seleção/detalhe; retorno ao mapa mantém o trecho.
+- **Continuidade:** F05/T05-08–12 continuam pendentes. Snapshot de pressões/vazões
+  não é checkpoint do motor; reconstituição/equivalência precisa ser validada
+  antes de implementar simulação a partir daquele instante.

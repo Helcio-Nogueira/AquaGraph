@@ -160,8 +160,9 @@ declara telas integradas, implantação externa ou operação de concessionária
 | Ingestão complementar F01 | Implementada; em revisão | ComplementaryAdapter valida hashes, UTC, contratos, vínculos e cronologia; relatório preserva rejeitados, órfãos e conflitos |
 | PostgreSQL | Schema 3 aplicado, importação de 168 registros validada | Migração 003, tabelas append-only e view restrita às amostras efetivamente liberadas |
 | Serviços e UI | Consulta implementada; AppTest aprovado | Snapshot pelo papel leitor; seleção de replay/dataset/trecho, Desconhecido, histórico e origens; rerun não avança cursor |
-| Validação vigente | 59 testes aprovados; zero falhas/erros/ignorados | integration-mocks-postgres-validation.json e integration-mocks-postgres-tests.log |
-| Escopo restante | Pendente | GIS/SCADA completos, mapa geográfico/CRS, timeline SCADA, controles visuais do relógio, Tela 2, F07/F10 e implantação externa |
+| Validação vigente da Tela 1 | 65 testes aprovados; zero falhas/erros/ignorados | tela1-monitoramento-validation.json e tela1-monitoramento-tests.log; as 59 execuções da integração anterior permanecem históricas |
+| Tela 1 | Recorte implementado: mapa esquemático + ficha lateral + detalhe | Traçado Net3/hash, seleção mapa/lista, snapshot fixo, origem e ausências; AppTest/PostgreSQL aprovados, eventos Plotly simulados pelo protocolo; cliques reais e inspeção de navegador não verificados |
+| Escopo restante | Pendente | GIS/SCADA completos, mapa cartográfico/CRS, timeline SCADA, controles visuais do relógio, entrada/execução completa da Tela 2, F07/F10 e implantação externa |
 
 Prova real: 3600 s simulados em 61,443276 s reais, com amostra futura oculta.
 Referência hidráulica preservada; modelos canônicos não alterados. Streamlit
@@ -177,3 +178,27 @@ iniciada em 127.0.0.1:8501. Isso registra a execução anterior, não uma nova
 verificação de disponibilidade contínua. Sem commit/merge na main/push desta
 integração; aguarda nova revisão. Relatório formal:
 [integration-mocks-postgresql.md](../implement/reports/integration-mocks-postgresql.md).
+
+### Continuação local — mapa da Tela 1 (DEC-022)
+
+O Copilot iniciou mapa, ficha, detalhe e F05/T05-08–12 nesta mesma branch. O
+executor retomou o diff local sem descartá-lo, base c09f787, e corrigiu seleção
+anterior do mapa prevalecendo sobre a lista, preservação de vértices, retorno
+ao mapa e avanço implícito do snapshot durante navegação. O aviso anterior de
+mapa geográfico indisponível era incondicional; coordenadas de desenho agora
+alimentam mapa esquemático, sem WGS84 ou fundo cartográfico.
+
+Validação atual: 3 testes geométricos, 12 de integração focada e suíte completa
+de 65 testes com PostgreSQL/AppTest, zero ignorados. Evidências:
+[manifesto Tela 1](../implement/data/environment/tela1-monitoramento-validation.json),
+[log](../implement/reports/tela1-monitoramento-tests.log) e
+[relatório](../implement/reports/tela1-monitoramento.md).
+Evento de seleção Plotly foi injetado no protocolo de widget do AppTest: não é
+clique real de navegador. Host de acesso ao navegador indisponível nesta sessão;
+não há screenshot ou aceite visual. Leitura ausente usa fixture incompleto no
+snapshot da interface; nenhuma referência hidráulica/mocks foi alterada.
+
+Tela 2 permanece somente especificada. A reconstituição precisa demonstrar
+estado de tanques, configurações/controles/padrões e equivalência hidráulica;
+pressões/vazões exportadas não são checkpoint de EPANET. Nenhuma simulação nova
+da Tela 2 foi implementada ou apresentada como executada nesta entrega.

@@ -1,4 +1,4 @@
-# Integração complementar Net3 — versão 1
+# Integração complementar Net3 — versão 1.1
 
 Escopo solicitado pelo PO: integrar os mocks PND-019 à ingestão F01, PostgreSQL
 e uma UI Streamlit de consulta. Fatia T01-04/06/07/08/10, T03-01/02/03/05;
@@ -61,3 +61,33 @@ Sem amostra liberada: cadastro/histórico também ocultos, aviso explícito.
 - UI real Streamlit/AppTest: seleção de replay/dataset/trecho, Desconhecido,
   origens e histórico correto; rerun não muda cursor nem consulta WNTR.
 - Sem novas medições, geometria, calibração, alteração da Net3 ou estado observado.
+
+## Adendo 1.1 — Tela 1 esquemática e navegação no snapshot
+
+`NetworkQueryService.schematic_layout(network_sha256)` lê a referência estática
+identificada e exige hash igual ao da amostra. O adaptador WNTR devolve apenas
+Pipes com coordenadas finitas: start_node_id, end_node_id e coordinates contendo
+extremidades e todos os vértices do INP, em ordem. Não é GeoJSON/WGS84.
+Sem traçado compatível, a UI mantém a lista; sem leitura, o traçado continua
+selecionável. Inventário estático não é leitura operacional futura.
+
+`pipe_detail(snapshot, pipe_id, layout=None)` preserva os campos anteriores e
+acrescenta pipe_id e node_ids. Sem resultado da ligação, extremidades podem vir
+do traçado ou cadastro, para identificar pressões nodais disponíveis sem inferir
+vazão/velocidade. Ausência de grandeza é informada por campo, nunca zero fictício.
+
+Seleção por mapa e lista escreve o mesmo selected_pipe. Ficha e detalhes usam
+o mesmo snapshot local capturado por replay_id/dataset_id/sample_index e
+simulated_at. Interações e “Voltar ao mapa” não recarregam a última amostra;
+somente troca de replay/dataset ou “Atualizar consulta” pede snapshot novo.
+A seleção permanece na atualização se o trecho continuar disponível. Mudança
+de contexto reinicia a ficha e fecha o detalhe, evitando misturar reproduções.
+O serviço snapshot mantém o contrato de consulta da última amostra liberada;
+fixação durante navegação é responsabilidade do estado da UI.
+
+Mapa dominante e ficha lateral seguem docs/design/frontend-reference.png;
+indicadores de risco/clima/alertas daquela imagem não são fabricados. Plotly
+usa pontos de interação no interior das polilinhas, sem atalhar os vértices.
+IDs são validados contra a lista de Pipes do contexto, não inferidos por nomes.
+Coordenadas cartográficas somente com CRS validado. Tela 2 permanece especificada
+em F05/T05-08–12, sem implementação de simulação nesta entrega.

@@ -1,0 +1,43 @@
+{
+  "created_at_utc": "2026-11-07T22:48:30.779469+00:00",
+  "status": "passed",
+  "environment": "PostgreSQL local aquagraph_dev; Python unittest e Streamlit AppTest",
+  "browser_validation": "não realizada: browser access host indisponível",
+  "map_events": "seleções Plotly simuladas no protocolo WidgetStates/AppTest; não cliques físicos",
+  "missing_reading": "fixture de snapshot incompleto no AppTest; banco/referência preservados",
+  "dependencies": {
+    "streamlit": "1.67.0",
+    "plotly": "6.5.0",
+    "wntr": "1.5.0"
+  },
+  "input_sha256": {
+    "implement/data/reference/net3/Net3.inp": "ea3e825c4fef0b5cba47fb06301bc85253f18b6364dc96c44d9fb492c40faa52",
+    "implement/data/prepared/net3/reference-v1/links.csv": "fabb367323e9a7774d6b0028fec86bc0d7a8fbddbe920bc56b940e1ad8a1e090",
+    "implement/data/prepared/net3/reference-v1/nodes.csv": "1d2c7efd2be5801a5ee7cf19b06a37b49f1e80f697a52a087167420b1464530c",
+    "implement/data/prepared/net3/reference-v1/samples.csv": "93cfab3d577685edf89448ec0716b9341b41b8e781fb3a83360abf82c016101c",
+    "mocks/net3-complementar/v1/atributos.json": "99ba4a75d6ca13dfbeeec640894c9befcc6ecc21c7a0ebf4cd7cd3c81a065cda",
+    "mocks/net3-complementar/v1/eventos.json": "42d196c6fc5f034a591b649c5b6651379913efb07a1651e7574e24053ffcc08b",
+    "mocks/net3-complementar/v1/inspecoes.json": "2a10e0cfc6e1672d14cff8c843104bd311b01cb813b59a208b60024bfd161eff",
+    "mocks/net3-complementar/v1/intervencoes.json": "535de13ffd64f7d3c6a6647a86a4aefc575b9449ba75926c28093e0a337b6ff1",
+    "mocks/net3-complementar/v1/manifest.json": "e3ea58d306102953d278d98ef2783403273149bd4495791d5992e3758dfc313d",
+    "mocks/net3-complementar/v1/sensores_acusticos.json": "9fff983618d8a84969dc83ce3ea75e78bb1093b62a1a817a77c91c6c5713de4f"
+  },
+  "tests": {
+    "run": 65,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "reference_inputs_unchanged": true,
+  "finished_at_utc": "2026-11-07T22:49:42.477448+00:00",
+  "test_log_sha256": "27008dba38d615de065e61d88abcacdeb862cdabd910b793596d4d93929a6d47",
+  "source_sha256": {
+    "src/ui/app.py": "dc576b511b9b27be0642a2a5ad82b7ea6725590bbee0282fb6dc1167b2d4150f",
+    "src/ui/schematic_map.py": "12e8dbb9ac57624fd904b75124a49773ba6b9c8bb2a59a5564f720a301b2e376",
+    "src/services/network_query.py": "9fbdb19df60cbfad3caa13c0624f1a2ad37b12911650a35f19479fe7f46e8f1f",
+    "src/adapters/net3_inventory.py": "f1a47df53fa612f4aeef168befcd57a4fc485bbc79cae833311b85e9f52f20da",
+    "tests/test_mock_integration.py": "37c1788a3d131a3115f48e12254037e05b6b6a5acf7f7b79ef446f02b80039e4",
+    "tests/test_schematic_map.py": "7acc2c4f807833a374406f3cdb458b36231b938e183bbffbc526b620b4d2ed9f",
+    "tools/verify_monitoring.py": "eda19e3317815302216be1040ac75fd047208418cdc9e6c18bbfb64574aa0fd5"
+  }
+}

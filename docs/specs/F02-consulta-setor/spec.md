@@ -16,6 +16,33 @@ Profissional de saneamento (engenheiro de operação, técnico de manutenção).
 
 ## Comportamento
 
+### Recorte vigente da Tela 1 — mapa esquemático (DEC-022)
+
+A referência visual é docs/design/frontend-reference.png: mapa como elemento
+principal, ficha compacta lateral e demonstração/instante sempre visíveis. A UI
+não inventa indicadores de clima, risco, sensores ou ocorrências daquela imagem.
+Reprodução e dataset ficam em “Opções técnicas da demonstração”. Quando a
+reprodução local net3-integracao-mocks-v1 existe, ela é a escolha inicial;
+sem reprodução configurada, a escolha explícita continua necessária, sem
+iniciar relógio ou simulação automaticamente.
+
+O antigo aviso de mapa indisponível era incondicional: a UI não consultava o
+layout. Agora, coordenadas de desenho disponíveis geram “Mapa esquemático da
+Net3”, com extremos e vértices originais, sem fundo cartográfico ou WGS84.
+Clicar na linha seleciona o Pipe, destaca-o e mostra ID, material, vazão/velocidade
+em L/s e m/s e pressão em mca identificada por nó. Ausências são informadas por
+grandeza. Geometria válida continua selecionável sem resultado hidráulico.
+
+Mapa e lista alternativa compartilham uma seleção. Ficha, detalhe e mapa usam
+o mesmo snapshot (replay, dataset, amostra e instante liberado), fixo durante
+navegação; atualização explícita pode carregar outra amostra sem avançar o
+replay. Troca de contexto fecha detalhes e reinicia seleção. “Ver mais opções”
+abre F03 sem nova escolha; “Voltar ao mapa” preserva trecho e instante.
+Contrato auxiliar: contracts/integracao-mocks.md 1.1. Alertas, sensores SCADA e
+camadas completas do planejamento abaixo continuam pendentes.
+
+### Planejamento completo da consulta por setor
+
 1. **Exibir mapa com visão geral** da cidade/região.
 2. **Listar setores disponíveis** com indicadores resumidos:
    - Número de sensores
@@ -38,7 +65,8 @@ Profissional de saneamento (engenheiro de operação, técnico de manutenção).
 
 - Seleção de setor é **exclusiva** (um setor por vez).
 - Todos os painéis e indicadores devem estar **sincronizados** com o setor selecionado.
-- Se geometria do setor não disponível, usar bounding box dos trechos.
+- Se geometria geográfica validada não existir, usar traçado esquemático de
+  desenho, quando disponível; bounding box não converte coordenadas em WGS84.
 - Trecho sem coordenadas não aparece no mapa mas aparece na lista.
 
 ## Estados de Erro
@@ -53,7 +81,7 @@ Profissional de saneamento (engenheiro de operação, técnico de manutenção).
 
 | ID | Descrição | Verificação |
 |---|---|---|
-| CA-001 | Troca de setor: ao trocar de setor, TUDO sincroniza | Mapa, painel de indicadores, lista de ocorrências e resumo de alertas refletem o novo setor |
+| CA-001 | Contexto único da Net3, conforme DEC-016 | Mapa/ficha/detalhe compartilham replay/dataset/amostra; sincronização de todos os indicadores/alertas permanece critério da funcionalidade completa, sem setores Alpha/Beta |
 | CA-004 | Sensor sem comunicação: aparece no resumo de alertas | Sensor com `status_comunicacao != "ativo"` listado nos alertas do setor |
 | CA-003 | Leitura desatualizada: indicação visual distinta | Leituras com `atualidade = "desatualizada"` exibidas com marcação visual diferenciada |
 
@@ -62,3 +90,4 @@ Profissional de saneamento (engenheiro de operação, técnico de manutenção).
 - Edição de cadastro.
 - Seleção de múltiplos setores simultâneos.
 - Filtros avançados por atributo.
+- Nesta entrega: mapa cartográfico sem CRS validado e implementação da Tela 2.

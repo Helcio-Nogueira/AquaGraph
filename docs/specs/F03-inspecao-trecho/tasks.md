@@ -10,6 +10,12 @@
 | T03-04 | Implementar timeline de leituras | Interface | T03-01, DEC-005 | `src/ui/reading_timeline.*` | Gráfico com origem e atualidade de cada ponto |
 | T03-05 | Teste: trecho com cadastro incompleto | Validação | T03-03 | `tests/test_pipe_incomplete.py` | CA-002 verificado — campos ausentes exibem "Desconhecido" |
 | T03-06 | Teste: leitura desatualizada | Validação | T03-04 | `tests/test_reading_stale.py` | CA-003 verificado — marcação visual distinta com valor e origem preservados |
+| T03-07 | Navegação ficha → detalhe → mapa no mesmo snapshot — implementada no recorte Net3 | Interface/Validação | T03-01/02/03, T02-08 | `implement/src/ui/app.py`, `implement/tests/test_mock_integration.py` | “Ver mais opções” mantém pipe_id, replay, dataset, sample_index e simulated_at; cadastro/modelo/hidráulica/histórico/inventário reaproveitados; retorno preserva destaque; leitura ausente não vira zero; teste AppTest local, sem inspeção visual de navegador |
+
+T03-01/02/03/05 possuem cobertura parcial por pipe_detail/app.py e AppTest.
+T03-04/06 (timeline e frescor SCADA) seguem pendentes; os componentes genéricos
+nominais da tabela original não são declarados concluídos. T03-07 não implementa
+a entrada/cálculo da Tela 2, especificada em F05/T05-08–12.
 
 ## Diagrama de Dependências
 

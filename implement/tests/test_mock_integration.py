@@ -195,7 +195,122 @@ class ComplementaryPostgresTests(unittest.TestCase):
         snapshot = self.query.snapshot(self.replay_id, self.dataset_id)
         event_pipe = next(r["trecho_id"] for r in snapshot["records"] if r["kind"] == "eventos")
         app.selectbox[2].select(event_pipe).run()
+        next(button for button in app.button if button.label == "Ver mais opções").click().run()
         self.assertTrue(any("eventos" in e.label for e in app.expander))
         app.button[0].click().run()
         self.assertFalse(app.exception)
+        self.assertEqual(self.reader.status(self.replay_id), before)
+
+    def monitoring_app(self):
+        from streamlit.testing.v1 import AppTest
+        self.paused()
+        app = AppTest.from_file(str(ROOT / "src/ui/app.py"), default_timeout=30).run()
+        app.selectbox(key="replay_choice").select(self.replay_id).run()
+        app.selectbox(key="dataset_choice").select(self.dataset_id).run()
+        self.assertFalse(app.exception)
+        self.assertFalse(app.error)
+        return app
+
+    def map_click(self, app, pipe_id):
+        """Evento de seleção Plotly no AppTest; não é clique de navegador.
+
+        AppTest 1.67 trata Plotly como UnknownElement. Usa o protocolo nativo
+        string_value/PlotlyChartSelectionSerde para exercitar o callback real.
+        """
+        chart = app.get("plotly_chart")[0]
+        traces = json.loads(chart.proto.spec)["data"]
+        curve = next(i for i, trace in enumerate(traces) if trace["name"] == pipe_id)
+        trace = traces[curve]
+        point = len(trace["x"]) // 2  # interior da linha, não só extremidades
+        states = app._tree.get_widget_states()
+        event = states.widgets.add()
+        event.id = chart.proto.id
+        event.string_value = json.dumps({"selection": {"points": [{"curve_number":curve,
+            "point_index":point,"point_number":point,"x":trace["x"][point],"y":trace["y"][point],
+            "customdata":pipe_id}],"point_indices":[point],"box":[],"lasso":[]}})
+        app._run(states)
+        self.assertFalse(app.exception)
+        self.assertFalse(app.error)
+
+    def card_values(self, app):
+        table = app.dataframe[0].value
+        return dict(zip(table["Grandeza"], table["Valor"]))
+
+    def assert_highlight(self, app, selected):
+        traces = json.loads(app.get("plotly_chart")[0].proto.spec)["data"]
+        self.assertEqual([trace["name"] for trace in traces if trace["line"]["color"] == "#f5b83d"], [selected])
+
+    def test_mapa_lista_ficha_detalhe_e_retorno_usam_mesmo_trecho(self):
+        app = self.monitoring_app()
+        before = self.reader.status(self.replay_id)
+        ids = app.selectbox(key="pipe_choice").options
+        first, second = ids[0], ids[4]
+        snapshot = self.query.snapshot(self.replay_id, self.dataset_id)
+        expected_link = next(link for link in snapshot["links"] if link["link_id"] == second)
+        app.selectbox(key="pipe_choice").select(first).run()
+        self.assertEqual(self.card_values(app)["Identificador"], first)
+        app.selectbox(key="pipe_choice").select(second).run()
+        from_list = self.card_values(app)
+        self.assertEqual(from_list["Identificador"], second)
+        self.assertEqual(from_list["Vazão (L/s)"], str(expected_link["flow_ls"]) + " L/s")
+        self.assert_highlight(app, second)
+        self.map_click(app, first)
+        self.assertEqual(self.card_values(app)["Identificador"], first)
+        self.assert_highlight(app, first)
+        self.map_click(app, second)
+        self.assertEqual(self.card_values(app), from_list)
+        self.assertEqual(app.selectbox(key="pipe_choice").value, second)
+        self.assert_highlight(app, second)
+        app.button(key="open-detail").click().run()
+        self.assertTrue(any(s.value == "Consulta detalhada — " + second for s in app.subheader))
+        self.assertTrue(any(s.value == "Cadastro complementar — origem mock" for s in app.subheader))
+        hydraulics = app.dataframe[2].value
+        self.assertEqual(hydraulics.loc[hydraulics["Grandeza"] == "Vazão (L/s)", "Valor"].iloc[0], str(expected_link["flow_ls"]))
+        app.button(key="back-map").click().run()
+        self.assertEqual(app.selectbox(key="pipe_choice").value, second)
+        self.assertEqual(self.card_values(app), from_list)
+        self.assert_highlight(app, second)
+        self.assertEqual(self.reader.status(self.replay_id), before)
+
+    def test_instante_fica_fixo_na_navegacao_e_so_atualiza_por_acao(self):
+        app = self.monitoring_app()
+        selected = app.selectbox(key="pipe_choice").options[3]
+        app.selectbox(key="pipe_choice").select(selected).run()
+        initial = deepcopy(app.session_state["monitoring_snapshot"])
+        self.worker.transition(self.replay_id,"resume",at=self.at+timedelta(seconds=2))
+        self.worker.transition(self.replay_id,"tick",at=self.at+timedelta(seconds=61))
+        self.worker.transition(self.replay_id,"pause",at=self.at+timedelta(seconds=62))
+        self.assertEqual(self.reader.status(self.replay_id)["cursor"], 1)
+        app.button(key="open-detail").click().run()
+        self.assertEqual(app.session_state["monitoring_snapshot"], initial)
+        app.button(key="back-map").click().run()
+        self.assertEqual(app.session_state["monitoring_snapshot"], initial)
+        app.button(key="refresh_snapshot").click().run()
+        self.assertEqual(app.session_state["monitoring_snapshot"]["sample"]["sample_index"], 1)
+        self.assertEqual(app.selectbox(key="pipe_choice").value, selected)
+        self.assertEqual(self.reader.status(self.replay_id)["cursor"], 1)
+
+    def test_ui_sem_leitura_fixture_incompleto_preserva_selecao_e_geometria(self):
+        app = self.monitoring_app()
+        before = self.reader.status(self.replay_id)
+        selected = app.selectbox(key="pipe_choice").options[2]
+        # Fixture de apresentação explicitamente incompleto; não altera banco
+        # nem os resultados hidráulicos observados/preparados reais.
+        fixture = deepcopy(app.session_state["monitoring_snapshot"])
+        missing = next(link for link in fixture["links"] if link["link_id"] == selected)
+        fixture["links"] = [link for link in fixture["links"] if link["link_id"] != selected]
+        fixture["nodes"] = [node for node in fixture["nodes"] if node["node_id"] != missing["start_node_id"]]
+        app.session_state["monitoring_snapshot"] = fixture
+        app.run()
+        self.map_click(app, selected)
+        values = self.card_values(app)
+        self.assertEqual(values["Identificador"], selected)
+        self.assertEqual(values["Vazão (L/s)"], "Leitura ausente neste instante")
+        self.assertEqual(values["Velocidade (m/s)"], "Leitura ausente neste instante")
+        self.assertEqual(values["Pressão no nó " + missing["start_node_id"] + " (mca)"], "Leitura ausente neste instante")
+        self.assert_highlight(app, selected)
+        app.button(key="open-detail").click().run()
+        self.assertTrue(any("Dados hidráulicos não disponíveis" in item.value for item in app.info))
+        app.button(key="back-map").click().run()
+        self.assertEqual(app.selectbox(key="pipe_choice").value, selected)
         self.assertEqual(self.reader.status(self.replay_id), before)

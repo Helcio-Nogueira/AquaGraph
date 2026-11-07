@@ -1,6 +1,12 @@
-"""Uma consulta consistente ao estado já liberado, sempre com papel leitor."""
+"""Consultas do estado liberado e do traçado esquemático da referência."""
 
+from pathlib import Path
+
+from src.adapters.net3_inventory import pipe_layout
 from src.persistence.postgres import Postgres, literal
+
+
+REFERENCE_DIR = Path(__file__).resolve().parents[2] / "data" / "reference" / "net3"
 
 
 class NetworkQueryService:
@@ -26,14 +32,25 @@ class NetworkQueryService:
         ))""")
 
     def datasets(self, replay_id: str) -> list[str]:
-        return self.database.query(f"(SELECT coalesce(jsonb_agg(dataset_id ORDER BY dataset_id),'[]'::jsonb) FROM (SELECT DISTINCT dataset_id FROM aq_operational.complementary_records WHERE replay_id={literal(replay_id)}) d)")
+        return self.database.query(f"(SELECT coalesce(jsonb_agg(dataset_id ORDER BY has_assets DESC,dataset_id),'[]'::jsonb) FROM (SELECT dataset_id,bool_or(kind='atributos') AS has_assets FROM aq_operational.complementary_records WHERE replay_id={literal(replay_id)} GROUP BY dataset_id) d)")
+
+    def schematic_layout(self, network_sha256: str) -> dict:
+        layout, actual_hash = pipe_layout(REFERENCE_DIR / "Net3.inp", REFERENCE_DIR / "provenance.json")
+        if actual_hash != network_sha256:
+            raise ValueError("Traçado não pertence à rede do snapshot liberado")
+        return layout
 
 
-def pipe_detail(snapshot: dict, pipe_id: str) -> dict:
+def pipe_detail(snapshot: dict, pipe_id: str, layout: dict | None = None) -> dict:
     records = snapshot["records"]
     assets = [r for r in records if r["kind"] == "atributos" and r["trecho_id"] == pipe_id and not r["sem_vinculo"] and not r["conflito"]]
     asset = assets[0]["data"] if len(assets) == 1 else None
     link = next((r for r in snapshot["links"] if r["link_id"] == pipe_id and r["link_type"] == "Pipe"), None)
-    endpoints = {} if link is None else {r["node_id"]: r for r in snapshot["nodes"] if r["node_id"] in (link["start_node_id"], link["end_node_id"])}
-    return {"asset": asset, "link": link, "endpoints": endpoints,
+    model = (asset or {}).get("modelo_hidraulico", {})
+    geometry = (layout or {}).get(pipe_id, {})
+    node_ids = (link["start_node_id"], link["end_node_id"]) if link else (
+        geometry.get("start_node_id", model.get("no_montante_id")), geometry.get("end_node_id", model.get("no_jusante_id")))
+    node_ids = [ident for ident in node_ids if ident is not None]
+    endpoints = {r["node_id"]: r for r in snapshot["nodes"] if r["node_id"] in node_ids}
+    return {"pipe_id": pipe_id, "asset": asset, "link": link, "endpoints": endpoints, "node_ids": node_ids,
             "history": [r for r in records if r["trecho_id"] == pipe_id and r["kind"] != "atributos" and not r["sem_vinculo"] and not r["conflito"]]}

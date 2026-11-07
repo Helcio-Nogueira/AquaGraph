@@ -11,6 +11,13 @@
 | T02-05 | Implementar componente SectorDashboard | Interface | T02-02, DEC-005 | `src/ui/sector_dashboard.*` | Painel exibe indicadores sincronizados com setor |
 | T02-06 | Implementar sincronização de seleção de setor | Interface | T02-04, T02-05 | `src/ui/sector_sync.*` | Teste: trocar setor atualiza mapa + dashboard + alertas |
 | T02-07 | Teste de integração: troca de setor end-to-end | Validação | T02-06 | `tests/test_sector_switch.py` | CA-001 verificado |
+| T02-08 | Mapa esquemático e ficha rápida selecionáveis — implementado no recorte Net3 | Interface/Dados | PND-019, DEC-022 | `implement/src/ui/schematic_map.py`, `implement/src/ui/app.py`, `implement/src/adapters/net3_inventory.py` | 117 Pipes selecionáveis; traçado preserva vértices; uma seleção mapa/lista, destaque e ficha coerentes; ausência de leitura explícita; sem fundo cartográfico |
+| T02-09 | Validar seleção e snapshot compartilhado — validação local AppTest | Validação | T02-08 | `implement/tests/test_schematic_map.py`, `implement/tests/test_mock_integration.py` | Duas seleções, mapa/lista equivalentes, mesma amostra durante navegação/avanço do worker; atualização só consulta; fixture incompleto mantém geometria/seleção; eventos do mapa simulados pelo protocolo Plotly, sem alegar clique de navegador |
+
+T02-08/09 delimitam a fatia implementada. T02-04 tem cobertura parcial por mapa
+esquemático; mapa cartográfico e camadas/alertas/sensores completos permanecem
+pendentes. T02-07/CA-001 completo não é considerado aprovado por esses testes.
+Inspeção no navegador não foi realizada (host de acesso indisponível).
 
 ## Diagrama de Dependências
 
