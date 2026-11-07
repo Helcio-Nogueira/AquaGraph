@@ -205,3 +205,49 @@ Este documento consolida as decisões estruturais, metodológicas e tecnológica
 - **Evidência vigente (2026-11-07):** 43 testes aprovados com PostgreSQL real, zero falhas/erros/ignores, inclusive constraint de velocidade, concorrência, rollback e conexão interrompida. Schema versão 2; hashes das migrações 001/002 conferidos e constraint hydraulic_link_velocity_required validada. Prova real: 3600 s simulados liberados em 61,328325 s reais; amostra seguinte oculta. Ver implement/data/environment/replay-postgres-validation-schema-v2.json e replay-postgres-final-tests.json. Manifestos anteriores de schema 1 são históricos, com tempos/contagens originais preservados.
 - **Limites:** Backend de replay local, sem UI integrada, implantação pública ou análises F07/F10. analyzed_at continua NULL. Não confundir reprodução de resultados simulados com telemetria real ou validação operacional de concessionária.
 - **Contrato:** Adendo 1.1 de replay-temporal.md descreve API/persistência; artefatos preparados v1 e modelos de domínio existentes permanecem compatíveis.
+
+### DEC-020: Enriquecimento mock complementar determinístico da Net3
+
+- **Data:** 2026-11-07.
+- **Status:** Implementada para revisão da PND-019; faixas ilustrativas reversíveis.
+- **Contexto/autorização:** PO solicitou criar os mocks complementares da PND-019 e definiu main como base. Necessário completar cadastro/histórico sem modificar a referência hidráulica.
+- **Decisão:** Dataset auxiliar v1 separado em mocks/net3-complementar/v1, gerador 1.0.0, semente 19019 e referência 2026-11-01T00:00:00+00:00. Vínculo exato aos IDs Pipe obtidos por adaptador WNTR, hash conferido com a proveniência; setor único net3.
+- **Regras:** SHA-256 por versão/semente/ID/campo; materiais de lista explícita, instalação 1960–2015, profundidade 0,6–2,0 m. Lacunas determinísticas preservam null; idade derivada da instalação na referência. Histórico anterior à referência e posterior à instalação, mantendo o ID nos reparos/substituições. Manifesto registra regras completas, contagens, hashes e limites; recusa de sobrescrita.
+- **Fronteiras:** Inventário acústico sintético desativado, sem sinal/leitura. Nenhuma geometria WGS84 inventada a partir do desenho Net3. Formato auxiliar de preparação documentado em mocks/net3-complementar/README.md; não altera entidades canônicas nem consumidores. Inspeções/intervenções validadas pelos modelos existentes.
+- **Tempo:** atualizado_em identifica disponibilidade; records_as_of filtra conhecimento futuro, sem reconstruir cadastro passado. Fatos sintéticos não comprovam ausência de falhas, elegibilidade temporal ou calibração; PND-011 preservada.
+- **Dependências:** Nenhuma nova; biblioteca padrão e WNTR existente apenas para inventário, isolado do gerador. Sem banco, UI, LLM ou execução EPANET. Arquivo .gitattributes local preserva os bytes JSON para seus hashes, sem alterar regra global.
+
+### DEC-021: Integração complementar F01/PostgreSQL/UI
+
+- **Data:** 2026-11-07; implementada e tecnicamente validada por solicitação do PO após aprovação da PND-019. Correções documentais em nova revisão antes da integração/versionamento.
+- **Recorte:** Ingestão dos cinco JSONs complementares, relatório de qualidade, persistência append-only separada e UI somente de consulta com replay liberado. Não declara F01/F02/F03 completas, GIS/SCADA, Tela 2 ou calibração F07/F10.
+- **Contrato:** contracts/integracao-mocks.md v1; modelos canônicos preservados. Migração 003 e consumidor Python/UI sincronizados. Sem coordenadas inventadas; cadastro auxiliar mantém origem mock e topologia Net3 identificadas separadamente.
+- **Tempo e segurança:** Leitor somente views filtradas pela amostra efetivamente liberada; UI não importa arquivos nem inicia o worker. Relatório privado preserva inválidos; duplicatas/vínculos ausentes não são resolvidos silenciosamente.
+- **Dependência justificada e aplicada:** Streamlit previsto na DEC-005 estava ausente; biblioteca padrão e stack científica não fornecem seu runtime nem AppTest. Instalado streamlit==1.67.0, release estável de 2026-11-05, com pin em requirements.txt. Fonte oficial: https://docs.streamlit.io/develop/quick-reference/release-notes/2026. Dry-run inspecionou as dependências transitivas; numpy/pandas/WNTR existentes preservados e pip check sem conflitos. Sem framework alternativo, driver de banco ou serviço externo novo.
+- **Evidência vigente:** integration-mocks-postgres-validation.json registra schema 3, 168 registros/117 tubulações e 59 testes aprovados, sem falhas/erros/ignorados, incluindo PostgreSQL real e AppTest. Prova real: 3600 s simulados em 61,443276 s reais. Relatório: implement/reports/integration-mocks-postgresql.md. Inspeção visual no navegador não verificada; não confundir AppTest com validação visual ou operacional.
+
+### DEC-022: Mapa esquemático selecionável da Tela 1
+
+- **Data:** 2026-11-07.
+- **Status:** Implementada e validada localmente por testes de traçado/PostgreSQL/AppTest; clique real e inspeção visual no navegador não verificados (host de acesso indisponível). Mapa cartográfico permanece pendente.
+- **Decisão:** Quando a Net3 possuir coordenadas de desenho sem CRS validado, a Tela 1
+  exibirá um mapa esquemático interativo derivado exclusivamente do traçado do
+  modelo. A representação será identificada como “Mapa esquemático da Net3” e
+  não será apresentada como mapa geográfico.
+- **Invariantes:** A seleção do trecho usa o mesmo snapshot temporal, dataset e
+  reprodução da consulta detalhada. A ausência de uma leitura hidráulica não
+  remove uma geometria selecionável; a ficha informa a ausência. O fundo
+  cartográfico somente poderá ser habilitado após validação de CRS.
+- **Dependência:** Plotly é usado apenas para interação visual e seleção de
+  linhas; plotly==6.5.0 fixado em `requirements.txt` e instalado. A stack
+  matplotlib existente não fornece eventos de seleção Streamlit para a linha;
+  Plotly reutiliza st.plotly_chart, sem novo serviço/bridge JS. O adaptador
+  encapsula WNTR; o serviço exige hash igual ao snapshot e a UI recebe só
+  polilinhas de desenho. Vértices preservados; pontos de interação internos
+  são interpolação visual, sem inferência de geometria geográfica/hidráulica.
+- **Navegação:** mapa, ficha e detalhes usam snapshot fixo por reprodução/dataset
+  até “Atualizar consulta”; callback único por origem sincroniza lista/destaque.
+  Troca de contexto reinicia seleção/detalhe; retorno ao mapa mantém o trecho.
+- **Continuidade:** F05/T05-08–12 continuam pendentes. Snapshot de pressões/vazões
+  não é checkpoint do motor; reconstituição/equivalência precisa ser validada
+  antes de implementar simulação a partir daquele instante.

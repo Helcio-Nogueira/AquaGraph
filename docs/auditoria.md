@@ -2,9 +2,16 @@
 
 | Campo | Valor |
 |---|---|
-| Data da auditoria | 2026-11-01 — evidência técnica Net3 aprovada |
+| Data da auditoria | Histórico iniciado em 2026-11-01; estado vigente da integração atualizado em 2026-11-07 (seção 9) |
 | Escopo | Documentação SDD, contratos, mocks, código, testes e rede experimental |
 | Método | Inspeção de arquivos rastreados, busca de referências e `git status` |
+
+> As seções 1–8 preservam fotografias históricas de etapas anteriores e não são
+> a classificação vigente. O estado atual está na seção 9: adaptador complementar
+> F01, ingestão PostgreSQL (migração 003), serviços e UI Streamlit de consulta
+> implementados e validados, em revisão. O dataset PND-019 foi aprovado/versionado.
+> GIS/SCADA completos, mapa com CRS comprovado e funcionalidades completas das
+> telas permanecem pendentes; inspeção visual no navegador não verificada.
 
 ## 1. Resultado executivo
 
@@ -27,7 +34,10 @@ As decisões aprovadas permanecem preservadas:
 - Ollama/Nemotron 3 Nano 4B em [DEC-010](decisoes.md);
 - cinco papéis em [`agents/README.md`](../agents/README.md).
 
-## 2. Classificação por domínio
+## 2. Classificação por domínio — fotografia histórica de 2026-11-01
+
+Tabela histórica, superada pelas atualizações das seções 5–9; a classificação
+vigente da integração complementar F01/PostgreSQL/UI está na seção 9.
 
 | Domínio | Classificação | Evidência | Limitação |
 |---|---|---|---|
@@ -110,7 +120,7 @@ Atualização em 2026-11-01; não é evidência de integração operacional.
 - **Pendências:** Aplicação do esquema, importação no PostgreSQL, cursor/liberação transacional, papel de consulta restrito, worker/agendador e integração da Tela 1. PND-017 continua aberta e CA-019 integral não foi demonstrado.
 - **Estado:** Nova branch feature/net3-preparar-series-replay-temporal-60x, base 49cd26fce31c8dc9244bdf68f85e0d4c4eb12e3d, sem commit/merge/push nesta entrega.
 
-## 7. PND-017 — backend persistente de replay validado localmente
+## 7. PND-017 — backend persistente de replay validado localmente (histórico schema 2)
 
 Este incremento supera as pendências de schema/importação/worker/agendador
 registradas na seção 6 somente no limite do backend de desenvolvimento. Não
@@ -122,8 +132,73 @@ declara telas integradas, implantação externa ou operação de concessionária
 - Segurança: papéis sem superuser/createdb/createrole; leitor somente em views temporais. Acesso direto à referência e funções de controle negado. Credenciais novas somente no pgpass local privado.
 - Concorrência/atomicidade: bloqueios no replay, SKIP LOCKED para jobs e chaves únicas; workers concorrentes não duplicam. Falha durante publicação e interrupção real de conexão de teste reverteram cursor/liberações.
 - Agenda/worker: processo explícito independente do navegador/LLM, consulta-alvo de 1 s compensada pelo tempo de SQL, sem WNTR no loop. Pausa/retomada, fim sem loop e reconexão conservando cursor testados.
-- Evidência vigente: [manifesto schema 2](../implement/data/environment/replay-postgres-validation-schema-v2.json) e [log](../implement/reports/replay-postgres-schema-v2-tests.log). 43 testes com PostgreSQL real, zero falhas/erros/ignores. Resumo: implement/data/environment/replay-postgres-final-tests.json.
-- Prova real atual: amostra horária seguinte liberada em 61,328325 s reais; 97 nós/119 ligações na leitura; amostra seguinte continuou oculta. Reprodução de prova pausada com cursor 1; worker/agendador encerrados e PostgreSQL parado.
+- Evidência desta etapa histórica: [manifesto schema 2](../implement/data/environment/replay-postgres-validation-schema-v2.json) e [log](../implement/reports/replay-postgres-schema-v2-tests.log). 43 testes com PostgreSQL real, zero falhas/erros/ignores. Resumo: implement/data/environment/replay-postgres-final-tests.json.
+- Prova real desta etapa: amostra horária seguinte liberada em 61,328325 s reais; 97 nós/119 ligações na leitura; amostra seguinte continuou oculta. Reprodução de prova pausada com cursor 1; worker/agendador encerrados e PostgreSQL parado ao final daquela execução.
 - Evidências anteriores de 37/38/41 testes preservadas como históricas de schema 1, com seus tempos/contagens e logs originais. Não comprovam a migração 002.
 - Pendências remanescentes: UI/E2E das telas, implantação externa/serviço automático, medições reais e análises F07/F10. analyzed_at permanece NULL.
 - PND-017 passa a em revisão, tecnicamente atendida no desenvolvimento local. Nenhum commit, merge ou push foi executado nesta implementação.
+
+## 8. PND-019 — enriquecimento complementar (histórico da geração, 2026-11-07)
+
+- Dataset auxiliar concreto em mocks/net3-complementar/v1: 117 IDs Pipe da Net3,
+  15 eventos/inspeções/intervenções vinculados e 6 sensores acústicos de inventário.
+- Gerador 1.0.0, semente 19019, referência 2026-11-01T00:00:00+00:00, faixas e
+  desconhecidos documentados; hashes de bytes preservados no Git por regra local.
+- Sete testes novos aprovados; regressão: 50 descobertos, 39 aprovados e 11 de
+  PostgreSQL ignorados sem opt-in. Os 43 testes da evidência anterior de replay
+  pertencem àquela execução histórica; seus manifestos/logs não foram alterados.
+- Net3 preservada; não foram criados GIS sem CRS, leituras acústicas ou resultados
+  hidráulicos fictícios. Sem contratos canônicos novos, dependências ou conexão
+  ao banco nesta tarefa. Integração F01/UI e elegibilidade F07 continuam pendentes.
+- PND-019 em revisão; DEC-020 e relatório implement/reports/pnd019-mocks-complementares.md.
+
+## 9. Estado vigente — integração complementar F01/PostgreSQL/UI (2026-11-07)
+
+| Área | Estado verificado | Evidência e limite |
+|---|---|---|
+| PND-019 | Gerador/dataset aprovados e versionados em 242c79e | 117 tubulações, 15 eventos/inspeções/intervenções, 6 sensores de inventário |
+| Ingestão complementar F01 | Implementada; em revisão | ComplementaryAdapter valida hashes, UTC, contratos, vínculos e cronologia; relatório preserva rejeitados, órfãos e conflitos |
+| PostgreSQL | Schema 3 aplicado, importação de 168 registros validada | Migração 003, tabelas append-only e view restrita às amostras efetivamente liberadas |
+| Serviços e UI | Consulta implementada; AppTest aprovado | Snapshot pelo papel leitor; seleção de replay/dataset/trecho, Desconhecido, histórico e origens; rerun não avança cursor |
+| Validação vigente da Tela 1 | 65 testes aprovados; zero falhas/erros/ignorados | tela1-monitoramento-validation.json e tela1-monitoramento-tests.log; as 59 execuções da integração anterior permanecem históricas |
+| Tela 1 | Recorte implementado: mapa esquemático + ficha lateral + detalhe | Traçado Net3/hash, seleção mapa/lista, snapshot fixo, origem e ausências; AppTest/PostgreSQL aprovados, eventos Plotly simulados pelo protocolo; cliques reais e inspeção de navegador não verificados |
+| Escopo restante | Pendente | GIS/SCADA completos, mapa cartográfico/CRS, timeline SCADA, controles visuais do relógio, entrada/execução completa da Tela 2, F07/F10 e implantação externa |
+
+Prova real: 3600 s simulados em 61,443276 s reais, com amostra futura oculta.
+Referência hidráulica preservada; modelos canônicos não alterados. Streamlit
+1.67.0 instalado conforme DEC-021 e requirements.txt; pip check sem conflitos.
+Inspeção visual no navegador não verificada: Computer Use foi interrompido por
+não conseguir determinar a URL atual com confiança suficiente. AppTest não é
+apresentado como inspeção visual ou validação de concessionária.
+
+Branch feature/f01-integracao-mocks-postgresql-ui, base main/bc7135c com
+dependência PND-019/242c79e incorporada por fast-forward somente nesta branch.
+Reprodução local net3-integracao-mocks-v1 preparada pausada no cursor 0; UI foi
+iniciada em 127.0.0.1:8501. Isso registra a execução anterior, não uma nova
+verificação de disponibilidade contínua. Sem commit/merge na main/push desta
+integração; aguarda nova revisão. Relatório formal:
+[integration-mocks-postgresql.md](../implement/reports/integration-mocks-postgresql.md).
+
+### Continuação local — mapa da Tela 1 (DEC-022)
+
+O Copilot iniciou mapa, ficha, detalhe e F05/T05-08–12 nesta mesma branch. O
+executor retomou o diff local sem descartá-lo, base c09f787, e corrigiu seleção
+anterior do mapa prevalecendo sobre a lista, preservação de vértices, retorno
+ao mapa e avanço implícito do snapshot durante navegação. O aviso anterior de
+mapa geográfico indisponível era incondicional; coordenadas de desenho agora
+alimentam mapa esquemático, sem WGS84 ou fundo cartográfico.
+
+Validação atual: 3 testes geométricos, 12 de integração focada e suíte completa
+de 65 testes com PostgreSQL/AppTest, zero ignorados. Evidências:
+[manifesto Tela 1](../implement/data/environment/tela1-monitoramento-validation.json),
+[log](../implement/reports/tela1-monitoramento-tests.log) e
+[relatório](../implement/reports/tela1-monitoramento.md).
+Evento de seleção Plotly foi injetado no protocolo de widget do AppTest: não é
+clique real de navegador. Host de acesso ao navegador indisponível nesta sessão;
+não há screenshot ou aceite visual. Leitura ausente usa fixture incompleto no
+snapshot da interface; nenhuma referência hidráulica/mocks foi alterada.
+
+Tela 2 permanece somente especificada. A reconstituição precisa demonstrar
+estado de tanques, configurações/controles/padrões e equivalência hidráulica;
+pressões/vazões exportadas não são checkpoint de EPANET. Nenhuma simulação nova
+da Tela 2 foi implementada ou apresentada como executada nesta entrega.

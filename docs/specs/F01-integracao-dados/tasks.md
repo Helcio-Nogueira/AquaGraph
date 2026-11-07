@@ -17,12 +17,12 @@ replay e testes da main, com
 [manifesto schema 2](../../../implement/data/environment/replay-postgres-validation-schema-v2.json)
 (43 testes aprovados, zero ignorados); **E3**, gerador/dataset PND-019 aprovado
 em 242c79e; **E4**, integração aprovada ec52038, branch
-feature/f01-integracao-mocks-postgresql-ui, ainda não incorporada à main.
+feature/f01-integracao-mocks-postgresql-ui, incorporada à main.
 E4 contém contracts/integracao-mocks.md, test_mock_integration.py e relatório
 implement/reports/integration-mocks-postgresql.md: 168 registros/117 tubulações,
 9 testes novos e suíte de 59 sem ignorados. Não são novos testes desta edição.
-O plano F01 atualizado nessa feature reconhece explicitamente o recorte auxiliar;
-o plano ainda presente na main é o desenho multifonte original.
+O plano F01 incorporado à main reconhece o recorte auxiliar e preserva
+o planejamento multifonte original.
 Veja também [testing.md](../../testing.md) e [validacao.md](../../validacao.md).
 
 ## Quadro de Tarefas

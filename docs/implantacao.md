@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 |---|---|
-| Status | Backend local validado; UI complementar aprovada na feature; implantação externa planejada |
-| Referência | DEC-013/017/018/019 na main; DEC-020/021 na feature aprovada ec52038 |
+| Status | Backend, UI complementar e mapa esquemático integrados à main; implantação externa planejada |
+| Referência | DEC-013/017/018/019/020/021/022 na main |
 | Disponibilidade mínima planejada | 1 mês após disponibilização aos avaliadores |
 | Escopo | Operação local Windows existente e arquitetura externa futura, com estados distintos |
 
@@ -20,10 +20,10 @@ ausência desses artefatos na auditoria inicial são históricas.
 | Feature aprovada ec52038 | PND-019 (242c79e), ingestão complementar, migração 003, serviços e UI Streamlit; 168 registros/117 tubulações; 59 testes com PostgreSQL/AppTest, zero ignorados |
 | Servidor externo | Não implantado; disponibilidade pública, TLS, Tailscale, backups e restauração não verificados |
 
-Esta atualização na main inclui somente README, este guia e o snapshot de
-requirements; **não incorpora o código da feature**. O cluster local recebeu
-schema 3 durante sua validação, mas isso não torna a migração 003 disponível na
-main. Aplicar migrações é explícito e não deve remover versões já existentes.
+A main incorpora a integração complementar e a Tela 1, incluindo migração 003,
+serviços, mocks e UI. Aplicar migrações é explícito e não deve remover versões
+já existentes. A evidência mais recente da Tela 1 registra 65 testes aprovados,
+zero ignorados, em `implement/data/environment/tela1-monitoramento-validation.json`.
 
 Referências locais da main: [manifesto schema 2](../implement/data/environment/replay-postgres-validation-schema-v2.json),
 [relatório de replay](../implement/reports/replay-postgresql-pnd017.md) e
@@ -296,7 +296,7 @@ nova observação independente.
 ## 5.3 Mock data complementar
 
 Gerador 1.0.0 e dataset v1 aprovados/versionados em 242c79e, incluídos na feature
-ec52038; ainda não incorporados à main. Semente 19019, referência sintética
+ec52038 e incorporados à main. Semente 19019, referência sintética
 2026-11-01T00:00:00+00:00 e hashes/regras no manifesto. São 117 atributos Pipe,
 15 eventos, 15 inspeções, 15 intervenções e 6 sensores acústicos de inventário,
 sem sinal/medição inventados.

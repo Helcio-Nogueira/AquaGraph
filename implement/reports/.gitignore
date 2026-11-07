@@ -3,3 +3,5 @@
 !replay-postgres-fixed-rate-tests.log
 !replay-postgres-final-tests.log
 !replay-postgres-schema-v2-tests.log
+!integration-mocks-postgres-tests.log
+!tela1-monitoramento-tests.log

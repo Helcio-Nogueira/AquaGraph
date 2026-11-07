@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from src.persistence.postgres import Postgres, literal
+from src.persistence.migrations import MIGRATIONS
 from src.replay.importer import import_preparation
 from src.replay.postgres import ReplayReader, ReplayScheduler, ReplayWorker
 from src.replay.service import serve
@@ -42,7 +43,7 @@ def bootstrap() -> dict:
     admin.execute("GRANT CREATE ON DATABASE aquagraph_dev TO aquagraph_replay_owner;")
     existing = admin.query("to_regclass('aq_private.schema_migrations')::text")
     migrations = []
-    for version, name in ((1, "001_replay.sql"), (2, "002_link_velocity.sql")):
+    for version, name in MIGRATIONS:
         sql = (ROOT / "src/persistence/sql" / name).read_text(encoding="utf-8")
         migration_hash = hashlib.sha256(sql.encode("utf-8")).hexdigest()
         recorded = admin.query(f"(SELECT to_jsonb(sha256) FROM aq_private.schema_migrations WHERE version={version})") if existing else None
@@ -54,7 +55,7 @@ def bootstrap() -> dict:
         if not applied:
             admin.execute("BEGIN; SET LOCAL ROLE aquagraph_replay_owner;\n" + sql +
                 f"\nINSERT INTO aq_private.schema_migrations(version,sha256) VALUES ({version}," + literal(migration_hash) + "); COMMIT;")
-    return {"schema_version":2,"already_applied":all(item[3] for item in migrations),"sha256":migrations[-1][2]}
+    return {"schema_version":MIGRATIONS[-1][0],"already_applied":all(item[3] for item in migrations),"sha256":migrations[-1][2]}
 
 
 def main():

@@ -2,7 +2,7 @@
 
 Estado atualizado em 2026-11-07. Testes Python usam `unittest`, com código em
 `implement/src/` e suítes em `implement/tests/`. PostgreSQL real é opt-in;
-AppTest do Streamlit valida a UI de consulta na feature aprovada. Este guia
+AppTest do Streamlit valida a UI de consulta integrada à main. Este guia
 descreve testes existentes, não declara nova execução nesta atualização.
 
 ## Estado por branch
@@ -11,13 +11,14 @@ descreve testes existentes, não declara nova execução nesta atualização.
 |---|---|---|
 | main, backend PND-017 (schema 2) | 43 testes aprovados, zero falhas/erros/ignorados, com PostgreSQL habilitado | Replay local, não implantação externa nem UI complementar na main |
 | PND-019, commit 242c79e | 7 testes direcionados aprovados; naquele estágio, regressão de 50 com 39 aprovados e 11 PostgreSQL ignorados sem opt-in | Dataset sintético, não treinamento/calibração |
-| Integração complementar, commit ec52038 | 9 testes novos aprovados; suíte completa com PostgreSQL/AppTest: 59 aprovados, zero ignorados | Código na branch feature/f01-integracao-mocks-postgresql-ui, ainda não incorporado à main |
+| Integração complementar, commit ec52038 | 9 testes novos aprovados; suíte completa com PostgreSQL/AppTest: 59 aprovados, zero ignorados | Código na branch feature/f01-integracao-mocks-postgresql-ui, incorporado à main |
 
-A incorporação da feature é tarefa distinta desta edição documental. Seus
-arquivos são referenciados abaixo por caminho e commit, sem links locais para
-arquivos ainda ausentes na main. Contagens de execuções antigas não devem ser
-convertidas em resultados da suíte atual nem testes ignorados contados como
-aprovados.
+A integração complementar e a Tela 1 foram incorporadas à main. A execução mais
+recente da Tela 1 registrou **65 testes aprovados, zero ignorados**, em
+`implement/data/environment/tela1-monitoramento-validation.json` e
+`implement/reports/tela1-monitoramento-tests.log`. As linhas acima representam
+estágios históricos, não contagens da suíte atual. AppTest simula eventos do mapa;
+inspeção visual e cliques físicos no navegador continuam sem validação.
 
 ## Suítes e rastreabilidade
 

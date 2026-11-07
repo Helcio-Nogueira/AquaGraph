@@ -94,17 +94,23 @@ O projeto já possui código e testes em `implement/`, referência Net3 identifi
 séries hidráulicas preparadas e replay persistente validado no PostgreSQL local.
 As conclusões de ausência de código/INP da auditoria inicial são históricas.
 
-O estado do projeto e o conteúdo da `main` são distintos: esta atualização
-documental parte de `main/bc7135c` e **não incorpora a feature de integração**.
+Estado vigente após integração da branch de mocks, PostgreSQL/UI e monitoramento
+na `main`. As contagens abaixo identificam as execuções históricas correspondentes.
 
 | Entrega | Estado e localização |
 |---|---|
 | T01-01/T01-09 | Modelos de domínio e DataStore implementados na main |
 | Net3 e séries preparadas | Na main: 97 nós, 119 ligações, 169 instantes; 16.393 resultados nodais e 20.111 de ligações |
 | Replay PostgreSQL | Na main: migrações 001/002, importação idempotente, worker/agendador e leitor restrito; evidência de 43 testes com PostgreSQL real, zero ignorados |
-| PND-019 | Gerador/dataset aprovados no commit 242c79e; incluídos na feature, ainda não incorporados à main |
+| PND-019 | Gerador/dataset aprovados no commit 242c79e e incorporados à main |
 | Integração complementar F01/PostgreSQL/UI | Aprovada e commitada em ec52038, branch feature/f01-integracao-mocks-postgresql-ui; migração 003, 168 registros/117 tubulações e UI de consulta; 59 testes com PostgreSQL/AppTest, zero ignorados |
 | Implantação externa | Planejada; VPS, domínio, TLS, rede privada e backups não executados/validados |
+
+Na main também está a Tela 1 (`6d5f040`): mapa esquemático Net3 selecionável,
+ficha e detalhe no mesmo snapshot; evidência de 65 testes PostgreSQL/AppTest
+aprovados, zero ignorados, em
+[manifesto](implement/data/environment/tela1-monitoramento-validation.json).
+Tela 2 continua somente especificada.
 
 Evidência disponível na main: [manifesto schema 2](implement/data/environment/replay-postgres-validation-schema-v2.json)
 e [relatório do replay](implement/reports/replay-postgresql-pnd017.md). A evidência
@@ -141,8 +147,7 @@ de importação, criação de ID novo, controle e consulta está em
 [REPLAY-POSTGRES.md](implement/src/persistence/REPLAY-POSTGRES.md).
 O relógio usa 1 h simulada/60 s reais; consulta não inicia ou avança o replay.
 
-A UI requer os arquivos do commit ec52038, ainda ausentes nesta main. Na feature
-aprovada (ou após sua incorporação), em `implement`:
+A UI e suas ferramentas estão incorporadas à main. Em `implement`:
 
 ```powershell
 # PostgreSQL e schema preparados conforme docs/implantacao.md.

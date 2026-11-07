@@ -1,0 +1,67 @@
+{
+  "dataset_version": 1,
+  "generator_version": "1.0.0",
+  "fonte": "mock",
+  "classification": "sintetico",
+  "seed": 19019,
+  "reference_time": "2026-11-01T00:00:00+00:00",
+  "sector_id": "net3",
+  "network_sha256": "ea3e825c4fef0b5cba47fb06301bc85253f18b6364dc96c44d9fb492c40faa52",
+  "rules": {
+    "assignment": "SHA-256(version|seed|pipe_id|field) modulo faixa; IDs ordenados",
+    "materials": [
+      "ferro fundido",
+      "PVC",
+      "PEAD",
+      "ferro ductil"
+    ],
+    "installation_year": [
+      1960,
+      2015
+    ],
+    "installation_month": [
+      1,
+      12
+    ],
+    "installation_day": 1,
+    "depth_m": [
+      0.6,
+      2.0
+    ],
+    "depth_step_m": 0.1,
+    "missing_material": "índice ordenado múltiplo de 10",
+    "missing_installation": "índice ordenado múltiplo de 13; idade também null",
+    "missing_depth": "índice ordenado múltiplo de 9",
+    "history": "índice múltiplo de 7 com instalação conhecida; um evento por ativo",
+    "history_days_before_reference": [
+      30,
+      3650
+    ],
+    "history_duration_hours": 4,
+    "acoustic_inventory": "índice múltiplo de 20; sem leituras ou posição geográfica",
+    "availability": "atualizado_em é o instante em que o registro fica conhecido"
+  },
+  "limits": [
+    "Dados sintéticos; não são cadastro, telemetria ou histórico real.",
+    "Faixas ilustrativas sem ajuste a concessionária; não usar para calibrar F07/F10.",
+    "Sem GIS: Net3 possui coordenadas de desenho sem CRS geográfico comprovado.",
+    "Sensores acústicos são inventário mock; não há simulação ou sinal acústico.",
+    "Idade corresponde à instalação inicial; substituições não redefinem o ativo.",
+    "Ausência de evento gerado não comprova ausência de falha nem tempo sob observação.",
+    "Adaptadores F01, importação no banco e UI não implementados nesta entrega."
+  ],
+  "counts": {
+    "atributos.json": 117,
+    "eventos.json": 15,
+    "inspecoes.json": 15,
+    "intervencoes.json": 15,
+    "sensores_acusticos.json": 6
+  },
+  "files": {
+    "atributos.json": "99ba4a75d6ca13dfbeeec640894c9befcc6ecc21c7a0ebf4cd7cd3c81a065cda",
+    "eventos.json": "42d196c6fc5f034a591b649c5b6651379913efb07a1651e7574e24053ffcc08b",
+    "inspecoes.json": "2a10e0cfc6e1672d14cff8c843104bd311b01cb813b59a208b60024bfd161eff",
+    "intervencoes.json": "535de13ffd64f7d3c6a6647a86a4aefc575b9449ba75926c28093e0a337b6ff1",
+    "sensores_acusticos.json": "9fff983618d8a84969dc83ce3ea75e78bb1093b62a1a817a77c91c6c5713de4f"
+  }
+}

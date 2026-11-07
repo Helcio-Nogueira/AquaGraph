@@ -19,6 +19,18 @@ Profissional de saneamento investigando condições de um segmento da rede.
 
 Ao selecionar um trecho no mapa ou na lista, exibir painel de detalhes do trecho.
 
+No recorte implementado da Tela 1, a primeira exibição é uma ficha rápida lateral.
+“Ver mais opções” abre a consulta completa do mesmo trecho, reutilizando cadastro
+mock, modelo Net3, hidráulica liberada, histórico e inventário. “Voltar ao mapa”
+mantém o trecho destacado. Não é exigida nova seleção nos detalhes.
+
+Mapa, ficha e detalhes usam o snapshot local fixo de replay_id/dataset_id,
+sample_index e simulated_at. Avanço do worker não troca esse instante durante
+a navegação; “Atualizar consulta” carrega o último estado já liberado, sem
+avançar o relógio. Os dados ausentes não removem o trecho da seleção; pressão
+é identificada por nó e vazão/velocidade pertencem à ligação. Coordenadas de
+desenho e cadastro não substituem uma leitura ausente.
+
 ### 2. Cadastro do trecho
 
 O painel mostra:
@@ -73,3 +85,5 @@ O painel mostra:
 
 - Edição de cadastro.
 - Simulação a partir do painel de trecho (usa ação "Investigar no simulador").
+- Continuidade “Simular a partir deste instante” está somente especificada em
+  F05/T05-08–12; a navegação detalhada aqui não implementa a Tela 2.

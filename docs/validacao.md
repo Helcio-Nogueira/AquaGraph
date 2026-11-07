@@ -28,12 +28,12 @@ complementar testados; CA-022 tem coerência dos mocks verificada no recorte
 complementar. CA-014–016 e CA-018 continuam sem aceite funcional: infraestrutura
 temporal ou papéis PostgreSQL não substituem detector, ActiveSensing ou assistente.
 
-Na main estão preparação Net3 e replay PostgreSQL com evidência de 43 testes.
-O dataset PND-019 (242c79e) e a integração aprovada ec52038, com 59 testes
-PostgreSQL/AppTest, estão na feature/f01-integracao-mocks-postgresql-ui, ainda
-não incorporada à main. A auditoria dessa feature registra o estado complementar
-na seção 9; a auditoria disponível na main registra o backend anterior na seção 7.
-Esta atualização documental não reexecuta testes nem declara F01/F02/F03 completas.
+Na main estão preparação Net3, replay PostgreSQL, PND-019, integração complementar
+e Tela 1. As evidências históricas registram 43 testes no backend e 59 na
+integração; a Tela 1 registra 65 aprovados, zero ignorados, no manifesto
+`implement/data/environment/tela1-monitoramento-validation.json`.
+A auditoria distingue os recortes e limites. F01/F02/F03 completas não são
+declaradas concluídas; mapa cartográfico, alertas e camadas completas seguem pendentes.
 
 IDs T-/N-/S- dos cenários legados são exemplos de requisitos; não são vínculos
 implícitos com os IDs originais da Net3. Ensaios complementares usam os IDs Pipe
@@ -236,7 +236,7 @@ Nenhuma linha equivale ao aceite operacional completo do MVP.
 
 | Critério da seção 2 | Rastreabilidade | Estado observado | Evidência executada e lacuna |
 |---|---|---|---|
-| **CA-001** | RF-002; F02; T02-07 | Parcial | Net3/setor único e 117 Pipes na feature E4; mapa, alertas e sincronização completa pendentes. Teste Alpha/Beta não se aplica à DEC-016 |
+| **CA-001** | RF-002; F02; T02-07 | Parcial | Net3/setor único e 117 Pipes, mapa esquemático/ficha/detalhe na main; alertas e sincronização completa pendentes. Teste Alpha/Beta não se aplica à DEC-016 |
 | **CA-002** | RF-003; F03; T03-05 | Parcial | E4/AppTest exibe Desconhecido e preserva null; não comprova todos os rótulos/passos do cenário legado ou inspeção visual |
 | **CA-003** | RF-003; F03; T03-06 | Parcial, domínio | test_data_store.py preserva dimensões/valor/origem; motor de frescor, SCADA e timeline visual pendentes |
 | **CA-004** | RF-002; F02; T02-03 | Não verificado | Inventário acústico mock desativado não comprova AlertService, sensor SCADA ou mapa |
@@ -279,8 +279,11 @@ Nenhuma linha equivale ao aceite operacional completo do MVP.
   implement/data/environment e implement/reports; test_mock_integration.py.
   São 9 testes novos e 59 na suíte completa, zero ignorados; schema 3 e
   168 registros/117 tubulações; prova real de 61,443276 s para 3600 s simulados.
-  Inclui AppTest com PostgreSQL real. Arquivos ainda ausentes da main, por isso
-  não são apresentados como links locais existentes nesta branch.
+  Inclui AppTest com PostgreSQL real. Arquivos incorporados à main.
+- **Tela 1 — 6d5f040, incorporada à main:** mapa esquemático, ficha e detalhe no
+  mesmo snapshot; 65 testes aprovados sem ignorados. Manifesto em
+  `implement/data/environment/tela1-monitoramento-validation.json`; eventos do
+  mapa simulados no AppTest, sem inspeção visual no navegador.
 
 Comandos, opt-in, isolamento e limites estão em [testing.md](testing.md).
 Referências de auditoria: [auditoria.md](auditoria.md), seção 7 na main;

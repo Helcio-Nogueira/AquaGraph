@@ -51,6 +51,77 @@ Permitir ao operador de saneamento criar cenários operacionais hipotéticos ("e
    - Gráficos: Curvas temporais sobrepostas (Referência vs Alternativa).
 6. **Registro da Análise:** O usuário pode salvar parecer técnico com conclusões e limitações identificadas.
 
+### 4.1 Entrada a partir da Tela 1
+
+Ao selecionar uma tubulação no mapa ou pela lista da Tela 1, o operador pode
+acionar **“Simular a partir deste instante”**. A Tela 2 deve abrir conservando
+`replay_id`, `dataset_id`, `sample_index`, `simulated_at` e `pipe_id`, exibindo o
+mesmo mapa e o trecho destacado. O cenário deve copiar o estado liberado da
+amostra, não acompanhar o avanço posterior do monitoramento.
+
+No MVP, a reconstituição mínima consulta os nós e ligações da amostra já
+liberada, a topologia/hashes da preparação Net3, unidades e bombas disponíveis.
+Uma nova amostra ou leitura futura não pode ser consultada para completar o
+snapshot. Se faltar uma grandeza necessária, a criação deve ficar pendente com
+motivo explícito.
+
+Esta continuidade permanece **especificada, não implementada**. A Tela 1
+implementada abre a consulta detalhada pelo botão “Ver mais opções”; a ação
+“Simular a partir deste instante” e a própria Tela 2 ficam nas tarefas T05-08–12.
+
+O fluxo mínimo seguinte é:
+
+1. revisar o snapshot e escolher uma bomba existente;
+2. selecionar uma alteração suportada (ligada, desligada ou velocidade relativa);
+3. validar a alteração contra o modelo e criar cenário alternativo imutável;
+4. executar WNTR sob solicitação;
+5. comparar referência e alternativa por $\Delta Q$ no trecho e $\Delta P$ nos
+   nós, no mesmo instante ou horizonte;
+6. retornar à Tela 1 sem modificar replay, cursor, medições ou histórico.
+
+### 4.2 Reconstituição hidráulica — condição de entrada da simulação futura
+
+A amostra exportada contém pressão/carga/demanda nodais e vazão, velocidade,
+perda de carga e código de estado das ligações. **Esses valores não são um
+checkpoint completo do motor.** Não basta atribuir pressão/vazão a uma cópia
+do INP e declarar que ela reiniciou no mesmo instante. Na versão WNTR usada,
+EpanetSimulator reinicializa o modelo a cada execução; capacidade de pausa/
+retomada de WNTRSimulator não comprova equivalência automática com a referência
+preparada por EPANET 2.2.
+
+T05-09 deve verificar e registrar, além da amostra liberada:
+
+- modelo/hash, versão do motor, opções hidráulicas, passo e origem do relógio;
+- níveis/volumes dos tanques e condições de contorno dos reservatórios;
+- estados e configurações de bombas/válvulas, controles e padrões ativos,
+  demandas e posição temporal desses padrões/controles;
+- intervenções conhecidas até a origem e política explícita de precedência
+  entre a intervenção de teste e controles automáticos do modelo.
+
+O caminho mínimo a investigar é uma execução isolada de aquecimento do INP
+original, com a mesma configuração, desde t=0 até o instante relativo liberado,
+seguida de checkpoint suportado pelo motor ou execução pareada desde t=0 com
+intervenção aplicada somente em t_origem. Nenhuma consulta à série observada
+após a origem pode completar esse estado. Previsões do horizonte hipotético são
+resultados novos do cenário, nunca amostras futuras da reprodução operacional.
+
+Antes da comparação, a execução de referência reconstituída deve reproduzir a
+amostra liberada dentro de tolerâncias hidráulicas documentadas e justificadas
+antes do ensaio. Se configuração, estado, suporte ao restart ou equivalência
+não forem demonstrados, bloquear a execução com motivo explícito. Não usar
+mock de resultado para contornar essa lacuna.
+
+A comparação fixa t_origem, horizonte e passos iguais nas duas execuções;
+exibe Q_referência/Q_alternativa/ΔQ em L/s no trecho e
+P_referência/P_alternativa/ΔP em mca por nó, versões e limitações.
+O monitoramento pode avançar em paralelo sem mudar a referência capturada.
+Ocorrência de origem, quando existente, também deve ser identificada, sem
+inventar diagnóstico/detecção F04/F10 para viabilizar a entrada.
+
+Referências técnicas para implementação futura:
+[WNTR — pausa/reinício](https://github.com/USEPA/WNTR/blob/main/documentation/hydraulics.rst)
+e [controles](https://usepa.github.io/WNTR/controls.html).
+
 ---
 
 ## 5. Regras Invioláveis
@@ -83,6 +154,23 @@ Permitir ao operador de saneamento criar cenários operacionais hipotéticos ("e
 - **Dado** o cenário alternativo `C-ALT-02` recém-criado sem execução.
 - **Quando** o usuário abre a visualização do cenário.
 - **Então** a interface exibe o estado `"Pendente de Execução"`, os seletores de mapa bloqueiam valores numéricos e é exibido o botão "Carregar Resultado Ilustrativo".
+
+### Cenário 3: Continuidade a partir do monitoramento (planejado)
+- **Dado** um trecho selecionado e snapshot liberado identificado por replay,
+  dataset, preparação/hash, sample_index e simulated_at.
+- **Quando** o operador acionar “Simular a partir deste instante” e a Tela 1
+  continuar avançando.
+- **Então** a Tela 2 conserva o trecho/mapa de origem e o snapshot fixo; ao
+  retornar, a Tela 1 mantém seus próprios dados, relógio e seleção.
+
+### Cenário 4: Intervenção mínima e equivalência (planejado)
+- **Dado** estado de origem reconstituído e verificado e uma bomba existente.
+- **Quando** o operador revisar uma intervenção ligada/desligada compatível e
+  executar o cenário isolado.
+- **Então** compara referência e alternativa no mesmo instante/horizonte,
+  preservando IDs/versões e unidades; inexistência de bomba, parâmetro inválido
+  ou impossibilidade de reconstituir a origem bloqueiam a execução sem zeros
+  fictícios, sem modificar referência ou reprodução.
 
 ---
 
