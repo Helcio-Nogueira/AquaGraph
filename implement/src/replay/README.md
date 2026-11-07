@@ -1,4 +1,8 @@
-# Núcleo do relógio — TNET3-04 (parcial)
+# Relógio e replay persistente local — TNET3-04 / PND-017
+
+O backend PostgreSQL foi implementado sobre o núcleo abaixo: importação,
+liberação transacional, views restritas, fila, worker e agendador explícitos.
+Consulte [persistência e comandos](../persistence/REPLAY-POSTGRES.md).
 
 `clock.ReplayClock` é um valor imutável, com tempo injetado nas operações.
 Segue DEC-017: **1 hora simulada = 60 segundos reais**; consulta planejada a
@@ -17,8 +21,12 @@ Os 6 testes cobrem limites 59/60 s, atraso, idempotência, consulta futura,
 pausa/retomada, retrocesso e término. Para 169 amostras, a última vence em
 168 minutos reais porque a primeira é disponibilizada no início.
 
-**Não é replay operacional.** Estado em memória não fornece persistência,
-transação, autorização de banco, cursor compartilhado ou agendamento. O desenho
-PostgreSQL está registrado em contracts/replay-temporal.md, mas não foi aplicado.
-Não foi comprovado CA-019 integral. Ter a instância de desenvolvimento preparada
-não é evidência de que o replay já utilize esse banco.
+**ReplayClock isoladamente não é persistência.** O novo módulo `postgres.py`
+usa o estado autoritativo do banco; `service.py` agenda e processa a fila sem
+depender de navegador. O esquema aplicado e suas permissões estão documentados
+em contracts/replay-temporal.md. O CLI `tools/replay_db.py` inicia o serviço
+explicitamente, com fator 60 e cadência-alvo de 1 s compensada pelo custo de SQL.
+
+Trata-se de backend local de desenvolvimento, sem UI integrada, implantação
+externa ou telemetria real. CA-019 foi verificado no limite backend; o E2E das
+telas e disponibilidade contínua permanecem fora desta evidência.

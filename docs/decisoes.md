@@ -191,3 +191,17 @@ Este documento consolida as decisões estruturais, metodológicas e tecnológica
 - **Dependências:** Nenhum pacote Python/driver novo foi adicionado. A integração da aplicação com o banco permanece pendente, assim como tabelas, consultas restritas e worker/agendador.
 - **Falhas corrigidas:** Ajustes do lançador PowerShell e do teste de autenticação; cluster/credenciais preservados durante a retomada. A verificação final passou.
 - **Limite:** PostgreSQL de desenvolvimento disponível não equivale a replay integrado nem resolve PND-017 operacionalmente.
+
+### DEC-019: Replay PostgreSQL local com papéis restritos e transações
+- **Data:** 2026-11-01 (America/Sao_Paulo; evidências UTC em 2026-11-02).
+- **Status:** Implementada e validada localmente; revisão/versionamento pendentes.
+- **Responsável:** Equipe Técnica / Helcio Nogueira.
+- **Contexto:** O PO atribuiu a implementação da PND-017: importar séries, criar tabelas, liberação transacional, consultas restritas, worker e agendador.
+- **Decisão:** Aplicar o desenho de contracts/replay-temporal.md no PostgreSQL 17.11 local, com referência append-only, replay_runs/replay_releases e fila replay_jobs. Não usar banco em memória ou SQLite como substituto.
+- **Concorrência:** SELECT FOR UPDATE serializa transições; cursor, liberações e confirmação do job são atômicos. Chaves únicas impedem duplicação e SKIP LOCKED permite workers concorrentes. Conexão perdida antes do commit não confirma publicação.
+- **Acesso:** Papéis de preparação, agendamento, worker e leitura separados. Proprietário NOLOGIN sem superuser. Leitor acessa apenas views temporais; nenhum papel de aplicação lê a referência completa ou recebe credenciais administrativas.
+- **Stack:** Usar o psql já instalado com subprocess da biblioteca padrão, sem pacote Python novo. Justificativa: cobre as operações desta fatia local e mantém a política de dependências. Cliente limitado à instância Windows de desenvolvimento; portabilidade e implantação externa não validadas.
+- **Relógio:** DEC-017 preservada: 1 h simulada/60 s reais, consulta-alvo 1 s compensada pelo processamento, pausa/retomada e término sem loop. O serviço não inicia por consultas do navegador.
+- **Evidência vigente (2026-11-07):** 43 testes aprovados com PostgreSQL real, zero falhas/erros/ignores, inclusive constraint de velocidade, concorrência, rollback e conexão interrompida. Schema versão 2; hashes das migrações 001/002 conferidos e constraint hydraulic_link_velocity_required validada. Prova real: 3600 s simulados liberados em 61,328325 s reais; amostra seguinte oculta. Ver implement/data/environment/replay-postgres-validation-schema-v2.json e replay-postgres-final-tests.json. Manifestos anteriores de schema 1 são históricos, com tempos/contagens originais preservados.
+- **Limites:** Backend de replay local, sem UI integrada, implantação pública ou análises F07/F10. analyzed_at continua NULL. Não confundir reprodução de resultados simulados com telemetria real ou validação operacional de concessionária.
+- **Contrato:** Adendo 1.1 de replay-temporal.md descreve API/persistência; artefatos preparados v1 e modelos de domínio existentes permanecem compatíveis.

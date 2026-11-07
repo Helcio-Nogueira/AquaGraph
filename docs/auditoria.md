@@ -109,3 +109,21 @@ Atualização em 2026-11-01; não é evidência de integração operacional.
 - **Contratos/decisões:** [replay-temporal.md](../contracts/replay-temporal.md), DEC-017 e DEC-018. Modelos de domínio existentes não foram alterados; nenhuma dependência Python adicionada.
 - **Pendências:** Aplicação do esquema, importação no PostgreSQL, cursor/liberação transacional, papel de consulta restrito, worker/agendador e integração da Tela 1. PND-017 continua aberta e CA-019 integral não foi demonstrado.
 - **Estado:** Nova branch feature/net3-preparar-series-replay-temporal-60x, base 49cd26fce31c8dc9244bdf68f85e0d4c4eb12e3d, sem commit/merge/push nesta entrega.
+
+## 7. PND-017 — backend persistente de replay validado localmente
+
+Este incremento supera as pendências de schema/importação/worker/agendador
+registradas na seção 6 somente no limite do backend de desenvolvimento. Não
+declara telas integradas, implantação externa ou operação de concessionária.
+
+- Base: main, commit 0e6d380da903f6097e63de4f22bd4175d41b8e82, estado inicial limpo. Branch: feature/replay-postgresql-importacao-worker-consultas-restritas.
+- Schema versão 2 no aquagraph_dev, revalidado em 2026-11-07. Migração 001 preservada, hash 0c8d9bc5786c1e248d2088628005fdcb165c8e2a83a23ec0fdcb72ebb5244517; migração 002, hash 2bc4e278e774eb9116c0ffcddc27504da9f0488a5654add91b22d9854b6e0101. Hashes conferidos com o banco; constraint de velocidade validada.
+- Importação: 169 amostras, 16.393 linhas nodais, 20.111 de ligações. Repetição idempotente; erros revertem importação integral. Referência Net3 e arquivos preparados não foram modificados.
+- Segurança: papéis sem superuser/createdb/createrole; leitor somente em views temporais. Acesso direto à referência e funções de controle negado. Credenciais novas somente no pgpass local privado.
+- Concorrência/atomicidade: bloqueios no replay, SKIP LOCKED para jobs e chaves únicas; workers concorrentes não duplicam. Falha durante publicação e interrupção real de conexão de teste reverteram cursor/liberações.
+- Agenda/worker: processo explícito independente do navegador/LLM, consulta-alvo de 1 s compensada pelo tempo de SQL, sem WNTR no loop. Pausa/retomada, fim sem loop e reconexão conservando cursor testados.
+- Evidência vigente: [manifesto schema 2](../implement/data/environment/replay-postgres-validation-schema-v2.json) e [log](../implement/reports/replay-postgres-schema-v2-tests.log). 43 testes com PostgreSQL real, zero falhas/erros/ignores. Resumo: implement/data/environment/replay-postgres-final-tests.json.
+- Prova real atual: amostra horária seguinte liberada em 61,328325 s reais; 97 nós/119 ligações na leitura; amostra seguinte continuou oculta. Reprodução de prova pausada com cursor 1; worker/agendador encerrados e PostgreSQL parado.
+- Evidências anteriores de 37/38/41 testes preservadas como históricas de schema 1, com seus tempos/contagens e logs originais. Não comprovam a migração 002.
+- Pendências remanescentes: UI/E2E das telas, implantação externa/serviço automático, medições reais e análises F07/F10. analyzed_at permanece NULL.
+- PND-017 passa a em revisão, tecnicamente atendida no desenvolvimento local. Nenhum commit, merge ou push foi executado nesta implementação.

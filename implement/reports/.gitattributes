@@ -1,0 +1,3 @@
+# Logs de evidência: preservar bytes e aceitar whitespace emitido pelas ferramentas.
+# A regra abrange também novos logs deste diretório e de seus subdiretórios.
+*.log -text whitespace=-trailing

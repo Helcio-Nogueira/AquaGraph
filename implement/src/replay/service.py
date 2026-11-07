@@ -1,0 +1,39 @@
+"""Agendador leve e worker explícitos, independentes de navegador e LLM."""
+
+import logging
+import threading
+import time
+
+from src.replay.postgres import ReplayScheduler, ReplayWorker
+
+
+def serve(*, stop: threading.Event, iterations: int | None = None,
+          replay_id: str | None = None, scheduler=None, worker=None) -> dict:
+    if iterations is not None and (type(iterations) is not int or iterations < 1):
+        raise ValueError("iterations deve ser positivo")
+    scheduler, worker = scheduler or ReplayScheduler(), worker or ReplayWorker()
+    stats = {"polls": 0, "scheduled": 0, "processed": 0, "failed_jobs": 0, "transient_errors": 0}
+    next_poll = time.monotonic()
+    while not stop.is_set() and (iterations is None or stats["polls"] < iterations):
+        try:
+            stats["scheduled"] += scheduler.schedule(replay_id)
+            # Lote limitado; evita bloquear indefinidamente agendamento e sinal de parada.
+            for _ in range(100):
+                if stop.is_set():
+                    break
+                result = worker.work_once(replay_id)
+                if not result["processed"]:
+                    break
+                stats["processed"] += 1
+                stats["failed_jobs"] += int(result.get("state") == "falhou")
+        except (RuntimeError, OSError) as error:
+            # Transação interrompida não confirma cursor/liberação; reconsulta no próximo poll.
+            logging.warning("Replay temporariamente indisponível: %s", type(error).__name__)
+            stats["transient_errors"] += 1
+        stats["polls"] += 1
+        if iterations is None or stats["polls"] < iterations:
+            # Cadência alvo de 1 s: o custo de SQL não se soma ao intervalo.
+            now = time.monotonic()
+            next_poll = max(next_poll + 1, now)
+            stop.wait(next_poll - now)
+    return stats

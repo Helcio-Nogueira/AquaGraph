@@ -1,0 +1,16 @@
+{
+    "status":  "passed",
+    "tests":  43,
+    "failures":  0,
+    "errors":  0,
+    "skipped":  0,
+    "created_at_utc":  "2026-11-07T17:04:15.538500+00:00",
+    "finished_at_utc":  "2026-11-07T17:05:46.808202+00:00",
+    "schema_version":  2,
+    "migration_sha256":  "2bc4e278e774eb9116c0ffcddc27504da9f0488a5654add91b22d9854b6e0101",
+    "test_log":  "reports/replay-postgres-schema-v2-tests.log",
+    "test_log_sha256":  "b8cd90c54e10c0e49d7ae65a6bad458755d9e6ccd25c03f572563cb03b739834",
+    "real_clock_evidence":  "data/environment/replay-postgres-validation-schema-v2.json",
+    "historical_test_log":  "reports/replay-postgres-final-tests.log",
+    "historical_test_log_note":  "41 testes da entrega anterior; log preservado, substituído pela validação schema v2."
+}

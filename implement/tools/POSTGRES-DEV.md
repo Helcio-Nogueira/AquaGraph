@@ -47,9 +47,11 @@ cluster e credenciais existentes. Não executa initdb nem troca senhas.
 
 Check verifica conexão, versão, restrição de escuta, UTF-8, UTC e privilégios.
 Cria uma tabela temporária, grava, lê e faz rollback; não modifica tabelas de produto.
-Não há driver Python configurado, tabelas de replay, worker ou agendador ainda.
-O contrato de preparo/relógio registrado em `contracts/replay-temporal.md` continua
-distinto da comprovação da persistência e das consultas operacionais restritas.
+Nenhum driver Python foi adicionado. A entrega PND-017 usa o psql instalado,
+tabelas/funções transacionais e papéis separados para preparação, worker,
+agendamento e leitura. Procedimento: src/persistence/REPLAY-POSTGRES.md.
+As novas credenciais também ficam somente no pgpass privado; não são versionadas.
+O servidor local não equivale a implantação externa ou integração das telas.
 
 ## Resultado observado em 2026-11-01
 

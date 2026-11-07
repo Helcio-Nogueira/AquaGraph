@@ -30,6 +30,8 @@ Em 2026-11-01: **22 testes passaram** (6 da preparação, 6 do relógio isolado 
 10 anteriores). Conferem conversões contra a evidência SI aprovada, integridade,
 contagens, pressões negativas, bombas e rejeição de origem/destino inválidos.
 
-O PostgreSQL local foi preparado separadamente. Os CSVs ainda não foram
-importados em tabelas de replay. Worker, agendador, consultas com restrição
-temporal e integração de telas permanecem pendentes.
+Na entrega posterior PND-017, os CSVs foram importados transacionalmente no
+PostgreSQL local, com worker/agendador e consultas temporais restritas.
+Ver src/persistence/REPLAY-POSTGRES.md e as evidências em data/environment.
+A preparação continua desacoplada do replay e não executa SQL ou funções de UI.
+A integração visual e a implantação externa permanecem pendentes.

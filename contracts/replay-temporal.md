@@ -1,4 +1,4 @@
-# Preparação hidráulica e reprodução temporal — versão 1
+# Preparação hidráulica e reprodução temporal — versão 1.1
 
 Escopo autorizado pelo Product Owner em 2026-11-01: preparar séries completas
 da Net3 e registrar o esquema de persistência antes da liberação temporal.
@@ -54,7 +54,7 @@ operacionais. Consumidores devem exigir status passed e conferir os hashes.
 - data_hora_simulada, disponibilizada_em, ingerida_em e analisada_em são distintos;
   ausência de processamento/análise permanece null, nunca recebe data inventada.
 
-## Esquema PostgreSQL registrado (PND-017; implementação/validação pendentes)
+## Esquema PostgreSQL (PND-017; aplicado e validado no desenvolvimento local)
 
 A persistência operacional exige PostgreSQL; o núcleo Python e seus testes
 isolados não substituem banco, agendador, worker ou controle de acesso.
@@ -82,15 +82,82 @@ isolados não substituem banco, agendador, worker ou controle de acesso.
 8. Ingestão de preparação deve ser transacional, validar contagem/hashes e
    rejeitar importação parcial ou preparação com status diferente de passed.
 
-Esse registro não aplica DDL, não configura usuários, não instala dependências e
-não afirma que a PND-017 esteja resolvida operacionalmente. A integração PostgreSQL,
-o agendador, a liberação transacional e o teste de acesso futuro permanecem tarefa
-posterior, após disponibilidade do ambiente.
+O esquema foi aplicado e validado no PostgreSQL local aquagraph_dev pela migração
+001_replay.sql e 002_link_velocity.sql (schema versão 2), com papéis separados, importação das séries, agendador, worker e
+consultas restritas. O escopo de backend da PND-017 está implementado e aguarda
+revisão/versionamento. Isso não declara UI integrada, implantação externa,
+telemetria real ou serviço automático instalado.
 
 ## Aceite desta fatia
 
 TNET3-03: séries completas, unidades verificadas, checksum preservado, número de
 linhas por tipo/amostra consistente, provenance simulado explícita e falha segura.
 TNET3-04: núcleo isolado testado com relógio injetado para limites 59/60 s, atraso,
-duplicação, pausa/retomada, conclusão e proibição de consulta futura. Não comprova
-CA-019 integral enquanto não houver persistência e processamento no servidor.
+duplicação, pausa/retomada, conclusão e proibição de consulta futura. O núcleo isolado não comprova CA-019. A nova integração verifica os critérios de backend no PostgreSQL real; o E2E das telas permanece pendente.
+
+## Adendo 1.1 — API persistente e processamento
+
+Compatibilidade: os CSVs e manifestos preparados continuam versão 1, sem mudar
+colunas ou unidades. Este adendo especifica a implementação da persistência e
+da consulta, sincronizada com seus clientes Python, CLI e testes.
+
+### Estruturas e papéis
+- aq_private: seis tabelas do esquema acima, mais replay_jobs e schema_migrations.
+- aquagraph_replay_owner: dono sem login/superuser; triggers bloqueiam UPDATE,
+  DELETE e TRUNCATE da referência. Migrações são versionadas por hash de texto
+  com finais de linha normalizados; reaplicação divergente é recusada.
+- aquagraph_preparer: EXECUTE somente em import_preparation(jsonb).
+- aquagraph_scheduler: EXECUTE somente em schedule(text).
+- aquagraph_worker: EXECUTE em create_replay, transition e work_once.
+- aquagraph_reader: SELECT somente em aq_operational.runs/samples/nodes/links.
+- Nenhum dos quatro papéis de aplicação lê aq_private, altera referências ou
+  recebe privilégios de proprietário. Funções definidoras usam search_path fixo
+  e nomes qualificados; EXECUTE público é revogado. Administradores são uma
+  fronteira de manutenção privilegiada, não credenciais para a aplicação.
+
+### Funções aq_api
+- import_preparation(payload jsonb): insere referência/amostras/nós/ligações em
+  uma transação. Arquivos são verificados pelo importador antes da chamada;
+  PKs, FKs, sequência temporal e contagens/IDs também são verificados no banco.
+  Mesmo ID/hash é idempotente; ID existente divergente é erro sem sobrescrita.
+- create_replay(id text, preparation_id text): novo ID, pendente, cursor -1.
+- transition(id, action, requested_at timestamptz nullable, expected_revision bigint nullable):
+  start/tick/pause/resume/fail. Horário normal vem do servidor após bloqueio;
+  requested_at é usado em testes determinísticos pelo papel de worker, nunca
+  por consultas de aplicação. expected_revision opcional rejeita controle obsoleto.
+- schedule(replay_id nullable): insere jobs devidos com chave única por
+  reprodução/segundo, sem carregar WNTR ou ler dados hidráulicos.
+- work_once(replay_id nullable): reivindica job com FOR UPDATE SKIP LOCKED.
+  O bloqueio de replay_runs, todas as liberações e a atualização do cursor
+  ocorrem na mesma transação da conclusão da tarefa.
+- Erro de publicação reverte liberações/cursor; falha de tarefa é registrada
+  como falhou, com reprodução parada e histórico preservado. Conexão interrompida
+  antes do commit reverte também o consumo do job, permitindo reconsulta.
+- available_at e ingested_at registram o aceite da amostra no worker; analyzed_at
+  permanece NULL porque as análises F07/F10 não foram executadas.
+
+### Consultas e execução
+- Views security_barrier unem obrigatoriamente as liberações ao cursor e à
+  preparação correta. Pedido de índice futuro retorna amostra null/listas vazias,
+  sem adiantar relógio, importar resultados ou recalcular a hidráulica.
+- Retorno nodal: node_id/node_type, pressure_mca, head_m, demand_ls, quality_pct.
+  Retorno de ligações: link_id/link_type, start_node_id/end_node_id, flow_ls,
+  velocity_ms nullable somente para Pump (obrigatório para Pipe/Valve), headloss_m
+  e status_code. Unidades são as mesmas dos CSVs. A migração 002 reforça essa
+  nulabilidade no banco sem modificar o arquivo/hash da migração 001 aplicada.
+- ReplayReader sempre usa o papel de leitura. Preparador, scheduler e worker
+  usam conexões próprias. CLI control usa worker; CLI read usa reader.
+- O processo explícito serve agenda e processa em cadência-alvo de 1 s,
+  compensando o tempo das consultas com relógio monotônico. Pode ser interrompido
+  sem perder estado. Ctrl+C encerra o serviço, mas não pausa o tempo da reprodução;
+  para congelar o relógio usar pause. Retomar serviço sem pausa processa atrasos.
+- Nenhum serviço automático de Windows, UI, VPS ou integração com concessionária
+  foi criado. Credenciais e cluster continuam fora do repositório/OneDrive.
+- A validação real de referência é registrada em
+  implement/data/environment/replay-postgres-validation-schema-v2.json (2026-11-07):
+  43 testes na suíte final, sem falhas/erros/ignores, schema 2 com hashes das
+  migrações 001/002 conferidos e constraint de velocidade validada;
+  169/16.393/20.111 registros no banco e prova de uma hora simulada liberada
+  após 61,328325 s reais, sem acesso à amostra futura. Manifestos anteriores
+  de schema 1 são históricos e não comprovam o estado atual.
+  A latência do processo/SQL pode atrasar a liberação, nunca autoriza antecipá-la.

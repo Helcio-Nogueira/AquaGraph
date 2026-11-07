@@ -1,0 +1,5 @@
+# Evidencia textual desta entrega; manter demais logs locais ignorados.
+!replay-postgres-tests.log
+!replay-postgres-fixed-rate-tests.log
+!replay-postgres-final-tests.log
+!replay-postgres-schema-v2-tests.log
