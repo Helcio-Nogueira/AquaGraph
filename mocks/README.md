@@ -18,7 +18,11 @@ cenários sob solicitação. Mock data não representa telemetria, cadastro real
 resultado hidráulico efetivamente calculado.
 
 > [!IMPORTANT]
-> Nesta fase preparatória, os arquivos abaixo são **especificados e documentados com exemplos mínimos**. As bases completas serão geradas na primeira tarefa de implementação da funcionalidade F01.
+> A PND-019 entrega o enriquecimento complementar em
+> [`net3-complementar/v1/`](net3-complementar/README.md), com gerador, hashes,
+> semente e referência temporal fixas. A estrutura e os exemplos legados abaixo
+> continuam como planejamento F01; não são arquivos concretos nem IDs Net3.
+> Esta entrega não implementa adaptadores F01, GIS, SCADA ou cenários hidráulicos.
 
 ---
 

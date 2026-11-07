@@ -1,0 +1,2 @@
+# Dataset identificado por hashes de bytes; não converter LF/CRLF no checkout.
+*.json -text

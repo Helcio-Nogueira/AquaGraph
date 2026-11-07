@@ -58,7 +58,7 @@ Construir uma vertical slice completa, navegável e demonstrável com duas telas
 - **Resultados ilustrativos identificados:** Só são usados como fallback quando não houver resultado Net3/WNTR identificável, com o rótulo `ILUSTRATIVO`.
 - **Mock data complementar:** Atributos ausentes da Net3, como material, idade, profundidade, histórico de manutenção e vazamentos, são sintéticos e separados do modelo hidráulico.
 - **Modelo Preditivo Auditável:** A priorização preventiva usa o modelo aprovado na DEC-008, com fatores explicáveis, horizonte de 12 meses, validação temporal e incerteza cadastral explicitada; mocks não são evidência de treinamento ou calibração operacional.
-- **Estado de implementação:** O fluxo Net3/replay está especificado, mas não implementado/verificado no repositório auditado. Os arquivos de mock complementar são planejados em `mocks/README.md`; seus dados concretos ainda não estão presentes.
+- **Estado de implementação (2026-11-07):** A referência Net3, as séries preparadas e o backend local de replay PostgreSQL estão implementados e validados no escopo registrado na auditoria. A PND-019 está implementada/em revisão: gerador e dataset complementar concreto em [`mocks/net3-complementar/v1`](../mocks/net3-complementar/README.md), com regras, semente, versão, referência temporal e hashes. Os adaptadores F01, a ingestão desses mocks no PostgreSQL e sua integração com a UI permanecem pendentes; isso não declara o fluxo completo das telas ou implantação externa concluídos.
 
 ---
 

@@ -37,7 +37,7 @@ Este registro mapeia formalmente todas as incertezas, decisões dependentes de a
 | **PND-016** | Obtenção e inspeção do arquivo Net3 `.inp` | **Alto:** bloqueia preparação da base fixa e a reprodução da Tela 1 | Equipe Técnica / Helcio | Seguir procedimento de `docs/implantacao.md`, registrar origem, hash, licença, unidades e contagens observadas | **RESOLVIDA tecnicamente em 2026-11-01 — evidência Net3 aprovada; adaptador/replay não implementados** |
 | **PND-017** | Esquema de referência completa versus amostras liberadas | **Alto:** evita acesso a dados futuros pelos detectores | Dados e Integração / Simulação | Definir tabelas/consultas restritas, cursor, idempotência e política de reinício | **Em revisão — persistência, importação, consultas restritas e worker/agendador validados no PostgreSQL local; DEC-019** |
 | **PND-018** | Configuração do relógio de demonstração | **Médio:** define relação entre tempo real, simulado e frequência de consulta | Especificação e Produto | Aprovar passo, frequência, aceleração, pausa, retomada e fim da série | **RESOLVIDA quanto à configuração — DEC-017; backend local validado, integração visual pendente** |
-| **PND-019** | Gerador e dataset de mock data complementar | **Médio:** evita dados sintéticos incoerentes ou mutáveis | Dados e Integração / Validação | Definir regras, faixas, semente, versão e data de referência | **Aberta — não implementado** |
+| **PND-019** | Gerador e dataset de mock data complementar | **Médio:** evita dados sintéticos incoerentes ou mutáveis | Dados e Integração / Validação | Definir regras, faixas, semente, versão e data de referência | **Em revisão — gerador e dataset v1 implementados; DEC-020** |
 
 ---
 
@@ -94,3 +94,9 @@ Este registro mapeia formalmente todas as incertezas, decisões dependentes de a
 - **Referências:** DEC-019, contracts/replay-temporal.md (adendo 1.1), implement/data/environment/replay-postgres-validation-schema-v2.json e implement/reports/replay-postgres-schema-v2-tests.log. Manifestos anteriores identificados como históricos de schema 1; PND-019 permanece aberta.
 - **Revisão:** A implementação desta pendência está tecnicamente atendida no desenvolvimento local; aguarda revisão e integração antes do encerramento formal pela coordenação.
 - **Fora da evidência:** Integração visual das telas, serviço automático/implantação externa, telemetria real e execução de análises F07/F10. A reprodução de prova foi pausada e o serviço de prova encerrado.
+
+### PND-019: Mocks complementares implementados — em revisão
+
+- **Entrega:** Gerador 1.0.0 e dataset auxiliar em mocks/net3-complementar/v1; semente 19019, referência 2026-11-01T00:00:00+00:00, regras/faixas/hashes no manifesto. 117 tubulações, 15 eventos, 15 inspeções, 15 intervenções e 6 sensores acústicos de inventário.
+- **Validação:** Sete testes direcionados aprovados: reprodução byte a byte, hash Net3 preservado, IDs e vínculos, cronologia, desconhecidos, filtro temporal, recusa de sobrescrita e de referência adulterada. Ver implement/reports/pnd019-mocks-complementares.md.
+- **Limites:** Sem importação F01/PostgreSQL, GIS/CRS inventado, leituras acústicas, calibração F07/F10 ou telemetria real. Sem dependências ou contratos canônicos novos. Revisão/integração pendentes antes do fechamento formal; PND-011 continua aberta. Menções anteriores à PND-019 aberta descrevem as etapas históricas.

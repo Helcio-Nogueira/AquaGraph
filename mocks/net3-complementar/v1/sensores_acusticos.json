@@ -1,0 +1,68 @@
+[
+  {
+    "id": "MOCK-AC-101",
+    "trecho_id": "101",
+    "setor_id": "net3",
+    "tipo": "acustico",
+    "fonte": "mock",
+    "status_comunicacao": "desativado",
+    "coordenadas": null,
+    "ultima_comunicacao": null,
+    "atualizado_em": "2026-11-01T00:00:00+00:00"
+  },
+  {
+    "id": "MOCK-AC-133",
+    "trecho_id": "133",
+    "setor_id": "net3",
+    "tipo": "acustico",
+    "fonte": "mock",
+    "status_comunicacao": "desativado",
+    "coordenadas": null,
+    "ultima_comunicacao": null,
+    "atualizado_em": "2026-11-01T00:00:00+00:00"
+  },
+  {
+    "id": "MOCK-AC-183",
+    "trecho_id": "183",
+    "setor_id": "net3",
+    "tipo": "acustico",
+    "fonte": "mock",
+    "status_comunicacao": "desativado",
+    "coordenadas": null,
+    "ultima_comunicacao": null,
+    "atualizado_em": "2026-11-01T00:00:00+00:00"
+  },
+  {
+    "id": "MOCK-AC-215",
+    "trecho_id": "215",
+    "setor_id": "net3",
+    "tipo": "acustico",
+    "fonte": "mock",
+    "status_comunicacao": "desativado",
+    "coordenadas": null,
+    "ultima_comunicacao": null,
+    "atualizado_em": "2026-11-01T00:00:00+00:00"
+  },
+  {
+    "id": "MOCK-AC-257",
+    "trecho_id": "257",
+    "setor_id": "net3",
+    "tipo": "acustico",
+    "fonte": "mock",
+    "status_comunicacao": "desativado",
+    "coordenadas": null,
+    "ultima_comunicacao": null,
+    "atualizado_em": "2026-11-01T00:00:00+00:00"
+  },
+  {
+    "id": "MOCK-AC-305",
+    "trecho_id": "305",
+    "setor_id": "net3",
+    "tipo": "acustico",
+    "fonte": "mock",
+    "status_comunicacao": "desativado",
+    "coordenadas": null,
+    "ultima_comunicacao": null,
+    "atualizado_em": "2026-11-01T00:00:00+00:00"
+  }
+]

@@ -33,7 +33,7 @@
 | Dependência | Tipo | Status |
 |---|---|---|
 | `contracts/README.md` | Documento | Definido e aprovado |
-| `mocks/README.md` | Documento; arquivos ainda ausentes | Datasets demonstrativos são previstos, mas não estão rastreados na auditoria atual |
+| `mocks/README.md` | Catálogo; enriquecimento PND-019 concreto | `mocks/net3-complementar/v1` contém atributos/histórico/inventário acústico auxiliares; GIS, SCADA e cenários do catálogo legado continuam planejados. Adaptadores ainda precisam integrar esses artefatos sem inventar geometrias |
 | Modelo de domínio (Python dataclasses) | Código | Será criado como primeira tarefa (T01-01) |
 
 ## Proposta Técnica

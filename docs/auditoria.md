@@ -6,6 +6,12 @@
 | Escopo | Documentação SDD, contratos, mocks, código, testes e rede experimental |
 | Método | Inspeção de arquivos rastreados, busca de referências e `git status` |
 
+> As seções 1–4 preservam a fotografia histórica de 2026-11-01 e não são a
+> classificação vigente. As atualizações incrementais estão nas seções 5–8.
+> Em particular, a PND-019 está implementada/em revisão, com dataset concreto
+> em `mocks/net3-complementar/v1`, conforme a seção 8. Adaptadores F01, ingestão
+> desses mocks no PostgreSQL e integração com a UI permanecem pendentes.
+
 ## 1. Resultado executivo
 
 O projeto possui documentação SDD, modelos de domínio e DataStore em implement/src/.
@@ -27,7 +33,10 @@ As decisões aprovadas permanecem preservadas:
 - Ollama/Nemotron 3 Nano 4B em [DEC-010](decisoes.md);
 - cinco papéis em [`agents/README.md`](../agents/README.md).
 
-## 2. Classificação por domínio
+## 2. Classificação por domínio — fotografia histórica de 2026-11-01
+
+Tabela histórica, superada pelas atualizações das seções 5–8; a disponibilidade
+atual dos mocks complementares está registrada na seção 8 (PND-019).
 
 | Domínio | Classificação | Evidência | Limitação |
 |---|---|---|---|
@@ -127,3 +136,17 @@ declara telas integradas, implantação externa ou operação de concessionária
 - Evidências anteriores de 37/38/41 testes preservadas como históricas de schema 1, com seus tempos/contagens e logs originais. Não comprovam a migração 002.
 - Pendências remanescentes: UI/E2E das telas, implantação externa/serviço automático, medições reais e análises F07/F10. analyzed_at permanece NULL.
 - PND-017 passa a em revisão, tecnicamente atendida no desenvolvimento local. Nenhum commit, merge ou push foi executado nesta implementação.
+
+## 8. PND-019 — enriquecimento complementar (2026-11-07)
+
+- Dataset auxiliar concreto em mocks/net3-complementar/v1: 117 IDs Pipe da Net3,
+  15 eventos/inspeções/intervenções vinculados e 6 sensores acústicos de inventário.
+- Gerador 1.0.0, semente 19019, referência 2026-11-01T00:00:00+00:00, faixas e
+  desconhecidos documentados; hashes de bytes preservados no Git por regra local.
+- Sete testes novos aprovados; regressão: 50 descobertos, 39 aprovados e 11 de
+  PostgreSQL ignorados sem opt-in. Os 43 testes da evidência anterior de replay
+  pertencem àquela execução histórica; seus manifestos/logs não foram alterados.
+- Net3 preservada; não foram criados GIS sem CRS, leituras acústicas ou resultados
+  hidráulicos fictícios. Sem contratos canônicos novos, dependências ou conexão
+  ao banco nesta tarefa. Integração F01/UI e elegibilidade F07 continuam pendentes.
+- PND-019 em revisão; DEC-020 e relatório implement/reports/pnd019-mocks-complementares.md.

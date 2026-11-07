@@ -205,3 +205,14 @@ Este documento consolida as decisões estruturais, metodológicas e tecnológica
 - **Evidência vigente (2026-11-07):** 43 testes aprovados com PostgreSQL real, zero falhas/erros/ignores, inclusive constraint de velocidade, concorrência, rollback e conexão interrompida. Schema versão 2; hashes das migrações 001/002 conferidos e constraint hydraulic_link_velocity_required validada. Prova real: 3600 s simulados liberados em 61,328325 s reais; amostra seguinte oculta. Ver implement/data/environment/replay-postgres-validation-schema-v2.json e replay-postgres-final-tests.json. Manifestos anteriores de schema 1 são históricos, com tempos/contagens originais preservados.
 - **Limites:** Backend de replay local, sem UI integrada, implantação pública ou análises F07/F10. analyzed_at continua NULL. Não confundir reprodução de resultados simulados com telemetria real ou validação operacional de concessionária.
 - **Contrato:** Adendo 1.1 de replay-temporal.md descreve API/persistência; artefatos preparados v1 e modelos de domínio existentes permanecem compatíveis.
+
+### DEC-020: Enriquecimento mock complementar determinístico da Net3
+
+- **Data:** 2026-11-07.
+- **Status:** Implementada para revisão da PND-019; faixas ilustrativas reversíveis.
+- **Contexto/autorização:** PO solicitou criar os mocks complementares da PND-019 e definiu main como base. Necessário completar cadastro/histórico sem modificar a referência hidráulica.
+- **Decisão:** Dataset auxiliar v1 separado em mocks/net3-complementar/v1, gerador 1.0.0, semente 19019 e referência 2026-11-01T00:00:00+00:00. Vínculo exato aos IDs Pipe obtidos por adaptador WNTR, hash conferido com a proveniência; setor único net3.
+- **Regras:** SHA-256 por versão/semente/ID/campo; materiais de lista explícita, instalação 1960–2015, profundidade 0,6–2,0 m. Lacunas determinísticas preservam null; idade derivada da instalação na referência. Histórico anterior à referência e posterior à instalação, mantendo o ID nos reparos/substituições. Manifesto registra regras completas, contagens, hashes e limites; recusa de sobrescrita.
+- **Fronteiras:** Inventário acústico sintético desativado, sem sinal/leitura. Nenhuma geometria WGS84 inventada a partir do desenho Net3. Formato auxiliar de preparação documentado em mocks/net3-complementar/README.md; não altera entidades canônicas nem consumidores. Inspeções/intervenções validadas pelos modelos existentes.
+- **Tempo:** atualizado_em identifica disponibilidade; records_as_of filtra conhecimento futuro, sem reconstruir cadastro passado. Fatos sintéticos não comprovam ausência de falhas, elegibilidade temporal ou calibração; PND-011 preservada.
+- **Dependências:** Nenhuma nova; biblioteca padrão e WNTR existente apenas para inventário, isolado do gerador. Sem banco, UI, LLM ou execução EPANET. Arquivo .gitattributes local preserva os bytes JSON para seus hashes, sem alterar regra global.
