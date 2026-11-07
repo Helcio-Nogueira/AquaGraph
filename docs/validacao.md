@@ -5,7 +5,7 @@
 | **Projeto** | AquaGraph |
 | **Responsável** | Helcio Nogueira |
 | **Metodologia** | SDD — Spec-Driven Development |
-| **Status** | Critérios e Casos de Teste Verificáveis |
+| **Status** | Critérios especificados e cobertura executada discriminada por recorte — 2026-11-07 |
 
 ---
 
@@ -19,9 +19,27 @@ A validação no AquaGraph orienta-se pela verificação rigorosa de **comportam
 
 ---
 
-## 2. Critérios de Aceite Canônicos (CA-001 a CA-018)
+## 2. Critérios de Aceite Canônicos (CA-001 a CA-022)
 
-Os critérios CA-001 a CA-013 cobrem os cenários já especificados para o MVP. Os critérios CA-014 a CA-018 foram adicionados na consolidação arquitetural e permanecem não verificados até existirem implementação, dados e testes executáveis.
+Os cenários abaixo são requisitos de produto, não declarações de aprovação.
+A matriz da seção 3 registra a cobertura efetivamente executada e suas lacunas.
+CA-017/021 possuem evidência técnica Net3; CA-019 tem backend e consulta
+complementar testados; CA-022 tem coerência dos mocks verificada no recorte
+complementar. CA-014–016 e CA-018 continuam sem aceite funcional: infraestrutura
+temporal ou papéis PostgreSQL não substituem detector, ActiveSensing ou assistente.
+
+Na main estão preparação Net3 e replay PostgreSQL com evidência de 43 testes.
+O dataset PND-019 (242c79e) e a integração aprovada ec52038, com 59 testes
+PostgreSQL/AppTest, estão na feature/f01-integracao-mocks-postgresql-ui, ainda
+não incorporada à main. A auditoria dessa feature registra o estado complementar
+na seção 9; a auditoria disponível na main registra o backend anterior na seção 7.
+Esta atualização documental não reexecuta testes nem declara F01/F02/F03 completas.
+
+IDs T-/N-/S- dos cenários legados são exemplos de requisitos; não são vínculos
+implícitos com os IDs originais da Net3. Ensaios complementares usam os IDs Pipe
+reais e são classificados como cobertura do recorte, sem presumir execução de
+todos os passos dos cenários originais. A colisão dos IDs CA-019–022 com o
+catálogo de implantação é explicitada na seção 3.1, sem renumeração silenciosa.
 
 ### CA-001: Contexto único da Net3
 - **Rastreabilidade:** Requisito RF-002, Spec `F02-consulta-setor`, Tarefa `T02-07`
@@ -211,32 +229,80 @@ Os critérios CA-001 a CA-013 cobrem os cenários já especificados para o MVP. 
 
 ## 3. Matriz de Rastreabilidade
 
-| Critério | Requisito Rastreado | Especificação | Tarefa de Implementação | Método de Verificação |
-|---|---|---|---|---|
-| **CA-001** | RF-002 (Consulta Setor) | `docs/specs/F02-consulta-setor` | `T02-07` | Teste E2E com mock de setores Alpha e Beta |
-| **CA-002** | RF-003 (Inspeção Trecho) | `docs/specs/F03-inspecao-trecho` | `T03-05` | Teste unitário de renderização de cadastro incompleto |
-| **CA-003** | RF-003 (Inspeção Trecho) | `docs/specs/F03-inspecao-trecho` | `T03-06` | Teste unitário do motor de frescor de leituras |
-| **CA-004** | RF-002 (Consulta Setor) | `docs/specs/F02-consulta-setor` | `T02-03` | Teste de integração do `AlertService` |
-| **CA-005** | RF-001 (Integração Dados) | `docs/specs/F01-integracao-dados` | `T01-07` | Teste unitário do `DataIntegrationService` |
-| **CA-006** | RF-005 (Comparação Cenários)| `docs/specs/F05-comparacao-cenarios` | `T05-07` | Teste unitário de máquina de estados de cenários |
-| **CA-007** | RF-004 (Investigação) | `docs/specs/F04-investigacao-ocorrencia`| `T04-06` | Teste de serviço de comparação de hipóteses |
-| **CA-008** | RF-006 (Avaliação Sensores)| `docs/specs/F06-avaliacao-sensores` | `T06-05` | Teste unitário do `SensorEvaluationService` |
-| **CA-009** | RF-007 (Priorização) | `docs/specs/F07-priorizacao-manutencao`| `T07-07` | Teste unitário de cálculo com fatores ausentes |
-| **CA-010** | RF-008 (Registro Campo) | `docs/specs/F08-registro-campo` | `T08-06` | Teste de ciclo de vida do `FieldResultService` |
-| **CA-011** | RNF-004 (Desacoplamento IA) | `docs/specs/F09-assistente-ia` | `T09-04` | Teste com backend de LLM desligado |
-| **CA-012** | RNF-003 (Fidelidade Epistêmica)| `docs/specs/F09-assistente-ia`| `T09-02` | Teste de recusa de cálculo hidráulico textual |
-| **CA-013** | RNF-003 (Segurança de Prompt)| `docs/specs/F09-assistente-ia` | `T09-03` | Teste de injeção de prompt em dados de laudo |
-| **CA-014** | RF-009 / RNF-006 | `docs/specs/F10-deteccao-localizacao` | `T10-05` | Teste de split por evento e comparação com baseline |
-| **CA-015** | RF-010 / RNF-006 | `docs/specs/F10-deteccao-localizacao` | `T10-06` | Teste de múltiplos candidatos e score não calibrado |
-| **CA-016** | RF-011 | `F06-avaliacao-sensores` e arquitetura | `T06-08` | Teste separado de investigação e planejamento |
-| **CA-017** | RF-012 / RNF-007 | Roadmap Net3 | `TNET3-02` | Manifesto reprodutível da rede e execução controlada |
-| **CA-018** | RF-013 / RNF-008 | `F09-assistente-ia` | `T09-07` | Teste de allowlist, status e fallback convencional |
-| **CA-019** | RF-014 / RNF-009/010 | `docs/implantacao.md` | `TOP-01` | Teste de tarefa persistente, idempotência e recuperação |
-| **CA-020** | RF-015 / RNF-011 | `docs/implantacao.md` | `TOP-02` | Teste com notebook desligado |
+Estados: **verificado no recorte técnico** descreve somente o ensaio indicado;
+**parcial** exige passos adicionais do cenário; **não verificado** não possui
+execução funcional que satisfaça o cenário. As referências E1–E4 estão abaixo.
+Nenhuma linha equivale ao aceite operacional completo do MVP.
 
-### 5. Critérios operacionais planejados da implantação (CA-019 a CA-036)
+| Critério da seção 2 | Rastreabilidade | Estado observado | Evidência executada e lacuna |
+|---|---|---|---|
+| **CA-001** | RF-002; F02; T02-07 | Parcial | Net3/setor único e 117 Pipes na feature E4; mapa, alertas e sincronização completa pendentes. Teste Alpha/Beta não se aplica à DEC-016 |
+| **CA-002** | RF-003; F03; T03-05 | Parcial | E4/AppTest exibe Desconhecido e preserva null; não comprova todos os rótulos/passos do cenário legado ou inspeção visual |
+| **CA-003** | RF-003; F03; T03-06 | Parcial, domínio | test_data_store.py preserva dimensões/valor/origem; motor de frescor, SCADA e timeline visual pendentes |
+| **CA-004** | RF-002; F02; T02-03 | Não verificado | Inventário acústico mock desativado não comprova AlertService, sensor SCADA ou mapa |
+| **CA-005** | RF-001; F01; T01-07 | Parcial | E4/test_invalidos_conflitos_e_orfaos_preservados retém PIPE-XYZ e sem_vinculo; painel manual e integração multifonte completos não verificados |
+| **CA-006** | RF-005; F05; T05-07 | Não verificado | Tela 2, estados e ações do cenário pendentes |
+| **CA-007** | RF-004; F04; T04-06 | Não verificado | Comparação/discriminação de hipóteses pendente |
+| **CA-008** | RF-006; F06; T06-05 | Não verificado | Motor de observabilidade e recomendação sem_ganho pendentes |
+| **CA-009** | RF-007; F07; T07-07 | Parcial, contrato | test_incerteza_cadastral.py preserva enum/prioridade fornecida; não executa cálculo preditivo ou ajuste de incerteza; PND-011 aberta |
+| **CA-010** | RF-008; F08; T08-06 | Não verificado | Fixture inconclusivo existe em E3/E4, mas não testa gravação por operador, estado de ocorrência ou recomendação alternativa |
+| **CA-011** | RNF-004; F09; T09-04 | Não verificado integralmente | Consulta E4 não depende de LLM; indisponibilidade do assistente e todas as funções centrais não ensaiadas |
+| **CA-012** | RNF-003; F09; T09-02 | Não verificado | Assistente e recusa de cálculo textual pendentes |
+| **CA-013** | RNF-003; F09; T09-03 | Não verificado | Assistente, allowlist e teste de prompt injection pendentes |
+| **CA-014** | RF-009/RNF-006; F10; T10-05 | Não verificado | E2/E4 testam barreira temporal da infraestrutura, não detector, split por evento ou métricas de comparação |
+| **CA-015** | RF-010/RNF-006; F10; T10-06 | Não verificado | Ranking de localização, candidatos e calibração pendentes |
+| **CA-016** | RF-011; F06; T06-08 | Não verificado | ActiveSensing e avaliação em cenários independentes pendentes |
+| **CA-017** | RF-012/RNF-007; TNET3-02 | Verificado no recorte técnico Net3 | E1: INP/proveniência, manifesto, unidades, parâmetros, motor, semente null explícita e execução EPS identificada; não comprova detectores ou cenários de produto |
+| **CA-018** | RF-013/RNF-008; F09; T09-07 | Não verificado | Papéis de banco E2/E4 não são allowlist de ferramentas Ollama/Nemotron |
+| **CA-019** | RF-012/RNF-013/014; DEC-015; TNET3-04 | Parcial | E2: relógio/PostgreSQL, ordem, idempotência, concorrência e consulta futura; E4: AppTest/rerun sem avanço. Tela 1 completa e inspeção visual pendentes |
+| **CA-020** | RF-013/RNF-008; DEC-015; F05 | Não verificado | Isolamento de cópias no DataStore não comprova execução hidráulica e isolamento da Tela 2 |
+| **CA-021** | RF-012/RNF-007/013; preparação Net3 | Verificado no recorte técnico Net3 | E1: origem, versão, hash, licença, opções/contagens e séries; test_rejeita_destino_existente_timezone_ausente_e_hash_divergente. Commit upstream não informado, explicitamente null; não é origem inventada |
+| **CA-022** | RF-001/007/RNF-003/013; PND-019 | Verificado no recorte complementar | E3: 7 testes de determinismo, idade/instalação e cronologia; E4: importação, origem mock e filtro temporal. Não comprova treino/calibração ou análise F07/F10 |
 
-Os critérios abaixo são requisitos de verificação da implantação híbrida e permanecem **planejados, não executados**, enquanto não houver ambiente, código e evidência.
+### Evidências da matriz
+
+- **E1 — main:** [proveniência Net3](../implement/data/reference/net3/provenance.json),
+  [validação detalhada](../implement/data/reference/net3/validation-detailed/manifest.json),
+  [manifesto de preparação](../implement/data/prepared/net3/reference-v1/manifest.json)
+  e [test_hydraulic_preparation.py](../implement/tests/test_hydraulic_preparation.py).
+  O ensaio EPANET de 168 h produziu 169 amostras, preservando oito pressões negativas.
+- **E2 — main:** [manifesto schema 2](../implement/data/environment/replay-postgres-validation-schema-v2.json),
+  [log](../implement/reports/replay-postgres-schema-v2-tests.log),
+  [relatório do backend](../implement/reports/replay-postgresql-pnd017.md).
+  Execução registrada: 43 testes aprovados, zero ignorados; prova de 3600 s
+  simulados em 61,328325 s reais. Métodos reais em test_replay_postgres.py e
+  test_replay_clock.py; não são ensaios de implantação externa.
+- **E3 — commit 242c79e, incorporado à feature:** dataset e manifesto em
+  mocks/net3-complementar/v1 e test_complementary_mocks.py; 7 testes aprovados.
+- **E4 — feature aprovada ec52038:** integration-mocks-postgres-validation.json,
+  integration-mocks-postgres-tests.log e integration-mocks-postgresql.md sob
+  implement/data/environment e implement/reports; test_mock_integration.py.
+  São 9 testes novos e 59 na suíte completa, zero ignorados; schema 3 e
+  168 registros/117 tubulações; prova real de 61,443276 s para 3600 s simulados.
+  Inclui AppTest com PostgreSQL real. Arquivos ainda ausentes da main, por isso
+  não são apresentados como links locais existentes nesta branch.
+
+Comandos, opt-in, isolamento e limites estão em [testing.md](testing.md).
+Referências de auditoria: [auditoria.md](auditoria.md), seção 7 na main;
+seção 9 do mesmo documento no commit ec52038 para a integração complementar.
+O total de testes não representa o número de critérios integralmente aceitos.
+
+### 3.1 Catálogo de implantação herdado (CA-019 a CA-036)
+
+**Pendência de governança:** este catálogo reutiliza os IDs CA-019–022 com
+significados diferentes dos critérios da seção 2. A antiga matriz misturava
+CA-019/020 operacionais com replay/Tela 2. A matriz acima agora referencia
+explicitamente a seção 2; os itens abaixo mantêm suas definições originais e
+devem ser citados como “implantação / CA-xxx”, sem presumir equivalência.
+Uma renumeração definitiva exige decisão do PO e sincronização de requisitos,
+especificações e consumidores; não foi realizada nesta atualização documental.
+
+O aceite da implantação híbrida externa continua pendente. Há evidência local
+parcial para tarefas/idempotência (implantação/CA-019 e CA-022), agendamento sem
+navegador (CA-021), acesso restrito local (CA-030), proveniência (CA-031) e IDs
+de reprodução (CA-034), em E1/E2/E4. Isso não comprova fila analítica genérica,
+VPS, notebook desligado, backups/restauração ou disponibilidade pública.
+Os demais itens abaixo continuam planejados, sem execução de aceite operacional.
 
 - **CA-019:** Registrar tarefa, reivindicar atomicamente, persistir resultado/status e não duplicar efeitos em repetição.
 - **CA-020:** Com o notebook desligado, Web App, banco, ingestão, detecção, localização, F07, simulação e formulários continuam disponíveis; apenas Nemotron fica indisponível.
@@ -261,8 +327,9 @@ Os critérios abaixo são requisitos de verificação da implantação híbrida 
 
 ## 4. Limites das Evidências no MVP
 
-- **Resultados Ilustrativos:** Testes executados na Etapa A comprovam a consistência das telas, fluxos de controle e integridade dos dados, **não validando a física do modelo hidráulico**.
+- **Resultados ilustrativos e mocks:** Validam somente comportamentos efetivamente ensaiados; não comprovam física hidráulica, calibração ou ciclo operacional completo.
 - **Priorização F07:** A implementação deverá comprovar pipeline preditivo, divisão temporal e explicabilidade; mocks podem demonstrar fluxo, mas **não atestam calibração preditiva sobre redes reais**.
-- **Net3:** A rede experimental ainda não está disponível no repositório; nenhum resultado Net3 é considerado executado ou validado.
-- **Estado atual:** Não há diretório `tests/` rastreado nesta auditoria. Todos os critérios permanecem não verificados até a criação e execução das suítes correspondentes.
-- **Nenhum teste inventado:** Todas as suítes de teste de agentes devem apontar comandos executáveis em `tests/` e relatórios rastreáveis em disco.
+- **Net3:** INP, proveniência, licença, preparação e validação computacional local existem em implement/data. Convergência numérica não equivale a aceitabilidade operacional; coordenadas sem CRS comprovado e pressões negativas são limitações registradas.
+- **Estado atual:** Suítes em implement/tests, backend PostgreSQL real e evidências E1/E2 na main; mocks, integração complementar e AppTest aprovados em E3/E4 na feature. As conclusões anteriores de ausência de Net3/testes são históricas e foram substituídas pela matriz discriminada.
+- **Inspeção visual:** Não verificada no navegador. AppTest aprovado não é screenshot, inspeção visual ou validação de concessionária.
+- **Nenhum teste inventado:** Comandos executáveis partem de implement; relatórios e logs identificam branch/versão, teste executado, resultado e skips. Esta atualização não reexecutou testes Python ou simulações.
