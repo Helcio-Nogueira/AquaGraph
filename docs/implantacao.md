@@ -2,16 +2,99 @@
 
 | Campo | Valor |
 |---|---|
-| Status | Planejamento aprovado; não implantado |
-| Referência | DEC-013 |
+| Status | Backend local validado; UI complementar aprovada na feature; implantação externa planejada |
+| Referência | DEC-013/017/018/019 na main; DEC-020/021 na feature aprovada ec52038 |
 | Disponibilidade mínima planejada | 1 mês após disponibilização aos avaliadores |
-| Escopo | VPS externa, notebook do desenvolvedor e acesso pelo navegador |
+| Escopo | Operação local Windows existente e arquitetura externa futura, com estados distintos |
 
 ## 1. Auditoria e estado atual
 
-Esta extensão é documental. A auditoria registrada em [docs/auditoria.md](auditoria.md) encontrou documentação, contratos e especificações, mas não encontrou `src/`, `tests/`, um `.inp` Net3 ou uma implantação executável. Portanto, nenhuma disponibilidade, backup, conectividade Tailscale ou restauração está verificada.
+Atualização documental de 2026-11-07. O código está em `implement/src/`, testes
+em `implement/tests/`, a Net3 em `implement/data/reference/net3/` e as séries
+preparadas em `implement/data/prepared/net3/reference-v1/`. As afirmações de
+ausência desses artefatos na auditoria inicial são históricas.
 
-## 2. Implantação híbrida
+| Recorte | Estado e evidência |
+|---|---|
+| main, base bc7135c | Referência e séries Net3, domínio/DataStore e replay PostgreSQL local; migrações 001/002, papéis restritos, worker/agendador; 43 testes aprovados sem ignorados |
+| Feature aprovada ec52038 | PND-019 (242c79e), ingestão complementar, migração 003, serviços e UI Streamlit; 168 registros/117 tubulações; 59 testes com PostgreSQL/AppTest, zero ignorados |
+| Servidor externo | Não implantado; disponibilidade pública, TLS, Tailscale, backups e restauração não verificados |
+
+Esta atualização na main inclui somente README, este guia e o snapshot de
+requirements; **não incorpora o código da feature**. O cluster local recebeu
+schema 3 durante sua validação, mas isso não torna a migração 003 disponível na
+main. Aplicar migrações é explícito e não deve remover versões já existentes.
+
+Referências locais da main: [manifesto schema 2](../implement/data/environment/replay-postgres-validation-schema-v2.json),
+[relatório de replay](../implement/reports/replay-postgresql-pnd017.md) e
+[procedimento PostgreSQL](../implement/tools/POSTGRES-DEV.md).
+Na branch `feature/f01-integracao-mocks-postgresql-ui`, commit ec52038, estão
+`contracts/integracao-mocks.md`, `implement/reports/integration-mocks-postgresql.md`
+e `implement/data/environment/integration-mocks-postgres-validation.json`.
+A prova registrada nessa feature foi 3600 s simulados em 61,443276 s reais, sem
+amostra futura exposta. Nenhuma dessas execuções foi repetida para editar o guia.
+
+### 1.1 Procedimento local existente
+
+Ambiente validado: Windows, Python 3.12.10 no venv, WNTR 1.5.0 e PostgreSQL 17.11
+em `127.0.0.1:55432/aquagraph_dev`. Binários, cluster, runtime e credenciais
+ficam em LOCALAPPDATA/AquaGraph/PostgreSQL-17.11-5, fora do Git/OneDrive.
+Não há serviço Windows ou inicialização automática. O cliente usa subprocess/
+psql existente; SQLAlchemy, psycopg, Alembic e APScheduler não são dependências
+do backend local implementado.
+
+`requirements.txt` na raiz contém 44 pins do ambiente local, incluindo dependências
+diretas/transitivas e Streamlit 1.67.0. É snapshot de versões, não lock com hashes
+nem garantia de portabilidade. Quando precisar preparar os pacotes, na raiz:
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m pip check
+```
+
+Em `implement`, para a instância já preparada:
+
+```powershell
+.\tools\postgres_dev.ps1 -Action Start
+..\.venv\Scripts\python.exe -B tools/replay_db.py apply
+..\.venv\Scripts\python.exe -B tools/replay_db.py import data/prepared/net3/reference-v1
+```
+
+Na main, apply verifica/aplica 001/002; na feature ec52038 inclui 003. Migrações
+aplicadas são verificadas pelo hash normalizado e não são reescritas.
+Setup inicial, quando a instância ainda não existe, segue POSTGRES-DEV.md;
+não reexecutar inicialização para substituir um cluster existente.
+
+### 1.2 Consulta complementar disponível na feature aprovada
+
+Os comandos desta seção requerem ec52038 (ou sua futura incorporação à main).
+Após os passos de schema/importação acima, em `implement`:
+
+```powershell
+# ID novo obrigatório; o comando importa os mocks e cria replay pausado no cursor 0.
+..\.venv\Scripts\python.exe -B tools/prepare_integration_demo.py minha-integracao-nova
+..\.venv\Scripts\python.exe -B -m streamlit run src/ui/app.py --server.headless=true --server.address=127.0.0.1 --server.port=8501 --browser.gatherUsageStats=false
+```
+
+Abrir `http://127.0.0.1:8501`; selecionar reprodução, dataset e trecho. A UI usa
+somente o papel leitor: cadastro/histórico mock e hidráulica simulada com suas
+origens, desconhecidos explícitos e fatos visíveis até a amostra liberada.
+Atualização manual não importa, simula, inicia worker ou avança o cursor.
+AppTest validado; inspeção visual no navegador não verificada.
+
+Para avançar uma reprodução pausada, usar o controle explícito do CLI e executar
+serve; para congelar o tempo, usar pause antes de interromper o worker. Parar o
+worker sozinho não pausa o relógio. Procedimento completo em
+[REPLAY-POSTGRES.md](../implement/src/persistence/REPLAY-POSTGRES.md).
+Ao encerrar o uso local, parar o Streamlit com Ctrl+C no processo que o iniciou
+e o banco com `.\tools\postgres_dev.ps1 -Action Stop`, após pausar os replays
+ativos que precisem conservar o tempo. O guia não confirma processos em execução.
+
+## 2. Implantação híbrida planejada — não executada
+
+Diagrama, composição e disponibilidade desta seção descrevem a arquitetura
+externa futura. A aplicação local permanece dependente do computador Windows
+onde seus processos estão iniciados; desligá-lo interrompe banco e UI locais.
 
 ```mermaid
 flowchart LR
@@ -35,9 +118,9 @@ Hospeda Web App, PostgreSQL, Caddy, agendador, worker, importação/validação,
 
 Hospeda somente Ollama/Nemotron para interpretação e coordenação conversacional. As ferramentas autorizadas e todos os motores analíticos permanecem no servidor. A API do Ollama não será publicada na internet.
 
-### Disponibilidade com notebook desligado
+### Disponibilidade prevista após implantação externa, com notebook desligado
 
-| Capacidade | Disponível? |
+| Capacidade | Disponibilidade prevista, ainda não verificada |
 |---|---|
 | Web App, banco e consultas | Sim |
 | Agendamento, ingestão e worker | Sim |
@@ -45,7 +128,7 @@ Hospeda somente Ollama/Nemotron para interpretação e coordenação conversacio
 | Planejamento de sensores por formulário | Sim |
 | Interpretação Nemotron e novas interações agênticas | Não |
 
-O painel deve exibir `Assistente temporariamente indisponível` sem bloquear o restante da aplicação. Tarefas já aceitas pelo worker continuam independentes do notebook.
+Na implantação futura, o painel deverá exibir `Assistente temporariamente indisponível` sem bloquear o restante da aplicação. A integração Ollama e esse painel ainda não foram implementados/verificados.
 
 ## 3. Composição tecnológica planejada
 
@@ -63,9 +146,21 @@ O painel deve exibir `Assistente temporariamente indisponível` sem bloquear o r
 | Backup | `pg_dump` e cópia fora da VPS |
 | Assistente | Ollama + Nemotron 3 Nano 4B |
 
-As versões exatas ainda dependem da verificação da stack e devem ser fixadas antes da implementação. Redis, Celery, Kubernetes e uma API FastAPI separada não fazem parte deste desenho sem necessidade comprovada.
+Esta tabela é a composição externa planejada, não o inventário instalado.
+No desenvolvimento local, cliente psql, migrações SQL com hashes e loop Python
+de agendamento/worker atendem ao replay (DEC-019), sem SQLAlchemy/psycopg,
+Alembic ou APScheduler. PostgreSQL 17.11 e Streamlit 1.67.0 têm versões locais
+identificadas; as demais escolhas externas precisam de verificação/pins antes
+de sua implementação. Redis, Celery, Kubernetes e FastAPI separados não fazem
+parte deste desenho sem necessidade comprovada.
 
 ## 4. Fila persistente e processamento
+
+Implementado localmente: replay_jobs, transições com lock, cursor/liberações
+atômicos e worker/agendador explícitos, sem processo iniciado por consulta da
+UI. A fila analítica genérica, heartbeat, treinamento, backup e integração do
+assistente descritos abaixo continuam como planejamento; não são capacidades
+demonstradas pelo worker de replay.
 
 ```mermaid
 sequenceDiagram
@@ -90,14 +185,33 @@ A reivindicação deve ser atômica e breve; a simulação não mantém transaç
 
 ## 5. Persistência e artefatos
 
-PostgreSQL armazena ativos, medições, eventos, alertas, previsões, recomendações, execuções, cenários e metadados. Arquivos `.inp`, modelos treinados e grandes resultados ficam em armazenamento persistente externo ao container, com metadados de localização, versão, hash, origem, data e execução associada no banco.
+No backend local, PostgreSQL armazena preparação hidráulica, amostras/resultados,
+replays, liberações, jobs e migrações. A feature aprovada adiciona datasets e
+registros complementares append-only, separados da hidráulica. Referência `.inp`,
+séries e manifestos permanecem em arquivos identificados por hashes no projeto;
+cluster e segredos ficam fora dele. Não há containers nem modelos treinados
+verificados. Ativos/medições reais, alertas, previsões e recomendações completos
+permanecem parte do desenho futuro.
+
+Na implantação externa planejada, arquivos `.inp`, modelos e grandes resultados
+deverão ficar em armazenamento persistente externo ao container, com metadados
+de localização, versão, hash, origem, data e execução associados no banco.
 
 Não armazenar artefatos essenciais somente no filesystem efêmero de um container nem expor PostgreSQL aos avaliadores. Índices iniciais devem cobrir consultas por sensor, trecho, setor e período; otimizações adicionais dependem de medição.
 
 ## 5.1 Preparação reproduzível da Net3
 
-Esta seção é um procedimento planejado; não constitui evidência de que a Net3
-já esteja disponível ou executada no repositório.
+A Net3 já está disponível, inspecionada e executada localmente. Referência:
+implement/data/reference/net3/Net3.inp, hash
+ea3e825c4fef0b5cba47fb06301bc85253f18b6364dc96c44d9fb492c40faa52.
+Proveniência, licença e manifestos acompanham o arquivo. A preparação possui
+169 instantes horários de uma EPS de 168 h, 97 nós e 119 ligações; oito pressões
+negativas foram preservadas, sem atribuir aceitabilidade operacional ao resultado.
+Coordenadas de desenho não têm CRS geográfico comprovado.
+
+Os passos abaixo orientam nova preparação em diretório novo, sem sobrescrever
+referências/evidências existentes. O armazenamento externo a containers do
+passo 10 é requisito da implantação futura, não ambiente já implantado.
 
 1. Verificar no repositório, no armazenamento persistente e no ambiente de
    execução se existe um arquivo `*.inp`; registrar caminho efetivo, origem e
@@ -137,6 +251,12 @@ telemetria e não recalcula toda a hidráulica a cada atualização da Tela 1.
 
 ## 5.2 Reprodução temporal determinística da Tela 1
 
+O backend local implementa o contrato
+[replay-temporal.md](../contracts/replay-temporal.md): amostra horária, fator 60,
+1 h simulada/60 s reais, consulta-alvo do worker a cada segundo, pausa/retomada
+e conclusão sem loop. A UI complementar da feature consulta esse estado,
+mas não conclui a Tela 1 inteira nem as análises. `analyzed_at` permanece NULL.
+
 A base de referência contém a sequência completa de estados preparados. Os
 dados operacionais disponibilizados contêm somente as amostras até a posição
 atual da reprodução. A separação pode ser lógica por consultas restritas,
@@ -161,11 +281,12 @@ Para cada amostra, separar `instante_relativo_cenario`, `data_hora_simulada`,
 marcadas como demonstração. Repetir a configuração deve produzir a mesma
 sequência; sementes usadas na preparação devem ser registradas.
 
-O agendador identifica o lote devido, registra tarefa idempotente, o worker
-libera a amostra, valida e persiste o processamento, verifica janela mínima,
-executa análises aplicáveis e atualiza o cursor. A interface apenas consulta o
-estado processado. Navegador aberto/fechado não altera velocidade, reinicia o
-relógio ou duplica lotes. A reprodução é compartilhada no servidor.
+O agendador implementado identifica o lote devido e registra job idempotente;
+o worker publica amostras/liberações e atualiza o cursor na mesma transação.
+A interface da feature apenas consulta o estado já liberado. Abrir/fechar o
+navegador não altera a velocidade, reinicia o relógio ou duplica lotes.
+Verificação de janela mínima e execução de detecção/localização/priorização
+continuam pendentes e não são acionadas pelo replay atual.
 
 Pausa, retomada e reinício devem ser operações explícitas. Ao fim da série,
 marcar `concluida`; selecionar outro cenário ou iniciar nova reprodução exige
@@ -173,6 +294,18 @@ novo identificador. Não reiniciar silenciosamente nem contar uma repetição co
 nova observação independente.
 
 ## 5.3 Mock data complementar
+
+Gerador 1.0.0 e dataset v1 aprovados/versionados em 242c79e, incluídos na feature
+ec52038; ainda não incorporados à main. Semente 19019, referência sintética
+2026-11-01T00:00:00+00:00 e hashes/regras no manifesto. São 117 atributos Pipe,
+15 eventos, 15 inspeções, 15 intervenções e 6 sensores acústicos de inventário,
+sem sinal/medição inventados.
+
+Na feature, ComplementaryAdapter valida os cinco JSONs e produz relatório com
+inválidos, órfãos e conflitos preservados. Migração 003 persiste 168 registros
+separadamente; view restrita compara known_at ao instante simulado da amostra
+liberada. AppTest confirma consulta/histórico/Desconhecido sem mutação do cursor.
+Esse recorte não conclui GIS/SCADA completos ou F01/F02/F03 multifonte.
 
 O enriquecimento cadastral permanece separado do `.inp` e inclui somente
 atributos ausentes: material, instalação, idade, profundidade, vazamentos,
@@ -215,7 +348,7 @@ O horizonte de 12 meses da F07 não determina sua frequência. Após reinício, 
 
 4 vCPU e 8 GB de RAM são hipótese inicial para testes da VPS sem Nemotron, não capacidade validada. Devem ser medidos CPU, memória, disco, tempo de simulação, inferência, fila, responsividade e crescimento de logs. O uso de NPU no notebook é hipótese; somente evidência de execução pode confirmar GPU, CPU ou NPU.
 
-## 9. Tarefas por papel de agente
+## 9. Tarefas planejadas por papel — implantação externa
 
 | Papel | Entregas | Dependências | Conclusão |
 |---|---|---|---|

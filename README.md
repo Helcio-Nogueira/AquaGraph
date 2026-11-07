@@ -35,8 +35,15 @@ Todas as decisões, modelos e tarefas do projeto estão documentados e versionad
 │   └── README.md
 ├── contracts/                   # Esquemas e contratos JSON de todas as 13 entidades de domínio
 │   └── README.md
-├── mocks/                       # Especificação do dataset demonstrativo e lacunas deliberadas
+├── mocks/                       # Catálogo; dataset complementar aprovado na feature PND-019
 │   └── README.md
+├── requirements.txt             # Snapshot pinado do ambiente local, incluindo Streamlit
+├── implement/                   # Código, testes, ferramentas e evidências locais
+│   ├── src/                     # Domínio, persistência, preparação hidráulica e replay
+│   ├── tests/
+│   ├── tools/
+│   ├── data/                    # Net3, séries preparadas e manifestos sanitizados
+│   └── reports/                 # Relatórios de entrega e logs versionados
 └── docs/
     ├── produto.md               # Problema, público-alvo, proposta de valor e regras invioláveis
     ├── arquitetura.md           # Monólito modular em camadas, matriz de componentes e segurança
@@ -46,6 +53,7 @@ Todas as decisões, modelos e tarefas do projeto estão documentados e versionad
     ├── pendencias.md            # Registro detalhado de questões abertas e impactos
     ├── roadmap.md               # Sequência das Etapas A (MVP), B (WNTR) e C (Dados Reais)
     ├── coordenacao-agentes.md   # Coordenação de tarefas, isolamento e consumo
+    ├── implantacao.md           # Operação local verificada e implantação externa planejada
     ├── requirements.md          # Registro formal de requisitos funcionais (RF) e não-funcionais (RNF)
     └── specs/                   # Especificações de Features com spec.md, plan.md e tasks.md
         ├── F01-integracao-dados/
@@ -56,7 +64,8 @@ Todas as decisões, modelos e tarefas do projeto estão documentados e versionad
         ├── F06-avaliacao-sensores/
         ├── F07-priorizacao-manutencao/
         ├── F08-registro-campo/
-        └── F09-assistente-ia/
+        ├── F09-assistente-ia/
+        └── F10-deteccao-localizacao/
 ```
 
 ---
@@ -68,20 +77,80 @@ Todas as decisões, modelos e tarefas do projeto estão documentados e versionad
 - **Topologia de Redes:** networkx 3.7
 - **Computação Numérica e Séries:** numpy 2.5.4, pandas 3.1.0, scipy 1.18.1
 - **Visualização Base:** matplotlib 3.11.2
-- **Interface / Frontend:** Web App em Python com **Streamlit** (DEC-005)
-- **Assistente de IA Local:** **Ollama** executando **Nemotron 3 Nano 4B** (DEC-010)
+- **Banco local:** PostgreSQL 17.11, `aquagraph_dev` em `127.0.0.1:55432`; cliente `psql` existente, sem driver Python adicional.
+- **Interface / Frontend:** **Streamlit 1.67.0**, instalado e validado com AppTest na feature de integração (DEC-005/021).
+- **Assistente de IA Local:** **Ollama + Nemotron 3 Nano 4B**, escolha aprovada (DEC-010); integração e disponibilidade não verificadas.
+
+[requirements.txt](requirements.txt) registra 44 dependências diretas/transitivas
+com versões exatas do ambiente local, incluindo a stack científica e o Streamlit.
+É um snapshot de versões, sem hashes de distribuição ou garantia de portabilidade
+para a VPS. Não substitui a preparação do PostgreSQL nem a validação do ambiente.
 
 ---
 
-## 4. Estado Verificado e Próxima Etapa
+## 4. Estado verificado em 2026-11-07
 
-A estrutura SDD e os contratos estão documentados, mas a implementação e a implantação ainda **não estão verificadas**. Na auditoria de 2026-10-30, não foram encontrados diretórios `src/` ou `tests/` rastreados, datasets concretos em `mocks/` nem arquivo `.inp` da Net3 no repositório. Portanto, as funcionalidades e a implantação híbrida estão classificadas como especificadas ou planejadas, não como implementadas.
+O projeto já possui código e testes em `implement/`, referência Net3 identificada,
+séries hidráulicas preparadas e replay persistente validado no PostgreSQL local.
+As conclusões de ausência de código/INP da auditoria inicial são históricas.
 
-O ponto de partida recomendado é a funcionalidade **`F01: Integrar e normalizar dados demonstrativos`**, tarefa `T01-01`, após a consolidação dos contratos e a criação dos primeiros testes executáveis. Consulte o [relatório de auditoria](docs/auditoria.md) para o estado detalhado e as limitações da evidência.
+O estado do projeto e o conteúdo da `main` são distintos: esta atualização
+documental parte de `main/bc7135c` e **não incorpora a feature de integração**.
 
-O fluxo de distribuição e integração de tarefas está descrito em
-[docs/coordenacao-agentes.md](docs/coordenacao-agentes.md). A primeira rodada
-tem somente T01-01 pronta; não há paralelismo seguro adicional enquanto os
-modelos e os mocks concretos não existirem.
+| Entrega | Estado e localização |
+|---|---|
+| T01-01/T01-09 | Modelos de domínio e DataStore implementados na main |
+| Net3 e séries preparadas | Na main: 97 nós, 119 ligações, 169 instantes; 16.393 resultados nodais e 20.111 de ligações |
+| Replay PostgreSQL | Na main: migrações 001/002, importação idempotente, worker/agendador e leitor restrito; evidência de 43 testes com PostgreSQL real, zero ignorados |
+| PND-019 | Gerador/dataset aprovados no commit 242c79e; incluídos na feature, ainda não incorporados à main |
+| Integração complementar F01/PostgreSQL/UI | Aprovada e commitada em ec52038, branch feature/f01-integracao-mocks-postgresql-ui; migração 003, 168 registros/117 tubulações e UI de consulta; 59 testes com PostgreSQL/AppTest, zero ignorados |
+| Implantação externa | Planejada; VPS, domínio, TLS, rede privada e backups não executados/validados |
 
-O desenho de implantação e operação está em [docs/implantacao.md](docs/implantacao.md). Provedor, domínio, data de início, backups e capacidade permanecem pendentes.
+Evidência disponível na main: [manifesto schema 2](implement/data/environment/replay-postgres-validation-schema-v2.json)
+e [relatório do replay](implement/reports/replay-postgresql-pnd017.md). A evidência
+da feature é `implement/data/environment/integration-mocks-postgres-validation.json`,
+com relatório `implement/reports/integration-mocks-postgresql.md`, ambos no commit
+ec52038. Ali, a prova real registrou 3600 s simulados em 61,443276 s reais;
+fatos futuros permaneceram ocultos e rerun da UI não avançou o cursor.
+Esses testes são execuções registradas, não novas execuções desta atualização.
+
+Permanecem pendentes GIS/SCADA completos, mapa com CRS comprovado, timeline SCADA,
+controles visuais do relógio, Tela 2, elegibilidade/calibração F07/F10 e inspeção
+visual no navegador. F01/F02/F03 completas e operação real de concessionária
+não foram demonstradas. A UI existente é de consulta, não de controle da rede.
+
+Próximo passo de versionamento: a coordenação incorporar a feature aprovada à
+main. Provedor, domínio, data de início, backups e capacidade da VPS dependem
+das decisões PND-012–014. Consulte o [guia de operação/implantação](docs/implantacao.md),
+os [contratos de replay](contracts/replay-temporal.md) e o
+[fluxo de coordenação](docs/coordenacao-agentes.md).
+
+## 5. Operação local
+
+Pré-requisitos: Windows, Python 3.12 no venv e instância PostgreSQL local já
+preparada conforme [POSTGRES-DEV.md](implement/tools/POSTGRES-DEV.md).
+Instalação dos pacotes, quando necessária, a partir da raiz:
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m pip check
+```
+
+As ferramentas do replay na main são executadas em `implement`. O procedimento
+de importação, criação de ID novo, controle e consulta está em
+[REPLAY-POSTGRES.md](implement/src/persistence/REPLAY-POSTGRES.md).
+O relógio usa 1 h simulada/60 s reais; consulta não inicia ou avança o replay.
+
+A UI requer os arquivos do commit ec52038, ainda ausentes nesta main. Na feature
+aprovada (ou após sua incorporação), em `implement`:
+
+```powershell
+# PostgreSQL e schema preparados conforme docs/implantacao.md.
+# Usar um ID novo: o comando não substitui uma reprodução existente.
+..\.venv\Scripts\python.exe -B tools/prepare_integration_demo.py minha-integracao-nova
+..\.venv\Scripts\python.exe -B -m streamlit run src/ui/app.py --server.headless=true --server.address=127.0.0.1 --server.port=8501 --browser.gatherUsageStats=false
+```
+
+Abrir `http://127.0.0.1:8501` e selecionar a reprodução criada. A demonstração
+fica pausada no cursor 0; atualização da página apenas consulta os dados.
+Endereço local não representa serviço público ou disponibilidade contínua.
