@@ -1,5 +1,11 @@
 # Entrega — backend PostgreSQL de replay Net3
 
+> Histórico das entregas anteriores: as contagens de 37, 38 e 41 testes e o
+> schema 1 abaixo descrevem execuções antigas. A revalidação com 43 testes e
+> schema 2 está registrada ao final deste relatório e é a evidência vigente.
+> O resumo atual é `data/environment/replay-postgres-final-tests.json`;
+> os logs antigos permanecem preservados com seus hashes originais.
+
 ### Tarefas Concluídas
 
 - PND-017: tabelas aplicadas, importação completa, cursor/liberação transacionais, consultas restritas, worker e agendador persistentes. Validado no PostgreSQL real local; em revisão antes do fechamento administrativo.
@@ -145,3 +151,83 @@ Tentativas iniciais: .venv sem elevação não acessou o interpretador fora da
 sandbox (`No Python at ...`); com elevação na raiz, discovery falhou com oito
 erros `ModuleNotFoundError: No module named 'src'`. Resolvidos executando com
 acesso ao interpretador instalado e diretório implement. Nenhum runtime alterado.
+
+## Revalidação das evidências — 2026-11-07 (vigente)
+
+### Tarefas Concluídas
+
+- PND-017: corrigidos os dois achados documentais da revisão. Gerador de
+  evidências passa a consultar todas as migrações, conferir seus hashes com
+  os arquivos locais, registrar a última versão e exigir a constraint validada.
+- Continuação da mesma tarefa na branch
+  feature/replay-postgresql-importacao-worker-consultas-restritas, base inicial
+  a6ba579af6476abac14308fe9ae88c033aa9ea79, árvore inicialmente limpa.
+  PND-019 permanece aberta; nenhum mock complementar implementado nesta rodada.
+
+### Arquivos Alterados
+
+- `C:\Users\helci\OneDrive\Documentos\Mackenzie\Desafio Sonda Documentos\MVP\MVP - versão III\contracts\replay-temporal.md`
+- `C:\Users\helci\OneDrive\Documentos\Mackenzie\Desafio Sonda Documentos\MVP\MVP - versão III\docs\auditoria.md`
+- `C:\Users\helci\OneDrive\Documentos\Mackenzie\Desafio Sonda Documentos\MVP\MVP - versão III\docs\decisoes.md`
+- `C:\Users\helci\OneDrive\Documentos\Mackenzie\Desafio Sonda Documentos\MVP\MVP - versão III\docs\pendencias.md`
+- `C:\Users\helci\OneDrive\Documentos\Mackenzie\Desafio Sonda Documentos\MVP\MVP - versão III\implement\data\environment\replay-postgres-final-tests.json`
+- `C:\Users\helci\OneDrive\Documentos\Mackenzie\Desafio Sonda Documentos\MVP\MVP - versão III\implement\data\environment\replay-postgres-validation-fixed-rate.json`
+- `C:\Users\helci\OneDrive\Documentos\Mackenzie\Desafio Sonda Documentos\MVP\MVP - versão III\implement\data\environment\replay-postgres-validation.json`
+- `C:\Users\helci\OneDrive\Documentos\Mackenzie\Desafio Sonda Documentos\MVP\MVP - versão III\implement\data\environment\replay-postgres-validation-schema-v2.json` (novo)
+- `C:\Users\helci\OneDrive\Documentos\Mackenzie\Desafio Sonda Documentos\MVP\MVP - versão III\implement\reports\.gitignore`
+- `C:\Users\helci\OneDrive\Documentos\Mackenzie\Desafio Sonda Documentos\MVP\MVP - versão III\implement\reports\replay-postgres-schema-v2-tests.log` (novo)
+- `C:\Users\helci\OneDrive\Documentos\Mackenzie\Desafio Sonda Documentos\MVP\MVP - versão III\implement\reports\replay-postgresql-pnd017.md`
+- `C:\Users\helci\OneDrive\Documentos\Mackenzie\Desafio Sonda Documentos\MVP\MVP - versão III\implement\tools\verify_replay_postgres.py`
+
+### Critérios Verificados e Evidências
+
+- Nova evidência `data/environment/replay-postgres-validation-schema-v2.json`:
+  status passed; 43 testes, zero falhas/erros/ignores; schema.version 2.
+- Migrações 001 e 002 registradas com applied_at e hashes conferidos. Hash 002:
+  2bc4e278e774eb9116c0ffcddc27504da9f0488a5654add91b22d9854b6e0101.
+  Constraint hydraulic_link_velocity_required com validated true e definição
+  obtida diretamente de pg_constraint. Teste real rejeitou NULL em Pipe/Valve
+  e comprovou rollback; 338 velocidades desconhecidas de bombas preservadas.
+- Prova nova: 3600 s simulados em 61,328325 s reais, 97 nós/119 ligações,
+  amostra futura oculta, reprodução pausada no cursor 1, sem falhas de jobs.
+- Resumo final regenerado apontando ao novo log. Manifestos anteriores
+  identificados como historical_schema_v1 e superseded_by; números, timestamps
+  e hashes originais não foram convertidos em resultados da execução atual.
+  Logs antigos preservados. DEC-019, auditoria, pendências e referência de
+  evidências do contrato sincronizadas; não há mudança de comportamento contratual.
+
+### Testes Executados e Resultado
+
+Comandos em `implement` (instância local aquagraph_dev):
+
+- `.\tools\postgres_dev.ps1 -Action Start`: passou, `PostgreSQL iniciado.`
+- `..\.venv\Scripts\python.exe -B tools/replay_db.py apply`: passou,
+  schema_version 2, already_applied true, hash 002 acima.
+- `..\.venv\Scripts\python.exe -B tools/verify_replay_postgres.py --output data/environment/replay-postgres-validation-schema-v2.json --test-log reports/replay-postgres-schema-v2-tests.log`:
+  passou. O verificador habilita AQUAGRAPH_POSTGRES_TESTS=1 e restaura o
+  ambiente ao final. Log: `Ran 43 tests in 25.506s`, `OK`; manifesto passed.
+  SHA-256 do log: b8cd90c54e10c0e49d7ae65a6bad458755d9e6ccd25c03f572563cb03b739834.
+- `.\tools\postgres_dev.ps1 -Action Stop`: passou, `server stopped`.
+
+Verificações finais na raiz: `git diff --check` passou (código 0; avisos
+LF/CRLF apenas). Verificação PowerShell dos JSONs, SHA-256 do novo log,
+resumo de 43 testes/schema 2 e comparação de todas as propriedades originais
+dos manifestos históricos passou: `PASS: 43 testes/0 falhas/0 erros/0 skips;
+schema 2; constraint validada; hashes e resumos consistentes; valores históricos
+preservados.` Diff completo e novos artefatos inspecionados; novo log liberado
+pela exceção local em reports/.gitignore, sem ampliar regras globais.
+
+### Limitações e Pendências
+
+- Validação local, sem UI/E2E das telas, implantação externa ou telemetria real.
+  Instalação do schema do zero não repetida; aplicação idempotente do schema 2
+  existente validada. PND-017 segue em revisão para integração formal.
+- Consulta inicial de Status foi negada pela sandbox; início, aplicação,
+  validação e parada foram executados após aprovação de acesso ao ambiente local.
+- Sem commit, merge ou push. Banco deixado parado, registros de teste preservados.
+
+### Mudanças de Contrato ou Decisões Necessárias
+
+- Nenhuma mudança de contrato de dados, dependência ou código do produto.
+  Alteração restrita ao gerador de evidências, manifestos e documentação.
+- Revisão das evidências corrigidas necessária antes do versionamento/integração.

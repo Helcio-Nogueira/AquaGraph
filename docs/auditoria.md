@@ -117,13 +117,13 @@ registradas na seção 6 somente no limite do backend de desenvolvimento. Não
 declara telas integradas, implantação externa ou operação de concessionária.
 
 - Base: main, commit 0e6d380da903f6097e63de4f22bd4175d41b8e82, estado inicial limpo. Branch: feature/replay-postgresql-importacao-worker-consultas-restritas.
-- Migração 001 aplicada atomicamente no aquagraph_dev; hash 0c8d9bc5786c1e248d2088628005fdcb165c8e2a83a23ec0fdcb72ebb5244517.
+- Schema versão 2 no aquagraph_dev, revalidado em 2026-11-07. Migração 001 preservada, hash 0c8d9bc5786c1e248d2088628005fdcb165c8e2a83a23ec0fdcb72ebb5244517; migração 002, hash 2bc4e278e774eb9116c0ffcddc27504da9f0488a5654add91b22d9854b6e0101. Hashes conferidos com o banco; constraint de velocidade validada.
 - Importação: 169 amostras, 16.393 linhas nodais, 20.111 de ligações. Repetição idempotente; erros revertem importação integral. Referência Net3 e arquivos preparados não foram modificados.
 - Segurança: papéis sem superuser/createdb/createrole; leitor somente em views temporais. Acesso direto à referência e funções de controle negado. Credenciais novas somente no pgpass local privado.
 - Concorrência/atomicidade: bloqueios no replay, SKIP LOCKED para jobs e chaves únicas; workers concorrentes não duplicam. Falha durante publicação e interrupção real de conexão de teste reverteram cursor/liberações.
 - Agenda/worker: processo explícito independente do navegador/LLM, consulta-alvo de 1 s compensada pelo tempo de SQL, sem WNTR no loop. Pausa/retomada, fim sem loop e reconexão conservando cursor testados.
-- Evidência final: [manifesto](../implement/data/environment/replay-postgres-validation-fixed-rate.json) e [log](../implement/reports/replay-postgres-fixed-rate-tests.log). 38 testes na prova de relógio real; suíte final com 41 testes, zero falhas/erros/ignores. Ver também implement/data/environment/replay-postgres-final-tests.json e implement/reports/replay-postgres-final-tests.log.
-- Prova real: amostra horária seguinte liberada em 60,465618 s reais; 97 nós/119 ligações na leitura; amostra seguinte continuou oculta. Reprodução de prova pausada com cursor 1; worker/agendador de prova encerrados.
-- Evidência inicial de 37 testes e prova de 60,610186 s preservada separadamente, anterior ao ajuste da cadência-alvo. A evidência final acima corresponde ao código entregue.
+- Evidência vigente: [manifesto schema 2](../implement/data/environment/replay-postgres-validation-schema-v2.json) e [log](../implement/reports/replay-postgres-schema-v2-tests.log). 43 testes com PostgreSQL real, zero falhas/erros/ignores. Resumo: implement/data/environment/replay-postgres-final-tests.json.
+- Prova real atual: amostra horária seguinte liberada em 61,328325 s reais; 97 nós/119 ligações na leitura; amostra seguinte continuou oculta. Reprodução de prova pausada com cursor 1; worker/agendador encerrados e PostgreSQL parado.
+- Evidências anteriores de 37/38/41 testes preservadas como históricas de schema 1, com seus tempos/contagens e logs originais. Não comprovam a migração 002.
 - Pendências remanescentes: UI/E2E das telas, implantação externa/serviço automático, medições reais e análises F07/F10. analyzed_at permanece NULL.
 - PND-017 passa a em revisão, tecnicamente atendida no desenvolvimento local. Nenhum commit, merge ou push foi executado nesta implementação.

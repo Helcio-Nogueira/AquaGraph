@@ -78,5 +78,8 @@
     "Worker/agendador de prova encerrados; reprodução pausada, dados persistidos."
   ],
   "finished_at_utc": "2026-11-02T00:29:17.590874+00:00",
-  "test_log_sha256": "0d2ec18fa80210f9c57bc478d864b709bedfeb5540d8d304e21ea890764b37ff"
+  "test_log_sha256": "0d2ec18fa80210f9c57bc478d864b709bedfeb5540d8d304e21ea890764b37ff",
+  "evidence_scope": "historical_schema_v1",
+  "superseded_by": "data/environment/replay-postgres-validation-schema-v2.json",
+  "historical_note": "Execução histórica anterior à migração 002; valores e hash do log originais preservados."
 }

@@ -83,7 +83,7 @@ isolados não substituem banco, agendador, worker ou controle de acesso.
    rejeitar importação parcial ou preparação com status diferente de passed.
 
 O esquema foi aplicado e validado no PostgreSQL local aquagraph_dev pela migração
-001_replay.sql, com papéis separados, importação das séries, agendador, worker e
+001_replay.sql e 002_link_velocity.sql (schema versão 2), com papéis separados, importação das séries, agendador, worker e
 consultas restritas. O escopo de backend da PND-017 está implementado e aguarda
 revisão/versionamento. Isso não declara UI integrada, implantação externa,
 telemetria real ou serviço automático instalado.
@@ -154,7 +154,10 @@ da consulta, sincronizada com seus clientes Python, CLI e testes.
 - Nenhum serviço automático de Windows, UI, VPS ou integração com concessionária
   foi criado. Credenciais e cluster continuam fora do repositório/OneDrive.
 - A validação real de referência é registrada em
-  implement/data/environment/replay-postgres-validation-fixed-rate.json:
-  41 testes na suíte final, sem falhas/ignores, 169/16.393/20.111 registros no banco e prova
-  de uma hora simulada liberada após 60,465618 s reais, sem acesso à amostra futura.
+  implement/data/environment/replay-postgres-validation-schema-v2.json (2026-11-07):
+  43 testes na suíte final, sem falhas/erros/ignores, schema 2 com hashes das
+  migrações 001/002 conferidos e constraint de velocidade validada;
+  169/16.393/20.111 registros no banco e prova de uma hora simulada liberada
+  após 61,328325 s reais, sem acesso à amostra futura. Manifestos anteriores
+  de schema 1 são históricos e não comprovam o estado atual.
   A latência do processo/SQL pode atrasar a liberação, nunca autoriza antecipá-la.

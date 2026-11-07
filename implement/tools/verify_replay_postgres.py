@@ -98,7 +98,17 @@ def main():
             f"'node_rows',(SELECT count(*) FROM aq_private.hydraulic_node_results WHERE preparation_id={p}),"
             f"'link_rows',(SELECT count(*) FROM aq_private.hydraulic_link_results WHERE preparation_id={p}),"
             f"'negative_pressures',(SELECT count(*) FROM aq_private.hydraulic_node_results WHERE preparation_id={p} AND pressure_mca<0))")
-        evidence["schema"] = admin.query("(SELECT to_jsonb(m) FROM aq_private.schema_migrations m WHERE version=1)")
+        evidence["migrations"] = admin.query("(SELECT jsonb_agg(to_jsonb(m) ORDER BY version) FROM aq_private.schema_migrations m)")
+        expected_migrations = []
+        for version, name in ((1, "001_replay.sql"), (2, "002_link_velocity.sql")):
+            sql = (ROOT / "src/persistence/sql" / name).read_text(encoding="utf-8")
+            expected_migrations.append((version, hashlib.sha256(sql.encode("utf-8")).hexdigest()))
+        if [(m["version"], m["sha256"]) for m in evidence["migrations"] or []] != expected_migrations:
+            raise ValueError("Versões/hashes das migrações aplicadas divergem dos arquivos atuais")
+        evidence["schema"] = evidence["migrations"][-1]
+        evidence["velocity_constraint"] = admin.query("(SELECT jsonb_build_object('name',conname,'validated',convalidated,'definition',pg_get_constraintdef(oid)) FROM pg_constraint WHERE conrelid='aq_private.hydraulic_link_results'::regclass AND conname='hydraulic_link_velocity_required')")
+        if not evidence["velocity_constraint"] or not evidence["velocity_constraint"]["validated"]:
+            raise ValueError("Constraint de velocidade ausente ou não validada")
         evidence["roles"] = admin.query("(SELECT jsonb_agg(jsonb_build_object('role',rolname,'superuser',rolsuper,'createdb',rolcreatedb,'createrole',rolcreaterole)) FROM pg_roles WHERE rolname IN ('aquagraph_preparer','aquagraph_worker','aquagraph_scheduler','aquagraph_reader'))")
         evidence["source_manifest_sha256"] = hashlib.sha256(manifest_path.read_bytes()).hexdigest()
         evidence["network_sha256"] = manifest["network_sha256"]
