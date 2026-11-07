@@ -28,16 +28,16 @@ Este registro mapeia formalmente todas as incertezas, decisões dependentes de a
 | **PND-007** | Escopo e viabilidade de modelagem de sensores acústicos | **Baixo:** acústica requer modelo complementar não nativo do EPANET | Equipe Técnica | Manter fora do MVP (Etapa A/B) e tratar no roadmap futuro | **Postergar para Etapa C** |
 | **PND-008** | Formalização do horizonte temporal e evento de falha para ML | **Baixo:** especificação do target e split temporal do modelo | Helcio Nogueira | Definição de evento, horizonte e ausência de data leakage | **RESOLVIDA (Evento: rompimento com reparo; Horizonte: 12 meses; Split temporal — DEC-008)** |
 | **PND-009** | Seleção de modelo e infraestrutura para Assistente de IA Local (Camada 5) | **Médio:** (não bloqueia MVP; afeta o incremento F09) | Helcio Nogueira | Escolha de runtime local e modelo balanceado em footprint | **RESOLVIDA (Ollama local com Nemotron 3 Nano 4B — DEC-010)** |
-| **PND-010** | Disponibilização e inspeção do arquivo Net3 `.inp` | **Alto:** bloqueia a execução e a evidência do experimento hidráulico Net3 | Equipe Técnica / Helcio | Fornecer o arquivo, origem, licença/uso permitido e referência de versão/hash | **RESOLVIDA tecnicamente em 2026-11-01 — obtenção/inspeção aprovadas; versionamento pendente** |
+| **PND-010** | Disponibilização e inspeção do arquivo Net3 `.inp` | **Alto:** bloqueia a execução e a evidência do experimento hidráulico Net3 | Equipe Técnica / Helcio | Fornecer o arquivo, origem, licença/uso permitido e referência de versão/hash | **RESOLVIDA — obtenção/inspeção aprovadas e referência versionada** |
 | **PND-011** | Elegibilidade da base temporal para treinar e avaliar F07 | **Alto:** impede declarar propensão de falha calibrada em 12 meses | Helcio Nogueira / Equipe Técnica | Histórico com ativos sem falha, períodos de observação e eventos datados; registrar decisão sobre dependência `scikit-learn` | **Aberta — não bloqueia contratos e testes de estrutura** |
 | **PND-012** | Provedor, plano, domínio e data de início da VPS | **Alto:** bloqueia implantação externa e início do mês de avaliação | Helcio Nogueira | Definir provedor, orçamento por pelo menos um mês, domínio, data e capacidade inicial | **Aberta — DEC-013** |
 | **PND-013** | RPO/RTO, retenção e destino externo dos backups | **Alto:** afeta recuperação de dados e artefatos | Equipe Técnica / Helcio | Definir metas, destino, retenção e executar teste de restauração | **Aberta — DEC-013** |
 | **PND-014** | Capacidade real da VPS e do endpoint Ollama privado | **Médio:** pode limitar filas, simulações e interação agêntica | Equipe Técnica | Medir CPU, RAM, disco, latência, timeout e acelerador efetivo | **Aberta — não bloqueia desenho documental** |
 | **PND-015** | Valores de incerteza_cadastral em AvaliacaoPrioridade | **Alto:** enum obrigatório indefinido bloqueava conformidade integral do modelo | Helcio Nogueira | Aprovar valores e semântica, sem redução automática da prioridade preventiva | **RESOLVIDA em 2026-10-31 — DEC-014: baixa, media, alta, indeterminada** |
-| **PND-016** | Obtenção e inspeção do arquivo Net3 `.inp` | **Alto:** bloqueia preparação da base fixa e a reprodução da Tela 1 | Equipe Técnica / Helcio | Seguir procedimento de `docs/implantacao.md`, registrar origem, hash, licença, unidades e contagens observadas | **RESOLVIDA tecnicamente em 2026-11-01 — evidência Net3 aprovada; adaptador/replay não implementados** |
-| **PND-017** | Esquema de referência completa versus amostras liberadas | **Alto:** evita acesso a dados futuros pelos detectores | Dados e Integração / Simulação | Definir tabelas/consultas restritas, cursor, idempotência e política de reinício | **Em revisão — persistência, importação, consultas restritas e worker/agendador validados no PostgreSQL local; DEC-019** |
-| **PND-018** | Configuração do relógio de demonstração | **Médio:** define relação entre tempo real, simulado e frequência de consulta | Especificação e Produto | Aprovar passo, frequência, aceleração, pausa, retomada e fim da série | **RESOLVIDA quanto à configuração — DEC-017; backend local validado, integração visual pendente** |
-| **PND-019** | Gerador e dataset de mock data complementar | **Médio:** evita dados sintéticos incoerentes ou mutáveis | Dados e Integração / Validação | Definir regras, faixas, semente, versão e data de referência | **Em revisão — gerador e dataset v1 implementados; DEC-020** |
+| **PND-016** | Obtenção e inspeção do arquivo Net3 `.inp` | **Alto:** bloqueia preparação da base fixa e a reprodução da Tela 1 | Equipe Técnica / Helcio | Seguir procedimento de `docs/implantacao.md`, registrar origem, hash, licença, unidades e contagens observadas | **RESOLVIDA — referência Net3 versionada, séries preparadas e replay local implementado** |
+| **PND-017** | Esquema de referência completa versus amostras liberadas | **Alto:** evita acesso a dados futuros pelos detectores | Dados e Integração / Simulação | Definir tabelas/consultas restritas, cursor, idempotência e política de reinício | **Backend validado; extensão complementar em revisão — schema 3 e consulta UI restrita; DEC-019/021** |
+| **PND-018** | Configuração do relógio de demonstração | **Médio:** define relação entre tempo real, simulado e frequência de consulta | Especificação e Produto | Aprovar passo, frequência, aceleração, pausa, retomada e fim da série | **RESOLVIDA quanto à configuração — DEC-017; consulta visual implementada, controles visuais do relógio pendentes** |
+| **PND-019** | Gerador e dataset de mock data complementar | **Médio:** evita dados sintéticos incoerentes ou mutáveis | Dados e Integração / Validação | Definir regras, faixas, semente, versão e data de referência | **Gerador/dataset aprovados e versionados; integração complementar F01/PostgreSQL/UI implementada/em revisão — DEC-020/021** |
 
 ---
 
@@ -68,7 +68,7 @@ Este registro mapeia formalmente todas as incertezas, decisões dependentes de a
 - **Resolução:** PO aprovou em 2026-10-31 os valores baixa, media, alta e indeterminada, definidos no contrato 2.13. Campo obrigatório, não nulável, sem padrão ou conversão silenciosa.
 - **Governança:** A incerteza não reduz automaticamente a prioridade preventiva. A decisão não define limiares ou fórmula F07 e não resolve a elegibilidade temporal da PND-011.
 
-### PND-010 e PND-016: Obtenção e inspeção da Net3 (Resolução técnica aprovada)
+### PND-010 e PND-016: Obtenção e inspeção da Net3 (histórico da aprovação técnica)
 - **Data:** 2026-11-01.
 - **Aprovação registrada:** O Product Owner confirmou nesta sessão que a obtenção e validação da Net3 estão aprovadas como evidência técnica. A aprovação não declara integração operacional nem replay implementado.
 - **Artefato:** [Net3.inp](../implement/data/reference/net3/Net3.inp), copiado da biblioteca do WNTR 1.5.0 já instalado, preservado byte a byte e conferido contra o RECORD da distribuição.
@@ -87,16 +87,24 @@ Este registro mapeia formalmente todas as incertezas, decisões dependentes de a
 - **Núcleo TNET3-04 (parcial):** Relógio imutável isolado, com fator 60 e controle de consultas futuras testados em memória. Não substitui integração PostgreSQL nem comprova CA-019 integral.
 - **Verificação:** 22 testes Python aprovados; ambiente PostgreSQL local aprovado separadamente. Dados preparados ainda não foram importados para o banco.
 
-### PND-017: Implementação persistente validada — em revisão
+### PND-017: Implementação persistente validada (histórico schema 2)
 - **Incremento:** Tabelas e funções aplicadas no aquagraph_dev local; importação integral de 169 amostras, 16.393 linhas nodais e 20.111 de ligações, com hashes/unidades e oito pressões negativas preservados.
 - **Atendido no backend:** Cursor/liberações transacionais, PKs/FKs, importação idempotente, consultas por papéis restritos, fila persistente, worker e agendador independentes de navegador.
 - **Evidências atualizadas em 2026-11-07:** 43 testes com PostgreSQL real, sem falhas/erros/ignores; schema versão 2, hashes das migrações 001/002 conferidos e constraint de velocidade validada. Interrupção real de conexão fez rollback e retentativa segura; prova de relógio real liberou 3600 s simulados em 61,328325 s reais, sem liberar a amostra futura.
-- **Referências:** DEC-019, contracts/replay-temporal.md (adendo 1.1), implement/data/environment/replay-postgres-validation-schema-v2.json e implement/reports/replay-postgres-schema-v2-tests.log. Manifestos anteriores identificados como históricos de schema 1; PND-019 permanece aberta.
+- **Referências desta etapa histórica:** DEC-019, contracts/replay-temporal.md (adendo 1.1), implement/data/environment/replay-postgres-validation-schema-v2.json e implement/reports/replay-postgres-schema-v2-tests.log. Estado vigente: integração complementar schema 3 descrita abaixo.
 - **Revisão:** A implementação desta pendência está tecnicamente atendida no desenvolvimento local; aguarda revisão e integração antes do encerramento formal pela coordenação.
 - **Fora da evidência:** Integração visual das telas, serviço automático/implantação externa, telemetria real e execução de análises F07/F10. A reprodução de prova foi pausada e o serviço de prova encerrado.
 
-### PND-019: Mocks complementares implementados — em revisão
+### PND-019: Mocks complementares (histórico da entrega do gerador/dataset)
 
 - **Entrega:** Gerador 1.0.0 e dataset auxiliar em mocks/net3-complementar/v1; semente 19019, referência 2026-11-01T00:00:00+00:00, regras/faixas/hashes no manifesto. 117 tubulações, 15 eventos, 15 inspeções, 15 intervenções e 6 sensores acústicos de inventário.
 - **Validação:** Sete testes direcionados aprovados: reprodução byte a byte, hash Net3 preservado, IDs e vínculos, cronologia, desconhecidos, filtro temporal, recusa de sobrescrita e de referência adulterada. Ver implement/reports/pnd019-mocks-complementares.md.
 - **Limites:** Sem importação F01/PostgreSQL, GIS/CRS inventado, leituras acústicas, calibração F07/F10 ou telemetria real. Sem dependências ou contratos canônicos novos. Revisão/integração pendentes antes do fechamento formal; PND-011 continua aberta. Menções anteriores à PND-019 aberta descrevem as etapas históricas.
+
+### Estado vigente: integração complementar F01/PostgreSQL/UI — em revisão
+
+- **Entregue:** PND-019 aprovada/versionada em 242c79e; adaptador complementar, serviços de ingestão/consulta, migração 003 e UI Streamlit implementados nesta branch. 168 registros importados: 117 atributos, 15 eventos, 15 inspeções, 15 intervenções e 6 sensores de inventário.
+- **Verificado:** Schema 3, hashes, idempotência, rollback, papéis restritos, referência imutável e ocultação de fatos futuros. AppTest valida Desconhecido, histórico e rerun sem avanço do cursor. Suíte com PostgreSQL habilitado: 59 aprovados, zero ignorados. Prova real: 3600 s simulados em 61,443276 s reais.
+- **Referências:** DEC-021, contracts/integracao-mocks.md, implement/data/environment/integration-mocks-postgres-validation.json, implement/reports/integration-mocks-postgres-tests.log e relatório implement/reports/integration-mocks-postgresql.md.
+- **Pendente:** Adaptadores GIS/SCADA completos, mapa/CRS comprovado, timeline SCADA, controles visuais do relógio, Tela 2, implantação externa e elegibilidade/calibração F07/F10. Inspeção visual no navegador não verificada; sem alegação de validação operacional.
+- **Revisão:** Correção documental solicitada após revisão técnica; requer nova revisão antes de integrar/versionar a entrega. As ausências registradas nas subseções históricas não descrevem o estado desta integração.

@@ -1,27 +1,60 @@
 # F01 — Plano de Implementação: Integrar e Normalizar Dados Demonstrativos
 
+## Estado vigente — integração complementar (2026-11-07, em revisão)
+
+Recorte implementado de T01-04/06/07/08/10 e T03-01/02/03/05, conforme
+[`contracts/integracao-mocks.md`](../../../contracts/integracao-mocks.md).
+Não conclui integralmente essas tarefas nem F01/F02/F03 para todas as fontes.
+
+- Entrada concreta: os cinco JSONs PND-019 e a referência Net3 com proveniência.
+- `ComplementaryAdapter.load` retorna o DTO auxiliar IntegratedDataset: valida
+  hashes/contagens, datas UTC, cronologia, dataclasses de manutenção e vínculos;
+  preserva rejeitados, conflitos e registros sem vínculo no relatório.
+- `prepare_complementary`/`import_complementary`, em integration_service.py,
+  orquestram a ingestão idempotente no PostgreSQL real. Migração 003: tabelas
+  complementares append-only e view restrita por replay/preparação/amostra.
+- `NetworkQueryService` e `pipe_detail` compõem cadastro/histórico mock e
+  hidráulica simulada liberada. UI Streamlit em implement/src/ui/app.py usa
+  somente consultas pelo papel leitor; atualizar não avança o relógio.
+- 168 registros importados, 117 tubulações; 9 testes novos e suíte completa com
+  59 aprovados, zero ignorados. AppTest aprovado; inspeção visual no navegador
+  não verificada. Manifesto e relatório:
+  [`integration-mocks-postgres-validation.json`](../../../implement/data/environment/integration-mocks-postgres-validation.json),
+  [`integration-mocks-postgresql.md`](../../../implement/reports/integration-mocks-postgresql.md).
+- Pendentes: GIS/SCADA completos, mapa com CRS comprovado, timeline SCADA,
+  controles visuais do relógio e funcionalidades completas das duas telas.
+  O DTO auxiliar não exige geometria fictícia nem altera modelos canônicos.
+
 ## Componentes Afetados
 
 | Componente | Status | Descrição |
 |---|---|---|
-| `DataIntegrationService` | **Novo** | Orquestrador do processo de carga, normalização, mapeamento e detecção de conflitos |
-| `GISAdapter` | **Novo** | Adaptador para leitura de arquivos GeoJSON do sistema GIS |
-| `SCADAAdapter` | **Novo** | Adaptador para leitura de arquivos JSON do sistema SCADA |
-| `MaintenanceAdapter` | **Novo** | Adaptador para leitura de arquivos JSON do sistema de Manutenção |
-| `HydraulicModelAdapter` | **Novo** | Adaptador para leitura de arquivos JSON do modelo hidráulico |
-| Modelo de domínio | **Novo** | Dataclasses: `Setor`, `Nó`, `Trecho`, `Sensor`, `Leitura`, `EventoOperacional`, `Ocorrência`, `Inspeção`, `Intervenção` |
-| `DataStore` | **Novo** | Armazenamento in-memory (dicionários indexados por ID) para o MVP |
+| Serviço de integração complementar | **Implementado; em revisão** | Funções prepare_complementary/import_complementary; não existe classe DataIntegrationService multifonte completa |
+| `ComplementaryAdapter` | **Implementado; em revisão** | Ingestão dos cinco JSONs PND-019 com relatório de qualidade |
+| Inventário/topologia Net3 | **Implementado** | net3_inventory.py isola WNTR e normaliza diâmetro/extensão; séries hidráulicas têm importador próprio |
+| `GISAdapter` | **Pendente** | GeoJSON/CRS comprovado ainda não disponível |
+| `SCADAAdapter` | **Pendente** | Integração de telemetria ainda não implementada |
+| `MaintenanceAdapter` genérico | **Pendente** | Recorte PND-019 de inspeções/intervenções atendido pelo ComplementaryAdapter |
+| `HydraulicModelAdapter` genérico | **Pendente** | Referência Net3, preparação WNTR/EPANET e importador de séries implementados; adaptador multifonte canônico não concluído |
+| Modelo de domínio / DataStore | **Implementados (T01-01/09)** | Dataclasses canônicas e armazenamento in-memory para testes; não são o banco operacional |
+| Persistência complementar / UI de consulta | **Implementadas; em revisão** | Migração 003, NetworkQueryService e Streamlit/AppTest |
 
 ## Contratos
 
 ### Entrada
 
-- Arquivos JSON/GeoJSON por fonte, conforme definido em `contracts/README.md`.
-- Cada fonte possui diretório próprio em `mocks/` (`mocks/gis/`, `mocks/scada/`, `mocks/manutencao/`, `mocks/hidraulica/`).
+- Recorte implementado: mocks/net3-complementar/v1 conforme contrato auxiliar
+  integracao-mocks.md, separado da referência e das séries hidráulicas.
+- Planejamento multifonte: JSON/GeoJSON canônicos de contracts/README.md;
+  diretórios GIS/SCADA/manutenção/hidráulica do catálogo não são entradas
+  completas implementadas apenas por estarem especificados.
 
 ### Saída
 
-- Modelo unificado carregado em memória via `DataStore`.
+- Recorte implementado: DTO auxiliar validado, relatório privado persistido e
+  registros complementares consultáveis no PostgreSQL junto ao replay liberado.
+- Planejamento multifonte: entidades canônicas completas; DataStore permanece
+  infraestrutura de testes, sem substituir o PostgreSQL operacional.
 - Relatório de importação contendo:
   - Contagens por entidade e por fonte
   - Registros rejeitados com motivo
@@ -33,10 +66,14 @@
 | Dependência | Tipo | Status |
 |---|---|---|
 | `contracts/README.md` | Documento | Definido e aprovado |
-| `mocks/README.md` | Catálogo; enriquecimento PND-019 concreto | `mocks/net3-complementar/v1` contém atributos/histórico/inventário acústico auxiliares; GIS, SCADA e cenários do catálogo legado continuam planejados. Adaptadores ainda precisam integrar esses artefatos sem inventar geometrias |
-| Modelo de domínio (Python dataclasses) | Código | Será criado como primeira tarefa (T01-01) |
+| `mocks/README.md` | Catálogo; dataset PND-019 aprovado/versionado | `mocks/net3-complementar/v1` integrado ao PostgreSQL/UI nesta branch; GIS/SCADA e cenários completos do catálogo legado continuam planejados |
+| Modelo de domínio (Python dataclasses) | Código | Implementado em T01-01; manutenção validada sem alterar seus contratos |
+| `contracts/integracao-mocks.md` | Contrato auxiliar v1 | Implementação, migração 003, serviços, UI e testes sincronizados |
 
-## Proposta Técnica
+## Proposta multifonte original (planejamento; não descreve a fatia implementada)
+
+O desenho abaixo é a proposta original para todas as fontes. A implementação
+complementar vigente e suas diferenças estão explicitadas no início deste plano.
 
 ### Estrutura de módulos
 
@@ -75,9 +112,9 @@ flowchart TD
 
 - Cada adaptador implementa interface comum: `load(path) -> list[DomainEntity]`.
 - `DataIntegrationService` orquestra o fluxo completo: carrega cada fonte, normaliza, mapeia IDs, detecta conflitos.
-- `DataStore`: armazenamento em memória para testes de domínio; a persistência
-  operacional do replay será implementada no PostgreSQL conforme a arquitetura
-  e `docs/implantacao.md`.
+- `DataStore`: armazenamento em memória para testes de domínio; persistência
+  operacional do replay e da integração complementar já implementada no
+  PostgreSQL conforme os contratos específicos e docs/implantacao.md.
 - Relatório de importação como dataclass serializada em JSON.
 
 ## Alternativas Consideradas

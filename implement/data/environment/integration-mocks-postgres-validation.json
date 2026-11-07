@@ -1,0 +1,122 @@
+{
+  "created_at_utc": "2026-11-07T18:03:30.624192+00:00",
+  "status": "passed",
+  "environment": "local PostgreSQL aquagraph_dev only",
+  "failures": [],
+  "tests": {
+    "run": 59,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "real_minute_proof": {
+    "replay_id": "proof-real-minute-82b1ae92127b4fc8abab053c0cbdef9c",
+    "real_seconds_between_releases": 61.443276,
+    "simulated_seconds_between_samples": 3600.0,
+    "future_sample_2_hidden": true,
+    "nodes": 97,
+    "links": 119,
+    "final_state": {
+      "id": "proof-real-minute-82b1ae92127b4fc8abab053c0cbdef9c",
+      "state": "pausada",
+      "cursor": 1,
+      "released": [],
+      "revision": 35
+    },
+    "worker_scheduler_stats": {
+      "polls": 65,
+      "scheduled": 33,
+      "processed": 33,
+      "failed_jobs": 0,
+      "transient_errors": 0
+    },
+    "note": "Relógio de servidor real, sem instante injetado; reprodução de prova pausada após verificação."
+  },
+  "database_counts": {
+    "samples": 169,
+    "link_rows": 20111,
+    "node_rows": 16393,
+    "negative_pressures": 8
+  },
+  "migrations": [
+    {
+      "sha256": "0c8d9bc5786c1e248d2088628005fdcb165c8e2a83a23ec0fdcb72ebb5244517",
+      "version": 1,
+      "applied_at": "2026-11-02T00:12:55.682482+00:00"
+    },
+    {
+      "sha256": "2bc4e278e774eb9116c0ffcddc27504da9f0488a5654add91b22d9854b6e0101",
+      "version": 2,
+      "applied_at": "2026-11-03T12:10:35.502823+00:00"
+    },
+    {
+      "sha256": "37ad6b498578fa1e3e37e4c42b7f7b21e4d0702f7e1c631576aebaf9a73a48dd",
+      "version": 3,
+      "applied_at": "2026-11-07T17:57:56.173182+00:00"
+    }
+  ],
+  "schema": {
+    "sha256": "37ad6b498578fa1e3e37e4c42b7f7b21e4d0702f7e1c631576aebaf9a73a48dd",
+    "version": 3,
+    "applied_at": "2026-11-07T17:57:56.173182+00:00"
+  },
+  "velocity_constraint": {
+    "name": "hydraulic_link_velocity_required",
+    "validated": true,
+    "definition": "CHECK (((link_type = 'Pump'::text) OR (velocity_ms IS NOT NULL)))"
+  },
+  "roles": [
+    {
+      "role": "aquagraph_preparer",
+      "createdb": false,
+      "superuser": false,
+      "createrole": false
+    },
+    {
+      "role": "aquagraph_worker",
+      "createdb": false,
+      "superuser": false,
+      "createrole": false
+    },
+    {
+      "role": "aquagraph_scheduler",
+      "createdb": false,
+      "superuser": false,
+      "createrole": false
+    },
+    {
+      "role": "aquagraph_reader",
+      "createdb": false,
+      "superuser": false,
+      "createrole": false
+    }
+  ],
+  "source_manifest_sha256": "3e1df4b8358a2da7759522847211cf6b4b7a7d3a800f0617bd81c577c4be77ff",
+  "network_sha256": "ea3e825c4fef0b5cba47fb06301bc85253f18b6364dc96c44d9fb492c40faa52",
+  "complementary_integration": {
+    "id": "mock-e6404068fa367d9d4285c53af985eac7dde13c8697162b96fff24819fe170e73",
+    "seed": 19019,
+    "source": "mock",
+    "imported_at": "2026-11-07T17:59:57.444303+00:00",
+    "report_counts": {
+      "eventos": 15,
+      "atributos": 117,
+      "inspecoes": 15,
+      "intervencoes": 15,
+      "sensores_acusticos": 6
+    },
+    "reference_time": "2026-11-01T00:00:00+00:00",
+    "manifest_sha256": "e3ea58d306102953d278d98ef2783403273149bd4495791d5992e3758dfc313d",
+    "generator_version": "1.0.0",
+    "visible_records": 168,
+    "visible_assets": 117
+  },
+  "limits": [
+    "Backend local e UI de consulta complementar (AppTest); sem implantação externa ou telemetria real.",
+    "Tempo de consulta alvo 1 s; tempo de processo/SQL pode acrescentar atraso, nunca autoriza amostra antecipada.",
+    "Análises F07/F10 não executadas; analyzed_at permanece NULL.",
+    "Worker/agendador de prova encerrados; reprodução pausada, dados persistidos."
+  ],
+  "finished_at_utc": "2026-11-07T18:05:16.284656+00:00",
+  "test_log_sha256": "7bfa797e50d972ab00c6a6dfff31f242a797bc0cac8534224755e894d525a837"
+}

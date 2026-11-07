@@ -16,8 +16,10 @@ import uuid
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
 from src.persistence.postgres import Postgres, literal
+from src.persistence.migrations import MIGRATIONS
 from src.replay.postgres import ReplayReader, ReplayWorker
 from src.replay.service import serve
+from src.services.network_query import NetworkQueryService
 
 
 def main():
@@ -100,7 +102,7 @@ def main():
             f"'negative_pressures',(SELECT count(*) FROM aq_private.hydraulic_node_results WHERE preparation_id={p} AND pressure_mca<0))")
         evidence["migrations"] = admin.query("(SELECT jsonb_agg(to_jsonb(m) ORDER BY version) FROM aq_private.schema_migrations m)")
         expected_migrations = []
-        for version, name in ((1, "001_replay.sql"), (2, "002_link_velocity.sql")):
+        for version, name in MIGRATIONS:
             sql = (ROOT / "src/persistence/sql" / name).read_text(encoding="utf-8")
             expected_migrations.append((version, hashlib.sha256(sql.encode("utf-8")).hexdigest()))
         if [(m["version"], m["sha256"]) for m in evidence["migrations"] or []] != expected_migrations:
@@ -112,10 +114,21 @@ def main():
         evidence["roles"] = admin.query("(SELECT jsonb_agg(jsonb_build_object('role',rolname,'superuser',rolsuper,'createdb',rolcreatedb,'createrole',rolcreaterole)) FROM pg_roles WHERE rolname IN ('aquagraph_preparer','aquagraph_worker','aquagraph_scheduler','aquagraph_reader'))")
         evidence["source_manifest_sha256"] = hashlib.sha256(manifest_path.read_bytes()).hexdigest()
         evidence["network_sha256"] = manifest["network_sha256"]
+        mock_manifest_path = ROOT.parent / "mocks/net3-complementar/v1/manifest.json"
+        mock_hash = hashlib.sha256(mock_manifest_path.read_bytes()).hexdigest()
+        integrated = admin.query(f"(SELECT jsonb_build_object('id',id,'manifest_sha256',manifest_sha256,'imported_at',imported_at,'source',manifest->>'fonte','generator_version',manifest->>'generator_version','seed',manifest->'seed','reference_time',manifest->>'reference_time','report_counts',report->'contagens') FROM aq_private.complementary_datasets WHERE preparation_id={p} AND manifest_sha256={literal(mock_hash)})")
+        if not integrated:
+            raise ValueError("Dataset complementar padrão não importado")
+        snapshot = NetworkQueryService().snapshot(proof_id, integrated["id"])
+        integrated["visible_records"] = len(snapshot["records"])
+        integrated["visible_assets"] = sum(r["kind"] == "atributos" for r in snapshot["records"])
+        if integrated["visible_records"] != 168 or integrated["visible_assets"] != 117:
+            raise ValueError("Snapshot complementar incompleto")
+        evidence["complementary_integration"] = integrated
         if hashlib.sha256((ROOT / "data/reference/net3/Net3.inp").read_bytes()).hexdigest()!=manifest["network_sha256"]:
             raise ValueError("Referência alterada")
         evidence["status"] = "passed"
-        evidence["limits"] = ["Backend local; sem UI, implantação externa ou telemetria real.",
+        evidence["limits"] = ["Backend local e UI de consulta complementar (AppTest); sem implantação externa ou telemetria real.",
             "Tempo de consulta alvo 1 s; tempo de processo/SQL pode acrescentar atraso, nunca autoriza amostra antecipada.",
             "Análises F07/F10 não executadas; analyzed_at permanece NULL.",
             "Worker/agendador de prova encerrados; reprodução pausada, dados persistidos."]

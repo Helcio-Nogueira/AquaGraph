@@ -1,0 +1,3 @@
+# Frontend previsto na DEC-005; demais bibliotecas científicas já estão no venv.
+# Esta lista adiciona a dependência da UI; não é lock completo do ambiente.
+streamlit==1.67.0
