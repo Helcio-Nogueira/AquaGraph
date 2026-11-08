@@ -280,3 +280,38 @@ Este documento consolida as decisões estruturais, metodológicas e tecnológica
 - **Sem nova dependência:** HTML/CSS via Streamlit e Plotly já pinados.
 - **Pendências:** T04-01/T04-02 (ocorrência com evidências e hipóteses), F10 e
   calibração do limiar continuam pendentes.
+
+### DEC-024: Tela 2 por execução pareada WNTR a partir do snapshot da Tela 1
+
+- **Data:** 2026-11-08.
+- **Status:** Provisória — implementada na branch `feature/f05-tela2-simulacao`; aguarda ratificação do PO.
+- **Contexto:** A spec F05 §4.2 exige reconstituir o instante liberado antes de
+  comparar cenários e proíbe tratar pressões/vazões exportadas como checkpoint.
+  O EPANET 2.2 via WNTR não oferece checkpoint/restart equivalente.
+- **Decisão:** Execução pareada desde t=0 sobre o INP original verificado por hash:
+  referência inalterada e alternativa (cópia em memória) com a intervenção
+  aplicada somente em t_origem = `elapsed_s` da amostra. Antes de comparar,
+  verifica-se (a) que as execuções coincidem antes da origem e (b) que a
+  referência reproduz a amostra liberada em todos os nós e ligações.
+- **Tolerâncias (definidas antes do ensaio):** 0,001 mca e 0,001 L/s. Justificativa:
+  a saída binária do EPANET é float32; o erro observado entre execução e série
+  preparada foi 0 mca e ≤ 1,5e-5 L/s, duas ordens abaixo da tolerância e muito
+  abaixo de qualquer efeito hidráulico exibido (≥ 0,1).
+- **Intervenções suportadas:** (1) bomba ligada/desligada a partir da origem, com
+  precedência da intervenção sobre os controles por horário posteriores da bomba
+  (controles anteriores preservados) — aplica-se à bomba 10; a bomba 335 tem
+  controles por nível do tanque 1 e é bloqueada com motivo, pois suspendê-los só
+  após a origem alteraria o período anterior (regra com `SYSTEM TIME` foi
+  recusada pelo EPANET no ensaio); velocidade relativa não suportada.
+  (2) vazamento hipotético: trecho dividido no ponto médio na cópia (montante
+  mantém o ID) e demanda fixa de 0–100 L/s ativa a partir da origem
+  (demand-driven, sem dependência de pressão).
+- **Invariantes:** Nada é gravado no banco; a Tela 2 não consulta a reprodução nem
+  lê amostras futuras (o horizonte é projeção das duas execuções). Resultados têm
+  `execution_id`, `scenario_id` e versão próprios e ficam só na sessão. Os
+  widgets da Tela 1 são preservados durante a navegação de ida e volta.
+- **Contrato:** `Alteracao.componente_tipo` (contrato 2.10) não contempla bomba;
+  a execução usa estrutura própria (`PumpIntervention`/`LeakIntervention`) sem
+  persistir `Cenario`. Inclusão de `bomba`/`ligacao` no enum exige decisão do PO.
+- **Sem nova dependência:** WNTR/Plotly/Streamlit já pinados; tema visual em
+  `.streamlit/config.toml` (raiz e `implement/`), apenas apresentação.

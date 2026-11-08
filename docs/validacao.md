@@ -241,7 +241,7 @@ Nenhuma linha equivale ao aceite operacional completo do MVP.
 | **CA-003** | RF-003; F03; T03-06 | Parcial, domínio | test_data_store.py preserva dimensões/valor/origem; motor de frescor, SCADA e timeline visual pendentes |
 | **CA-004** | RF-002; F02; T02-03 | Não verificado | Inventário acústico mock desativado não comprova AlertService, sensor SCADA ou mapa |
 | **CA-005** | RF-001; F01; T01-07 | Parcial | E4/test_invalidos_conflitos_e_orfaos_preservados retém PIPE-XYZ e sem_vinculo; painel manual e integração multifonte completos não verificados |
-| **CA-006** | RF-005; F05; T05-07 | Não verificado | Tela 2, estados e ações do cenário pendentes |
+| **CA-006** | RF-005; F05; T05-07 | Parcial | Tela 2 exibe “Resultado Pendente de Execução” sem valores numéricos e oferece “Executar simulação”; ação “Carregar Resultado Ilustrativo” não implementada |
 | **CA-007** | RF-004; F04; T04-06 | Não verificado | Comparação/discriminação de hipóteses pendente |
 | **CA-008** | RF-006; F06; T06-05 | Não verificado | Motor de observabilidade e recomendação sem_ganho pendentes |
 | **CA-009** | RF-007; F07; T07-07 | Parcial, contrato | test_incerteza_cadastral.py preserva enum/prioridade fornecida; não executa cálculo preditivo ou ajuste de incerteza; PND-011 aberta |
@@ -255,7 +255,7 @@ Nenhuma linha equivale ao aceite operacional completo do MVP.
 | **CA-017** | RF-012/RNF-007; TNET3-02 | Verificado no recorte técnico Net3 | E1: INP/proveniência, manifesto, unidades, parâmetros, motor, semente null explícita e execução EPS identificada; não comprova detectores ou cenários de produto |
 | **CA-018** | RF-013/RNF-008; F09; T09-07 | Não verificado | Papéis de banco E2/E4 não são allowlist de ferramentas Ollama/Nemotron |
 | **CA-019** | RF-012/RNF-013/014; DEC-015; TNET3-04 | Parcial | E2: relógio/PostgreSQL, ordem, idempotência, concorrência e consulta futura; E4: AppTest/rerun sem avanço. Tela 1 completa e inspeção visual pendentes |
-| **CA-020** | RF-013/RNF-008; DEC-015; F05 | Não verificado | Isolamento de cópias no DataStore não comprova execução hidráulica e isolamento da Tela 2 |
+| **CA-020** | RF-013/RNF-008; DEC-015; F05 | Verificado no recorte bomba 10/vazamento (branch `feature/f05-tela2-simulacao`) | `test_scenario_from_monitoring.py`: origem imutável com replay avançando, execução sem alterar cursor/revisão/liberações, retorno preserva snapshot/seleção; demanda/válvula/sensores não implementados |
 | **CA-021** | RF-012/RNF-007/013; preparação Net3 | Verificado no recorte técnico Net3 | E1: origem, versão, hash, licença, opções/contagens e séries; test_rejeita_destino_existente_timezone_ausente_e_hash_divergente. Commit upstream não informado, explicitamente null; não é origem inventada |
 | **CA-022** | RF-001/007/RNF-003/013; PND-019 | Verificado no recorte complementar | E3: 7 testes de determinismo, idade/instalação e cronologia; E4: importação, origem mock e filtro temporal. Não comprova treino/calibração ou análise F07/F10 |
 
