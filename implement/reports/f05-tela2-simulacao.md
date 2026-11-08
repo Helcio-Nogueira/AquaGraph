@@ -26,11 +26,12 @@ empilhada sobre `feature/tela1-refinamento-visual`. Decisão: DEC-024 (provisór
 ```text
 $env:PYTHONPATH = "implement"; $env:AQUAGRAPH_POSTGRES_TESTS = "1"
 .\.venv\Scripts\python.exe -B -m unittest discover -s implement/tests -p "test_*.py" -v
-Ran 80 tests in 151.263s
+Ran 84 tests in 225.383s
 OK
 ```
 
-Log: `implement/reports/f05-tela2-simulacao-tests.log` (71 da Fase 1 + 9 novos).
+Log: `implement/reports/f05-tela2-simulacao-tests.log` (71 da Fase 1 + 13 novos),
+reexecutado após as correções da revisão (execução anterior: 80 testes OK).
 
 Navegador (Chrome, reprodução `net3-integracao-mocks-v1` em execução):
 amostra 20 → bomba 10 ligada: ΔQ no trecho 101 = +208,94 L/s, verificação
