@@ -110,7 +110,18 @@ Na main também está a Tela 1 (`6d5f040`): mapa esquemático Net3 selecionável
 ficha e detalhe no mesmo snapshot; evidência de 65 testes PostgreSQL/AppTest
 aprovados, zero ignorados, em
 [manifesto](implement/data/environment/tela1-monitoramento-validation.json).
-Tela 2 continua somente especificada.
+Tela 2 continua somente especificada na `main`.
+
+### Entrega local de 2026-11-08 (branches empilhadas, aguardando validação do PO)
+
+| Branch | Conteúdo | Evidência |
+|---|---|---|
+| `feature/tela1-refinamento-visual` | Centro Operacional: cabeçalho, KPIs (117 tubulações, 65,7 km do modelo Net3), ficha em cartões, ponto de atenção descritivo com Níveis A/B/C (DEC-023) | 71 testes PostgreSQL/AppTest — `implement/reports/tela1-refinamento-visual.md` |
+| `feature/f05-tela2-simulacao` | Tela 2: entrada pelo snapshot, execução pareada WNTR (bomba 10, vazamento no ponto médio), ΔP/ΔQ, isolamento CA-020 (DEC-024) | 80 testes — `implement/reports/f05-tela2-simulacao.md` |
+| `feature/f07-priorizacao-preventiva` | Ranking preventivo F07 por heurística transparente com incerteza aditiva (CA-009) e camada no mapa (DEC-025) | `implement/reports/f07-priorizacao-preventiva.md` |
+
+Cada branch parte da anterior; a integração à `main` é feita pelo PO. A
+priorização F07 não é o modelo treinado da DEC-008 (PND-011 aberta).
 
 Evidência disponível na main: [manifesto schema 2](implement/data/environment/replay-postgres-validation-schema-v2.json)
 e [relatório do replay](implement/reports/replay-postgresql-pnd017.md). A evidência
@@ -132,6 +143,20 @@ os [contratos de replay](contracts/replay-temporal.md) e o
 [fluxo de coordenação](docs/coordenacao-agentes.md).
 
 ## 5. Operação local
+
+Execução a partir da raiz do repositório (PowerShell), com PostgreSQL ativo:
+
+```powershell
+$env:PYTHONPATH = "implement"
+$env:AQUAGRAPH_POSTGRES_TESTS = "1"   # opcional: inclui PostgreSQL/AppTest
+.\.venv\Scripts\python.exe -m unittest discover -s implement/tests -p "test_*.py"
+.\.venv\Scripts\python.exe -m streamlit run implement/src/ui/app.py --server.headless=true --server.address=127.0.0.1 --server.port=8501 --browser.gatherUsageStats=false
+```
+
+Em banco recém-preparado, importar a preparação Net3 antes da suíte com
+PostgreSQL (`tools/replay_db.py apply` e `import`, em `implement`): a classe de
+integração complementar depende dela. O tema visual está em `.streamlit/config.toml`
+(raiz e `implement/`).
 
 Pré-requisitos: Windows, Python 3.12 no venv e instância PostgreSQL local já
 preparada conforme [POSTGRES-DEV.md](implement/tools/POSTGRES-DEV.md).

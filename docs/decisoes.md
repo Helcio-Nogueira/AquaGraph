@@ -315,3 +315,31 @@ Este documento consolida as decisões estruturais, metodológicas e tecnológica
   persistir `Cenario`. Inclusão de `bomba`/`ligacao` no enum exige decisão do PO.
 - **Sem nova dependência:** WNTR/Plotly/Streamlit já pinados; tema visual em
   `.streamlit/config.toml` (raiz e `implement/`), apenas apresentação.
+
+### DEC-025: Priorização preventiva por heurística transparente enquanto o modelo da DEC-008 não é elegível
+
+- **Data:** 2026-11-08.
+- **Status:** Provisória — implementada na branch `feature/f07-priorizacao-preventiva`; aguarda ratificação do PO.
+- **Contexto:** A DEC-008 aprovou modelo preditivo treinado (Random Forest/sobrevivência)
+  com divisão temporal; não há base temporal elegível (PND-011), o dataset é mock
+  e `scikit-learn` não foi adicionado. CA-009 exige que cadastro incompleto não
+  reduza a prioridade.
+- **Decisão:** Ranking por índice relativo em [0, 1] com pesos **declarados, não
+  aprendidos**: Material 0,25 (fragilidade ordinal: ferro fundido 0,8; ferro dúctil
+  0,5; PVC 0,4; PEAD 0,3), Ano de Instalação 0,25 (idade/60, saturada), Histórico de
+  Falhas 0,30 (vazamentos/rompimentos/2, saturado) e Pressão média 0,20 (média das
+  amostras liberadas nas extremidades, normalizada no setor). Fator ausente recebe
+  imputação conservadora = percentil 75 dos valores observados no setor (0,75 se
+  nenhum) e soma `ajuste_incerteza` de 0,05 por fator crítico ausente (Material,
+  Ano, Histórico). Trecho sem registros de eventos/inspeções/intervenções tem o
+  histórico tratado como **ausente** (o README dos mocks afirma que ausência de
+  eventos não comprova ausência de falhas). Categorias: crítica ≥ 0,75; alta ≥ 0,6;
+  média ≥ 0,4; baixa ≥ 0,2; incerteza alta/indeterminada nunca abaixo de média.
+- **Invariantes:** Rótulo “heurística transparente, não modelo treinado” na UI;
+  `modelo_id = f07-heuristica-transparente-v1`; `propensao_falha_12m` recebe o
+  índice por exigência do contrato 2.13 e não é probabilidade calibrada; sem
+  métricas de economia ou acurácia. Prioridade preventiva ≠ prioridade de
+  ocorrência (banner F04 é separado). Cálculo em `src/services/priority_service.py`.
+- **Resultado no dataset mock (amostra 25):** 10 crítica, 50 alta, 54 média, 3 baixa;
+  os 19 trechos com incerteza alta ficam entre as posições 1 e 55 de 117.
+- **Pendências:** T07-01/T07-08 (modelo treinado e validação temporal), PND-011.

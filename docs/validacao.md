@@ -244,7 +244,7 @@ Nenhuma linha equivale ao aceite operacional completo do MVP.
 | **CA-006** | RF-005; F05; T05-07 | Parcial | Tela 2 exibe “Resultado Pendente de Execução” sem valores numéricos e oferece “Executar simulação”; ação “Carregar Resultado Ilustrativo” não implementada |
 | **CA-007** | RF-004; F04; T04-06 | Não verificado | Comparação/discriminação de hipóteses pendente |
 | **CA-008** | RF-006; F06; T06-05 | Não verificado | Motor de observabilidade e recomendação sem_ganho pendentes |
-| **CA-009** | RF-007; F07; T07-07 | Parcial, contrato | test_incerteza_cadastral.py preserva enum/prioridade fornecida; não executa cálculo preditivo ou ajuste de incerteza; PND-011 aberta |
+| **CA-009** | RF-007; F07; T07-07 | Verificado no recorte heurístico (branch `feature/f07-priorizacao-preventiva`) | `test_priority_incomplete.py` executa ranking com ajuste de incerteza (T-015 fora do fim e das faixas baixas, selo, fatores ausentes, orientação); AppTest na Tela 1. Modelo preditivo treinado (DEC-008) e PND-011 continuam pendentes |
 | **CA-010** | RF-008; F08; T08-06 | Não verificado | Fixture inconclusivo existe em E3/E4, mas não testa gravação por operador, estado de ocorrência ou recomendação alternativa |
 | **CA-011** | RNF-004; F09; T09-04 | Não verificado integralmente | Consulta E4 não depende de LLM; indisponibilidade do assistente e todas as funções centrais não ensaiadas |
 | **CA-012** | RNF-003; F09; T09-02 | Não verificado | Assistente e recusa de cálculo textual pendentes |
