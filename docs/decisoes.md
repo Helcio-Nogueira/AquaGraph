@@ -251,3 +251,32 @@ Este documento consolida as decisões estruturais, metodológicas e tecnológica
 - **Continuidade:** F05/T05-08–12 continuam pendentes. Snapshot de pressões/vazões
   não é checkpoint do motor; reconstituição/equivalência precisa ser validada
   antes de implementar simulação a partir daquele instante.
+
+### DEC-023: Centro Operacional da Tela 1 e ponto de atenção descritivo
+
+- **Data:** 2026-11-08.
+- **Status:** Provisória — implementada na branch `feature/tela1-refinamento-visual`; aguarda ratificação do PO.
+- **Contexto:** As referências `docs/design/frontend-reference.png` e `Ref 4.mp4`
+  pedem cabeçalho operacional, indicadores de topo, ficha em cartões e um alerta
+  investigativo com níveis A (setor), B (trechos) e C (ponto exato). F04/F10
+  (ocorrências, detector e localização calibrados) não estão implementadas.
+- **Decisão:** A Tela 1 exibe cabeçalho “AquaGraph · Centro Operacional”, estado
+  da reprodução (“Monitoramento Operacional ao Vivo” somente quando o estado é
+  `executando`), amostra do snapshot e selo de dados sintéticos; KPIs de total de
+  tubulações e extensão calculados do modelo Net3 (117 tubulações, 65,7 km — o
+  valor “136 km” do vídeo de referência pertence à cidade fictícia e não foi
+  copiado), instante simulado e amostra liberada. O banner é um **ponto de atenção
+  investigativo descritivo**: junção com maior queda de pressão no instante
+  exibido em relação à média das amostras já liberadas (consulta única, limitada
+  ao snapshot). Nível A = setor Net3 (DEC-016); Nível B = trechos adjacentes ao
+  nó, com extensão da área de busca; Nível C = fora do escopo.
+- **Invariantes:** Anomalia descritiva ≠ vazamento confirmado e ≠ detecção F10;
+  o texto explicita que a série Net3 de referência não contém vazamento injetado
+  (as quedas observadas decorrem de demanda e manobras de bombas, p.ex. nó 61 na
+  amostra 5, quando a bomba 335 desliga por nível). Limiar de exibição de 1,0 mca
+  é heurístico, não calibrado. Exige ao menos 2 amostras liberadas; com menos,
+  informa indisponibilidade. Cálculo em `src/services/attention_service.py`; a UI
+  só apresenta. Nenhuma consulta avança o relógio ou lê amostra futura.
+- **Sem nova dependência:** HTML/CSS via Streamlit e Plotly já pinados.
+- **Pendências:** T04-01/T04-02 (ocorrência com evidências e hipóteses), F10 e
+  calibração do limiar continuam pendentes.
