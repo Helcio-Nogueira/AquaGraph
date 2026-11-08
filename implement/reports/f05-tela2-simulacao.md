@@ -26,9 +26,12 @@ empilhada sobre `feature/tela1-refinamento-visual`. Decisão: DEC-024 (provisór
 ```text
 $env:PYTHONPATH = "implement"; $env:AQUAGRAPH_POSTGRES_TESTS = "1"
 .\.venv\Scripts\python.exe -B -m unittest discover -s implement/tests -p "test_*.py" -v
-Ran 84 tests in 225.383s
+Ran 85 tests in 182.299s
 OK
 ```
+
+(Última execução, após o merge do ajuste do seletor de dataset da Fase 1;
+a anterior registrou 84 testes OK.)
 
 Log: `implement/reports/f05-tela2-simulacao-tests.log` (71 da Fase 1 + 13 novos),
 reexecutado após as correções da revisão (execução anterior: 80 testes OK).
