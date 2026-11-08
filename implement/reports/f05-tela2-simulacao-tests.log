@@ -1,7 +1,7 @@
 ﻿.\.venv\Scripts\python.exe : test_candidatos_nos_e_selecao_dourada_unica 
 (test_attention_service.MapLayersTests.test_candidatos_nos_e_selecao_dourada_unica) ... ok
 No linha:1 caractere:465
-+ ... ESTS = "1"; .\.venv\Scripts\python.exe -B -m unittest discover -s imp ...
++ ... simulacao"; .\.venv\Scripts\python.exe -B -m unittest discover -s imp ...
 +                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
     + CategoryInfo          : NotSpecified: (test_candidatos...a_unica) ... ok:String) [], RemoteException
     + FullyQualifiedErrorId : NativeCommandError
@@ -69,8 +69,12 @@ test_invalidos_conflitos_e_orfaos_preservados
 (test_mock_integration.ComplementaryAdapterTests.test_invalidos_conflitos_e_orfaos_preservados) ... ok
 test_cabecalho_kpis_e_ponto_de_atencao_nivel_b_sem_avancar 
 (test_mock_integration.ComplementaryPostgresTests.test_cabecalho_kpis_e_ponto_de_atencao_nivel_b_sem_avancar) ... 
-2026-11-08 07:29:44.729 WARNING streamlit.runtime.scriptrunner_utils.script_run_context: Thread 'MainThread': missing 
+2026-11-08 20:02:46.617 WARNING streamlit.runtime.scriptrunner_utils.script_run_context: Thread 'MainThread': missing 
 ScriptRunContext! This warning can be ignored when running in bare mode.
+ok
+test_dataset_versionado_e_o_padrao_do_seletor 
+(test_mock_integration.ComplementaryPostgresTests.test_dataset_versionado_e_o_padrao_do_seletor) ... 2026-11-08 
+20:03:11.008 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
 ok
 test_fatos_futuros_ocultos_ate_amostra_liberada 
 (test_mock_integration.ComplementaryPostgresTests.test_fatos_futuros_ocultos_ate_amostra_liberada) ... ok
@@ -78,12 +82,12 @@ test_importacao_idempotente_e_snapshot_sem_mutacao
 (test_mock_integration.ComplementaryPostgresTests.test_importacao_idempotente_e_snapshot_sem_mutacao) ... ok
 test_instante_fica_fixo_na_navegacao_e_so_atualiza_por_acao 
 (test_mock_integration.ComplementaryPostgresTests.test_instante_fica_fixo_na_navegacao_e_so_atualiza_por_acao) ... 
-2026-11-08 07:30:22.913 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in 
+2026-11-08 20:03:31.250 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in 
 bare mode.
 ok
 test_mapa_lista_ficha_detalhe_e_retorno_usam_mesmo_trecho 
 (test_mock_integration.ComplementaryPostgresTests.test_mapa_lista_ficha_detalhe_e_retorno_usam_mesmo_trecho) ... 
-2026-11-08 07:30:43.262 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in 
+2026-11-08 20:03:46.659 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in 
 bare mode.
 ok
 test_papeis_restritos_e_referencia_imutavel 
@@ -92,14 +96,14 @@ test_rollback_real_e_rede_divergente_recusada
 (test_mock_integration.ComplementaryPostgresTests.test_rollback_real_e_rede_divergente_recusada) ... ok
 test_streamlit_real_desconhecidos_historico_e_rerun_sem_avancar 
 (test_mock_integration.ComplementaryPostgresTests.test_streamlit_real_desconhecidos_historico_e_rerun_sem_avancar) ... 
-2026-11-08 07:31:07.966 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in 
+2026-11-08 20:04:07.402 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in 
 bare mode.
 ok
 test_ui_sem_leitura_fixture_incompleto_preserva_selecao_e_geometria 
 (test_mock_integration.ComplementaryPostgresTests.test_ui_sem_leitura_fixture_incompleto_preserva_selecao_e_geometria) 
-... 2026-11-08 07:31:31.157 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in 
+... 2026-11-08 20:04:28.606 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in 
 bare mode.
-2026-11-08 07:31:41.018 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in 
+2026-11-08 20:04:42.118 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in 
 bare mode.
 ok
 test_consulta_ausente_e_null_json_sem_senha_em_argumentos 
@@ -158,7 +162,7 @@ test_processa_lote_e_respeita_parada (test_replay_service.ReplayServiceTests.tes
 ok
 test_entrada_execucao_e_retorno_preservam_monitoramento 
 (test_scenario_from_monitoring.ScenarioFromMonitoringAppTests.test_entrada_execucao_e_retorno_preservam_monitoramento) 
-... 2026-11-08 07:32:35.619 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in 
+... 2026-11-08 20:05:17.000 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in 
 bare mode.
 ok
 test_amostra_divergente_bloqueia_reconstituicao 
@@ -196,6 +200,6 @@ test_vertices_do_inp_preservados_em_fixture_geometrico
 (test_schematic_map.SchematicMapTests.test_vertices_do_inp_preservados_em_fixture_geometrico) ... ok
 
 ----------------------------------------------------------------------
-Ran 84 tests in 225.383s
+Ran 85 tests in 182.299s
 
 OK
