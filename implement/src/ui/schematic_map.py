@@ -92,3 +92,33 @@ def map_figure(layout: dict, selected_pipe: str | None, *, nodes: dict | None = 
     if nodes:
         _node_traces(figure, nodes, attention_node)
     return _layout(figure)
+
+
+def delta_map_figure(layout: dict, nodes: dict, delta_by_node: dict, selected_pipe: str | None) -> go.Figure:
+    """Tela 2: traçado neutro e nós coloridos por ΔP (mca); valores calculados fora da UI."""
+    figure = go.Figure()
+    step = _step(layout)
+    if step is None:
+        return figure
+    for ident, item in sorted(layout.items()):
+        selected = ident == selected_pipe
+        figure.add_trace(go.Scatter(
+            x=[p[0] for p in item["coordinates"]], y=[p[1] for p in item["coordinates"]], mode="lines", name=ident,
+            line={"color": SELECTED if selected else "rgba(39,199,232,0.35)", "width": 5 if selected else 1.5},
+            hovertemplate="Tubulação " + ident + "<extra></extra>", showlegend=False,
+        ))
+    members = sorted(ident for ident in delta_by_node if ident in nodes)
+    if members:
+        values = [delta_by_node[ident] for ident in members]
+        bound = max(max(abs(v) for v in values), 0.1)
+        figure.add_trace(go.Scatter(
+            x=[nodes[i]["coordinates"][0] for i in members], y=[nodes[i]["coordinates"][1] for i in members],
+            mode="markers", name="ΔP por nó", text=members, customdata=values,
+            marker={"size": [8 + min(abs(v) / bound, 1) * 12 for v in values], "color": values,
+                    "colorscale": [[0, ALERT], [0.35, "#f5a623"], [0.5, "#41586b"], [0.65, "#3fb7d6"], [1, "#3ddc84"]],
+                    "cmin": -bound, "cmax": bound, "line": {"color": "#071b2c", "width": 1},
+                    "colorbar": {"title": {"text": "ΔP (mca)", "font": {"color": "#cfe6f3"}},
+                                 "tickfont": {"color": "#cfe6f3"}, "thickness": 12, "len": 0.75}},
+            hovertemplate="Nó %{text}<br>ΔP %{customdata:+.2f} mca<extra></extra>", showlegend=False,
+        ))
+    return _layout(figure, height=520)

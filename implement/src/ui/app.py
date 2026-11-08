@@ -10,7 +10,7 @@ import streamlit as st
 
 from src.services.attention_service import pressure_attention
 from src.services.network_query import NetworkQueryService, pipe_detail
-from src.ui import theme
+from src.ui import scenario_entry, theme
 from src.ui.schematic_map import map_figure
 
 
@@ -80,7 +80,16 @@ def select_from_map():
             return
 
 
-def render_header(slot, status: dict | None, sample: dict | None):
+def render_header(slot, status: dict | None, sample: dict | None, screen: str = "monitoramento"):
+    if screen == "simulacao":
+        origin = st.session_state.get("scenario_origin") or {}
+        pills = [("paused", "Tela 2 · Simulação e Testes de Rede"),
+                 ("", "Origem fixada · amostra " + str(origin.get("sample_index", "—"))),
+                 ("synthetic", "Cenário hipotético — não altera a Tela 1")]
+        slot.markdown(theme.header("AquaGraph · Simulação e Testes de Rede",
+                                   "Comparação referência × alternativa · WNTR/EPANET sob demanda", pills),
+                      unsafe_allow_html=True)
+        return
     state = (status or {}).get("state")
     if state == "executando":
         pill = ("live", "Monitoramento Operacional ao Vivo")
@@ -192,18 +201,42 @@ def render_quick_card(snapshot, selected, layout, assets):
         st.markdown(theme.tiles(card_tiles(detail)), unsafe_allow_html=True)
         st.caption("Cadastro: origem mock · Hidráulica: origem simulado")
         st.button("Ver mais opções", key="open-detail", on_click=set_detail, args=(True,), width="stretch")
+        st.button("Simular intervenção a partir deste instante", key="open-scenario", type="primary",
+                  on_click=scenario_entry.open_scenario, width="stretch",
+                  help="Abre a Tela 2 com este trecho e esta amostra fixados; a Tela 1 não é alterada.")
         with st.expander("Valores da ficha em tabela"):
             st.dataframe(hydraulic_card(detail), hide_index=True, width="stretch")
         st.caption(f"Tubulações com cadastro visível: {len(assets)}")
+
+
+def render_scenario(service):
+    """Tela 2: usa apenas a origem fixada e o traçado da mesma rede; não consulta o replay."""
+    origin = st.session_state.get("scenario_origin") or {}
+    layout, nodes = {}, {}
+    if origin.get("network_sha256"):
+        try:
+            layout = service.schematic_layout(origin["network_sha256"])
+            nodes = service.schematic_nodes(origin["network_sha256"])
+        except (OSError, ValueError, KeyError):
+            st.warning("Traçado esquemático indisponível para a rede da origem.")
+    scenario_entry.render(layout, nodes)
 
 
 def main():
     st.set_page_config(page_title="AquaGraph | Centro Operacional", layout="wide")
     st.markdown(theme.CSS, unsafe_allow_html=True)
     service = NetworkQueryService()
-    runs = service.replays()
     # Cabeçalho reservado no topo e preenchido após a consulta do snapshot desta execução.
     header_slot = st.empty()
+    if st.session_state.get("screen") == "simulacao":
+        # Widgets da Tela 1 não são desenhados aqui; reatribuir preserva seus valores no retorno.
+        for key in ("replay_choice", "dataset_choice", "pipe_choice"):
+            if key in st.session_state:
+                st.session_state[key] = st.session_state[key]
+        render_header(header_slot, None, None, "simulacao")
+        render_scenario(service)
+        return
+    runs = service.replays()
     render_header(header_slot, None, None)
     st.info("Demonstração sintética. Os dados não representam operação real de concessionária.")
     if not runs:
@@ -212,9 +245,11 @@ def main():
     with st.expander("Opções técnicas da demonstração"):
         choices = [r["replay_id"] for r in runs]
         preferred = "net3-integracao-mocks-v1"
-        replay = st.selectbox("Reprodução", choices,
-                              index=choices.index(preferred) if preferred in choices else None,
-                              key="replay_choice", placeholder="Selecione uma reprodução")
+        # Valor já presente na sessão (inclusive ao voltar da Tela 2) prevalece sobre o padrão.
+        default = {} if "replay_choice" in st.session_state else {
+            "index": choices.index(preferred) if preferred in choices else None}
+        replay = st.selectbox("Reprodução", choices, key="replay_choice", placeholder="Selecione uma reprodução",
+                              **default)
         if replay is None:
             st.info("Selecione uma reprodução disponível para abrir o monitoramento.")
             return
