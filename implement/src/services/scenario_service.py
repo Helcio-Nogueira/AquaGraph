@@ -11,17 +11,29 @@ from pathlib import Path
 import uuid
 
 from src.services.scenario_diff import scenario_deltas
-from src.simulation.scenario_runner import (LeakIntervention, PumpIntervention, ScenarioBlocked, pump_catalog,
-                                            run_paired)
+from src.simulation.scenario_runner import (MAX_HORIZON_H, STEP_S, LeakIntervention, PumpIntervention,
+                                            ScenarioBlocked, pump_catalog, run_paired, time_controls_in_window)
 
 REFERENCE_DIR = Path(__file__).resolve().parents[2] / "data" / "reference" / "net3"
 # Tolerâncias de reprodução (DEC-024): a saída binária do EPANET é float32; o
-# erro observado entre execução e amostra preparada é ≤ 1,5e-5 L/s e 0 mca.
+# erro observado entre execução e amostra preparada é ≤ 3e-5 L/s e 0 mca.
 TOLERANCE_PRESSURE_MCA = 1e-3
 TOLERANCE_FLOW_LS = 1e-3
+# Pré-origem: dividir o trecho (vazamento) altera o sistema linear do EPANET e o
+# caminho de convergência (ACCURACY 0,001); ruído observado ≤ 3,7e-3 L/s. Limite
+# 10× abaixo dos limiares de efeito exibidos (0,1 mca / 0,1 L/s).
+PRE_ORIGIN_PRESSURE_MCA = 1e-2
+PRE_ORIGIN_FLOW_LS = 1e-2
+MODEL_DURATION_S = 168 * 3600
 VERSION = "f05-execucao-pareada-v1"
 
-__all__ = ["LeakIntervention", "PumpIntervention", "ScenarioBlocked", "capture_origin", "pumps", "run_scenario"]
+__all__ = ["LeakIntervention", "PumpIntervention", "ScenarioBlocked", "capture_origin", "max_horizon_h", "pumps",
+           "run_scenario"]
+
+
+def max_horizon_h(origin: dict) -> int:
+    """Horizonte máximo dentro da duração do modelo Net3 a partir da origem."""
+    return max(0, min(MAX_HORIZON_H, (MODEL_DURATION_S - int(origin["elapsed_s"])) // STEP_S))
 
 
 def capture_origin(snapshot: dict, replay_id: str, dataset_id: str, pipe_id: str) -> dict:
@@ -77,16 +89,22 @@ def run_scenario(origin: dict, intervention, horizon_h: int) -> dict:
     origin = deepcopy(origin)
     if isinstance(intervention, PumpIntervention):
         current = origin["status_code"].get(intervention.pump_id)
-        if current is not None and (current == 1) == (intervention.status == "ligada"):
-            raise ScenarioBlocked(f"Bomba {intervention.pump_id} já está {intervention.status} na origem; "
-                                  "a manobra não altera o estado.")
+        same = current is not None and (current == 1) == (intervention.status == "ligada")
+        end_s = int(origin["elapsed_s"]) + int(horizon_h) * STEP_S
+        # Manter o estado só tem efeito se algum controle por horário mudaria a bomba no horizonte.
+        if same and not time_controls_in_window(REFERENCE_DIR / "Net3.inp", REFERENCE_DIR / "provenance.json",
+                                                intervention.pump_id, int(origin["elapsed_s"]), end_s):
+            raise ScenarioBlocked(f"Bomba {intervention.pump_id} já está {intervention.status} na origem e nenhum "
+                                  "controle automático a alteraria no horizonte; a manobra não altera o estado.")
     result = run_paired(REFERENCE_DIR / "Net3.inp", REFERENCE_DIR / "provenance.json",
                         int(origin["elapsed_s"]), horizon_h, intervention)
     if result["network_sha256"] != origin["network_sha256"]:
         raise ScenarioBlocked("Modelo Net3 diverge do hash da preparação da origem.")
     gap = result["pre_origin_gap"]
-    if gap["pressure_mca"] > TOLERANCE_PRESSURE_MCA or gap["flow_ls"] > TOLERANCE_FLOW_LS:
-        raise ScenarioBlocked("Execuções divergem antes da origem; equivalência pré-origem não demonstrada.")
+    if gap["pressure_mca"] > PRE_ORIGIN_PRESSURE_MCA or gap["flow_ls"] > PRE_ORIGIN_FLOW_LS:
+        raise ScenarioBlocked("Execuções divergem antes da origem; equivalência pré-origem não demonstrada "
+                              f"(máx. {gap['pressure_mca']:.4f} mca / {gap['flow_ls']:.4f} L/s).")
+    gap = {**gap, "tolerance_pressure_mca": PRE_ORIGIN_PRESSURE_MCA, "tolerance_flow_ls": PRE_ORIGIN_FLOW_LS}
     reproduction = _reproduction(origin, result["reference"])
     if reproduction["max_pressure_mca"] > TOLERANCE_PRESSURE_MCA or reproduction["max_flow_ls"] > TOLERANCE_FLOW_LS:
         raise ScenarioBlocked(
@@ -107,6 +125,7 @@ def run_scenario(origin: dict, intervention, horizon_h: int) -> dict:
         "engine": result["engine"], "wntr_version": result["wntr_version"],
         "network_sha256": result["network_sha256"], "origin": origin, "horizon_h": horizon_h,
         "intervention": result["applied"], "verification": {"reproduction": reproduction, "pre_origin": gap},
+        "state_at_origin": result["state_at_origin"],
         "deltas": scenario_deltas(result["reference"], result["alternative"]),
         "warnings": result["warnings"], "limitations": limitations,
     }

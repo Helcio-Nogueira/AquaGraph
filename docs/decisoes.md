@@ -293,19 +293,31 @@ Este documento consolida as decisões estruturais, metodológicas e tecnológica
   aplicada somente em t_origem = `elapsed_s` da amostra. Antes de comparar,
   verifica-se (a) que as execuções coincidem antes da origem e (b) que a
   referência reproduz a amostra liberada em todos os nós e ligações.
-- **Tolerâncias (definidas antes do ensaio):** 0,001 mca e 0,001 L/s. Justificativa:
-  a saída binária do EPANET é float32; o erro observado entre execução e série
-  preparada foi 0 mca e ≤ 1,5e-5 L/s, duas ordens abaixo da tolerância e muito
-  abaixo de qualquer efeito hidráulico exibido (≥ 0,1).
+- **Tolerâncias:** reprodução da amostra liberada 0,001 mca e 0,001 L/s — a saída
+  binária do EPANET é float32; o erro observado foi 0 mca e ≤ 3e-5 L/s (amostras
+  0, 1, 5, 15, 20, 100, 168). Pré-origem 0,01 mca e 0,01 L/s — a divisão do trecho
+  no vazamento altera o sistema linear e o caminho de convergência do EPANET
+  (ACCURACY 0,001); ruído observado ≤ 3,7e-3 L/s em trechos comuns (p.ex. 113, 116,
+  215, 311). Ambas ficam ao menos 10× abaixo dos limiares de efeito exibidos (0,1).
+  Revisão independente (2026-11-08) motivou a separação das duas tolerâncias.
 - **Intervenções suportadas:** (1) bomba ligada/desligada a partir da origem, com
   precedência da intervenção sobre os controles por horário posteriores da bomba
   (controles anteriores preservados) — aplica-se à bomba 10; a bomba 335 tem
   controles por nível do tanque 1 e é bloqueada com motivo, pois suspendê-los só
   após a origem alteraria o período anterior (regra com `SYSTEM TIME` foi
   recusada pelo EPANET no ensaio); velocidade relativa não suportada.
+  Manter o estado da origem só é aceito se algum controle por horário mudaria a
+  bomba dentro do horizonte (ex.: manter a bomba 10 desligada após 15 h suspende a
+  reabertura das 25 h); caso contrário, a manobra é recusada por não ter efeito.
   (2) vazamento hipotético: trecho dividido no ponto médio na cópia (montante
   mantém o ID) e demanda fixa de 0–100 L/s ativa a partir da origem
-  (demand-driven, sem dependência de pressão).
+  (demand-driven, sem dependência de pressão). Recusado em trechos com controle
+  automático, válvula de retenção ou estado inicial fechado (ex.: 330), pois a
+  divisão não replica controles na metade nova; aviso EPANET de nó desconectado
+  também recusa o resultado.
+- **Horizonte e registro:** horizonte de 0–24 h limitado à duração do modelo (168 h).
+  O resultado registra opções hidráulicas, relógio/padrões, níveis dos tanques,
+  cargas dos reservatórios, estados das bombas e número de controles na origem.
 - **Invariantes:** Nada é gravado no banco; a Tela 2 não consulta a reprodução nem
   lê amostras futuras (o horizonte é projeção das duas execuções). Resultados têm
   `execution_id`, `scenario_id` e versão próprios e ficam só na sessão. Os

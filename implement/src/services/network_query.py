@@ -6,6 +6,7 @@ na mesma consulta; não lê amostras futuras nem avança o relógio.
 
 from copy import deepcopy
 from functools import lru_cache
+import hashlib
 from pathlib import Path
 
 from src.adapters.net3_inventory import node_layout, pipe_details, pipe_layout
@@ -16,14 +17,18 @@ REFERENCE_DIR = Path(__file__).resolve().parents[2] / "data" / "reference" / "ne
 
 
 @lru_cache(maxsize=8)
-def _reference(kind: str, inp_sha_hint: str):
-    # Leitura do INP é feita uma vez por processo/hash; consumidores recebem cópias.
+def _reference(kind: str, inp_sha256: str):
+    # Leitura WNTR uma vez por processo e por hash real do arquivo; consumidores recebem cópias.
     reader = {"pipes": pipe_layout, "nodes": node_layout, "details": pipe_details}[kind]
     return reader(REFERENCE_DIR / "Net3.inp", REFERENCE_DIR / "provenance.json")
 
 
 def _verified(kind: str, network_sha256: str, message: str):
-    value, actual_hash = _reference(kind, network_sha256)
+    # Chave do cache = hash atual do INP: divergência não fica memorizada e troca de arquivo invalida.
+    current = hashlib.sha256((REFERENCE_DIR / "Net3.inp").read_bytes()).hexdigest()
+    if current != network_sha256:
+        raise ValueError(message)
+    value, actual_hash = _reference(kind, current)
     if actual_hash != network_sha256:
         raise ValueError(message)
     return deepcopy(value)

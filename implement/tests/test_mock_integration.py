@@ -346,6 +346,13 @@ class ComplementaryPostgresTests(unittest.TestCase):
         self.assertFalse(app.exception)
         snapshot = app.session_state["monitoring_snapshot"]
         self.assertEqual(snapshot["sample"]["sample_index"], 5)
+        # pressure_stats cobre exatamente as amostras 0..5 liberadas (média conferida pelo leitor).
+        released = [self.reader.sample(self.replay_id, index)["nodes"] for index in range(6)]
+        self.assertIsNone(self.reader.sample(self.replay_id, 6)["sample"])
+        self.assertEqual({item["samples"] for item in snapshot["pressure_stats"]}, {6})
+        for item in snapshot["pressure_stats"]:
+            values = [n["pressure_mca"] for nodes in released for n in nodes if n["node_id"] == item["node_id"]]
+            self.assertAlmostEqual(item["mean_pressure_mca"], sum(values) / len(values), places=9)
         layout = self.query.schematic_layout(snapshot["sample"]["network_sha256"])
         summary = self.query.network_summary(snapshot["sample"]["network_sha256"])
         expected = pressure_attention(snapshot, layout, summary["lengths_m"])
