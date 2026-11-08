@@ -39,6 +39,14 @@ físico na linha do trecho 147 o realçou em dourado e atualizou a ficha;
 “Ver mais opções” → “Voltar ao mapa” manteve 147 e os mesmos valores. A primeira
 versão deixava o marcador de nó capturar o clique; corrigido com `hoverinfo=skip`.
 
+## Revisão independente (2026-11-08)
+
+Correções após revisão: o cache do traçado passou a ser indexado pelo hash real
+do INP (divergência não fica memorizada) e o AppTest do banner confere que
+`pressure_stats` cobre exatamente as amostras 0..5 liberadas, com médias iguais
+às lidas pelo leitor restrito. Suíte reexecutada: `Ran 71 tests in 142.350s — OK`
+(log atualizado).
+
 ## Limitações
 
 - Limiar heurístico de 1,0 mca, não calibrado; as quedas da série Net3 decorrem
