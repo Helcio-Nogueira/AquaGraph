@@ -13,7 +13,7 @@ import uuid
 from src.adapters.complementary_adapter import ComplementaryAdapter
 from src.services.integration_service import prepare_complementary, import_complementary
 from src.services.attention_service import pressure_attention
-from src.services.network_query import NetworkQueryService, pipe_detail
+from src.services.network_query import NetworkQueryService, pipe_detail, versioned_dataset_id
 from src.persistence.postgres import Postgres, literal
 from src.replay.postgres import ReplayReader, ReplayWorker
 from src.mock_data.generator import build_dataset, write_dataset, REFERENCE
@@ -137,6 +137,22 @@ class ComplementaryPostgresTests(unittest.TestCase):
         self.assertIsNotNone(detail["link"])
         self.assertEqual(len(detail["endpoints"]), 2)
         self.assertEqual(self.reader.status(self.replay_id), before)
+
+    def test_dataset_versionado_e_o_padrao_do_seletor(self):
+        self.assertEqual(versioned_dataset_id(PREP), self.dataset_id)
+        ids, digest = pipe_inventory(NET / "Net3.inp", NET / "provenance.json")
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "outro"
+            write_dataset(build_dataset(ids, digest, reference=REFERENCE - timedelta(days=1)), output)
+            other = import_complementary(prepare_complementary(output, NET, PREP))["id"]
+        self.paused()
+        listed = self.query.datasets(self.replay_id)
+        self.assertIn(other, listed)
+        self.assertEqual(listed[0], self.dataset_id)
+        from streamlit.testing.v1 import AppTest
+        app = AppTest.from_file(str(ROOT / "src/ui/app.py"), default_timeout=30).run()
+        app.selectbox(key="replay_choice").select(self.replay_id).run()
+        self.assertEqual(app.selectbox(key="dataset_choice").value, self.dataset_id)
 
     def test_fatos_futuros_ocultos_ate_amostra_liberada(self):
         ids, digest = pipe_inventory(NET / "Net3.inp", NET / "provenance.json")
