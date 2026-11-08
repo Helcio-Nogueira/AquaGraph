@@ -15,8 +15,9 @@ import unittest
 import uuid
 
 from src.services.scenario_diff import rows_at, scenario_deltas, summary_at
-from src.services.scenario_service import (LeakIntervention, PumpIntervention, ScenarioBlocked, TOLERANCE_FLOW_LS,
-                                           TOLERANCE_PRESSURE_MCA, capture_origin, pumps, run_scenario)
+from src.services.scenario_service import (PRE_ORIGIN_FLOW_LS, LeakIntervention, PumpIntervention, ScenarioBlocked,
+                                           TOLERANCE_FLOW_LS, TOLERANCE_PRESSURE_MCA, capture_origin, max_horizon_h,
+                                           pumps, run_scenario)
 
 ROOT = Path(__file__).resolve().parents[1]
 PREPARED = ROOT / "data/prepared/net3/reference-v1"
@@ -160,6 +161,38 @@ class ScenarioServiceTests(unittest.TestCase):
         self.assertTrue(any("demand-driven" in item for item in result["limitations"]))
         self.assertLess(summary_at(deltas, 0)["largest_drop"]["delta"], 0)
         self.assertGreater(abs(upstream["delta"][0]), 1)
+
+    def test_vazamento_recusado_em_trecho_operado_por_controle(self):
+        # Trecho 330 abre/fecha por nível do tanque 1; dividi-lo deixaria a metade nova fora do controle.
+        with self.assertRaisesRegex(ScenarioBlocked, "controle automático"):
+            run_scenario(self.origin(5, "330"), LeakIntervention("330", 0.001), 3)
+
+    def test_vazamento_tardio_aceita_ruido_de_convergencia_pre_origem(self):
+        result = run_scenario(self.origin(100, "113"), LeakIntervention("113", 5.0), 1)
+        self.assertLessEqual(result["verification"]["pre_origin"]["flow_ls"], PRE_ORIGIN_FLOW_LS)
+        self.assertLessEqual(result["verification"]["reproduction"]["max_flow_ls"], TOLERANCE_FLOW_LS)
+
+    def test_manter_bomba_desligada_suspende_reabertura_programada(self):
+        origin = self.origin(15)  # bomba 10 fecha às 15 h e reabriria às 25 h
+        self.assertEqual(origin["status_code"]["10"], 0)
+        with self.assertRaisesRegex(ScenarioBlocked, "nenhum controle automático"):
+            run_scenario(origin, PumpIntervention("10", "desligada"), 6)
+        result = run_scenario(origin, PumpIntervention("10", "desligada"), 12)
+        pump = result["deltas"]["flow"]["10"]
+        self.assertEqual(pump["ref"][0], pump["alt"][0])
+        self.assertGreater(pump["ref"][10], 100)  # 25 h na referência: reaberta pelo controle
+        self.assertAlmostEqual(pump["alt"][10], 0.0, places=3)  # alternativa mantém desligada
+
+    def test_horizonte_limitado_a_duracao_do_modelo_e_estado_registrado(self):
+        origin = self.origin(160, "101")
+        self.assertEqual(max_horizon_h(origin), 8)
+        with self.assertRaisesRegex(ScenarioBlocked, "ultrapassa a duração do modelo"):
+            run_scenario(origin, PumpIntervention("10", "ligada"), 12)
+        state = run_scenario(origin, PumpIntervention("10", "ligada"), 8)["state_at_origin"]
+        self.assertEqual(set(state["tank_levels_m"]), {"1", "2", "3"})
+        self.assertEqual(set(state["pump_status"]), {"10", "335"})
+        self.assertEqual(state["time"]["origin_s"], 160 * 3600)
+        self.assertEqual(state["hydraulic"]["accuracy"], 0.001)
 
     def test_deltas_exigem_mesmo_horizonte(self):
         base = {"times_s": [0, 3600], "pressure_mca": {"N": [1.0, 2.0]}, "flow_ls": {"L": [3.0, 4.0]}}

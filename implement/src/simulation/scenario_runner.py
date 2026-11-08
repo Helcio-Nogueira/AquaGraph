@@ -16,6 +16,11 @@ suportada quando todos os controles da bomba são por tempo de simulação
 não podem ser suspensos apenas após t_origem sem alterar o período anterior;
 a execução é bloqueada com motivo explícito.
 
+Vazamento hipotético: só em trechos abertos, sem válvula de retenção e sem
+controles automáticos (a divisão do trecho não replica controles na metade
+nova). Nó desconectado no relatório EPANET recusa o resultado. O horizonte não
+ultrapassa a duração do modelo (168 h).
+
 Nada aqui grava em banco, altera o INP ou o estado da Tela 1.
 """
 
@@ -25,7 +30,6 @@ from importlib import metadata
 import json
 from pathlib import Path
 import tempfile
-import warnings
 
 ENGINE = "WNTR 1.5.0 / EPANET 2.2"
 STEP_S = 3600
@@ -85,19 +89,21 @@ def _run(wntr, network, duration_s: int, directory: str, name: str):
     network.options.time.duration = duration_s
     # Qualidade não afeta a hidráulica; desligada para execução sob demanda.
     network.options.quality.parameter = "NONE"
-    with warnings.catch_warnings(record=True) as captured:
-        warnings.simplefilter("always")
-        try:
-            results = wntr.sim.EpanetSimulator(network).run_sim(
-                file_prefix=str(Path(directory) / name), version=2.2, convergence_error=True)
-        except Exception as error:  # EPANET/WNTR: falha descritiva sem travar a interface
-            raise ScenarioBlocked(f"Simulação {name} falhou no motor: {type(error).__name__}: {error}") from None
+    # Avisos vêm do relatório EPANET desta execução (warnings.catch_warnings não é seguro entre sessões).
+    try:
+        results = wntr.sim.EpanetSimulator(network).run_sim(
+            file_prefix=str(Path(directory) / name), version=2.2, convergence_error=True)
+    except Exception as error:  # EPANET/WNTR: falha descritiva sem travar a interface
+        raise ScenarioBlocked(f"Simulação {name} falhou no motor: {type(error).__name__}: {error}") from None
     report = Path(directory) / (name + ".rpt")
     text = report.read_text(errors="replace") if report.exists() else ""
     if "ERROR" in text.upper():
         raise ScenarioBlocked(f"EPANET reportou erro na execução {name}.")
     warning_lines = [line.strip() for line in text.splitlines() if "WARNING" in line.upper()]
-    return results, [str(item.message) for item in captured] + warning_lines
+    disconnected = [line for line in warning_lines if "DISCONNECTED" in line.upper()]
+    if disconnected:
+        raise ScenarioBlocked(f"Execução {name} com nó desconectado ({disconnected[0]}); resultado recusado.")
+    return results, warning_lines
 
 
 def _series(results, origin_s: int, end_s: int) -> dict:
@@ -135,6 +141,10 @@ def run_paired(inp: Path, provenance: Path, origin_s: int, horizon_h: int, inter
     _, alternative_model, _ = _load(inp, provenance)
     if reference_model.options.time.hydraulic_timestep != STEP_S or reference_model.options.time.report_timestep != STEP_S:
         raise ScenarioBlocked("Passo hidráulico/relatório diferente do passo da reprodução (3600 s).")
+    model_end = int(reference_model.options.time.duration)
+    if end_s > model_end:
+        raise ScenarioBlocked(f"Horizonte ultrapassa a duração do modelo Net3 ({model_end // STEP_S} h): "
+                              f"máximo {(model_end - origin_s) // STEP_S} h a partir desta origem.")
     applied = _apply(wntr, alternative_model, intervention, origin_s, end_s)
     with tempfile.TemporaryDirectory(prefix="aquagraph-scenario-", ignore_cleanup_errors=True) as directory:
         reference, reference_warnings = _run(wntr, reference_model, end_s, directory, "referencia")
@@ -142,10 +152,42 @@ def run_paired(inp: Path, provenance: Path, origin_s: int, horizon_h: int, inter
     return {
         "engine": ENGINE, "wntr_version": metadata.version("wntr"), "network_sha256": digest,
         "origin_s": origin_s, "horizon_h": horizon_h, "step_s": STEP_S,
+        "state_at_origin": _state_record(reference_model, reference, origin_s),
         "applied": applied, "pre_origin_gap": _pre_origin_gap(reference, alternative, origin_s),
         "reference": _series(reference, origin_s, end_s), "alternative": _series(alternative, origin_s, end_s),
         "warnings": {"referencia": reference_warnings, "alternativa": alternative_warnings},
     }
+
+
+def _state_record(network, results, origin_s: int) -> dict:
+    """Spec F05 §4.2: opções, relógio, tanques, contornos, bombas e controles no instante de origem."""
+    options = network.options
+    pressure, status = results.node["pressure"].loc[origin_s], results.link["status"].loc[origin_s]
+    return {
+        "hydraulic": {"headloss": options.hydraulic.headloss, "accuracy": options.hydraulic.accuracy,
+                      "trials": options.hydraulic.trials, "demand_multiplier": options.hydraulic.demand_multiplier},
+        "time": {"hydraulic_timestep_s": options.time.hydraulic_timestep,
+                 "pattern_timestep_s": options.time.pattern_timestep, "pattern_start_s": options.time.pattern_start,
+                 "start_clocktime_s": options.time.start_clocktime, "origin_s": origin_s},
+        "tank_levels_m": {tank: float(pressure[tank]) for tank in network.tank_name_list},
+        "reservoir_heads_m": {name: float(node.base_head) for name, node in network.reservoirs()},
+        "pump_status": {pump: int(status[pump]) for pump in network.pump_name_list},
+        "controls": len(list(network.controls())),
+    }
+
+
+def time_controls_in_window(inp: Path, provenance: Path, pump_id: str, origin_s: int, end_s: int) -> int:
+    """Controles por horário da bomba após a origem (exclusive) até o fim do horizonte (inclusive)."""
+    from wntr.network.controls import SimTimeCondition
+
+    _, network, _ = _load(inp, provenance)
+    if pump_id not in network.pump_name_list:
+        return 0
+    pump = network.get_link(pump_id)
+    return sum(1 for _, control in network.controls()
+               if any(action.target()[0] is pump for action in control.actions())
+               and isinstance(control.condition, SimTimeCondition)
+               and origin_s < control.condition._threshold <= end_s)
 
 
 def _apply(wntr, network, intervention, origin_s: int, end_s: int) -> dict:
@@ -181,6 +223,13 @@ def _apply(wntr, network, intervention, origin_s: int, end_s: int) -> dict:
         if not isinstance(intervention.flow_ls, (int, float)) or isinstance(intervention.flow_ls, bool) \
                 or not 0 < intervention.flow_ls <= MAX_LEAK_LS:
             raise ScenarioBlocked(f"Vazamento hipotético inválido: exige vazão entre 0 e {MAX_LEAK_LS:g} L/s.")
+        pipe = network.get_link(intervention.pipe_id)
+        controlled = [str(control) for _, control in network.controls()
+                      if any(action.target()[0] is pipe for action in control.actions())]
+        if controlled or pipe.check_valve or pipe.initial_status != wntr.network.LinkStatus.Open:
+            # split_pipe não replica controles na metade nova; o trecho dividido sairia da operação modelada.
+            raise ScenarioBlocked(f"Trecho {intervention.pipe_id} é operado por controle automático, válvula de "
+                                  "retenção ou estado inicial fechado; vazamento hipotético não suportado nele.")
         junction_id, downstream_id = intervention.pipe_id + "-VZ", intervention.pipe_id + "-VZ-B"
         if junction_id in network.node_name_list or downstream_id in network.link_name_list:
             raise ScenarioBlocked("Identificador reservado do vazamento já existe no modelo.")

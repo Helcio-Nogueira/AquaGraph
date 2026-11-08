@@ -9,8 +9,8 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from src.services.scenario_diff import rows_at, summary_at
-from src.services.scenario_service import (LeakIntervention, PumpIntervention, ScenarioBlocked, capture_origin, pumps,
-                                           run_scenario)
+from src.services.scenario_service import (LeakIntervention, PumpIntervention, ScenarioBlocked, capture_origin,
+                                           max_horizon_h, pumps, run_scenario)
 from src.ui import theme
 from src.ui.schematic_map import delta_map_figure
 
@@ -89,9 +89,11 @@ def render_form(origin: dict, catalog: list[dict]):
             pump = next(item for item in catalog if item["pump_id"] == pump_id)
             current = pump["status_at_origin"]
             default = "desligada" if current == "ligada" else "ligada"
-            if st.session_state.get("scenario_pump_for") != pump_id:
+            # Padrão = estado oposto ao da origem; refeito ao trocar bomba/origem ou quando o widget foi descartado.
+            marker = (origin["origin_id"], pump_id)
+            if st.session_state.get("scenario_pump_for") != marker or "scenario_pump_status" not in st.session_state:
                 st.session_state["scenario_pump_status"] = default
-                st.session_state["scenario_pump_for"] = pump_id
+                st.session_state["scenario_pump_for"] = marker
             st.radio("Estado a partir da origem", ["ligada", "desligada"], key="scenario_pump_status",
                      horizontal=True, on_change=clear_result)
             st.caption(f"Estado na origem (amostra liberada): {current or 'desconhecido'} · {pump['controls']} controle(s) automático(s).")
@@ -100,8 +102,14 @@ def render_form(origin: dict, catalog: list[dict]):
         else:
             st.number_input("Vazão do vazamento hipotético (L/s)", min_value=1.0, max_value=100.0, value=10.0, step=1.0,
                             key="scenario_leak_ls", on_change=clear_result)
-            st.caption(f"Demanda pontual adicional no ponto médio do trecho {origin['pipe_id']}, ativa a partir da origem.")
-        st.select_slider("Horizonte comparado (h)", HORIZONS, value=6, key="scenario_horizon", on_change=clear_result)
+            st.caption(f"Demanda pontual adicional no ponto médio do trecho {origin['pipe_id']}, ativa a partir da origem. "
+                       "Trechos com controle automático, válvula de retenção ou fechados são recusados.")
+        limit = max_horizon_h(origin)
+        horizons = [h for h in HORIZONS if h <= limit] or [0]
+        if st.session_state.get("scenario_horizon") not in horizons:
+            st.session_state["scenario_horizon"] = 6 if 6 in horizons else horizons[-1]
+        st.select_slider("Horizonte comparado (h)", horizons, key="scenario_horizon", on_change=clear_result,
+                         help=f"Limitado à duração do modelo Net3 (168 h): até {limit} h a partir desta origem.")
     with right:
         intervention = intervention_from_state(origin)
         if isinstance(intervention, PumpIntervention):
@@ -145,7 +153,8 @@ def render_result(result: dict, layout: dict, nodes: dict):
          f"(tolerância 0,001).", "Verificada", "ok"),
         ("✓", "done", "Pré-origem idêntica",
          f"{verification['pre_origin']['steps']} passo(s) antes da origem; máx. |ΔP| "
-         f"{theme.number(verification['pre_origin']['pressure_mca'], 4)} mca.", "Verificada", "ok"),
+         f"{theme.number(verification['pre_origin']['pressure_mca'], 4)} mca · |ΔQ| "
+         f"{theme.number(verification['pre_origin']['flow_ls'], 4)} L/s (tolerância 0,01).", "Verificada", "ok"),
         ("i", "", "Tela 1 preservada", "Resultado só na sessão da Tela 2; reprodução, cursor e amostras inalterados.",
          "Isolado", "out"),
     ]), unsafe_allow_html=True)
@@ -212,6 +221,7 @@ def render_result(result: dict, layout: dict, nodes: dict):
         st.json({"execution_id": result["execution_id"], "scenario_id": result["scenario_id"], "base_id": result["base_id"],
                  "version": result["version"], "engine": result["engine"], "wntr": result["wntr_version"],
                  "network_sha256": result["network_sha256"], "intervention": result["intervention"],
+                 "state_at_origin": result["state_at_origin"], "verification": result["verification"],
                  "warnings": result["warnings"]})
         for item in result["limitations"]:
             st.markdown("- " + item)
