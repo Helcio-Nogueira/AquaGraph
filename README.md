@@ -117,8 +117,8 @@ Tela 2 continua somente especificada na `main`.
 | Branch | Conteúdo | Evidência |
 |---|---|---|
 | `feature/tela1-refinamento-visual` | Centro Operacional: cabeçalho, KPIs (117 tubulações, 65,7 km do modelo Net3), ficha em cartões, ponto de atenção descritivo com Níveis A/B/C (DEC-023) | 71 testes PostgreSQL/AppTest — `implement/reports/tela1-refinamento-visual.md` |
-| `feature/f05-tela2-simulacao` | Tela 2: entrada pelo snapshot, execução pareada WNTR (bomba 10, vazamento no ponto médio), ΔP/ΔQ, isolamento CA-020 (DEC-024) | 80 testes — `implement/reports/f05-tela2-simulacao.md` |
-| `feature/f07-priorizacao-preventiva` | Ranking preventivo F07 por heurística transparente com incerteza aditiva (CA-009) e camada no mapa (DEC-025) | `implement/reports/f07-priorizacao-preventiva.md` |
+| `feature/f05-tela2-simulacao` | Tela 2: entrada pelo snapshot, execução pareada WNTR (bomba 10, vazamento no ponto médio), ΔP/ΔQ, isolamento CA-020 (DEC-024) | 84 testes — `implement/reports/f05-tela2-simulacao.md` |
+| `feature/f07-priorizacao-preventiva` | Ranking preventivo F07 por heurística transparente com incerteza aditiva (CA-009) e camada no mapa (DEC-025) | 89 testes — `implement/reports/f07-priorizacao-preventiva.md` |
 
 Cada branch parte da anterior; a integração à `main` é feita pelo PO. A
 priorização F07 não é o modelo treinado da DEC-008 (PND-011 aberta).

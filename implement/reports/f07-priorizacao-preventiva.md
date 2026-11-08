@@ -52,8 +52,18 @@ camada F07 ligada no mapa, tabela ordenada e detalhamento do trecho 325
 ## Resultado da suíte
 
 ```text
-Ran 85 tests in 222.591s
+Ran 89 tests in 277.963s
 OK
 ```
 
-Zero falhas, erros ou testes ignorados (85 = 80 da Fase 2 + 5 novos).
+Zero falhas, erros ou testes ignorados (89 = 84 da Fase 2 corrigida + 5 novos).
+Execução anterior, antes do merge das correções da revisão: 85 testes OK.
+
+Roteiro de homologação no navegador (Chrome, código final desta branch):
+reprodução `net3-integracao-mocks-v1` + dataset `mock-e6404068…`; clique no
+trecho 131 (dourado, ficha com vazão/velocidade/pressões); “Ver mais opções” →
+“Voltar ao mapa” mantendo 131; “Simular intervenção” na amostra 49 → bomba 10
+desligada: ΔQ −94,11 L/s no trecho 131, maior queda −29,50 mca no nó 10,
+reprodução e pré-origem verificadas; retorno à Tela 1 com amostra 49 e trecho
+131 preservados enquanto a reprodução avançava. Reprodução deixada pausada na
+amostra 53.
