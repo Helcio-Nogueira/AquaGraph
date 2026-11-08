@@ -10,7 +10,8 @@ import streamlit as st
 
 from src.services.attention_service import pressure_attention
 from src.services.network_query import NetworkQueryService, pipe_detail
-from src.ui import scenario_entry, theme
+from src.services.priority_service import prioritize
+from src.ui import maintenance_prioritizer, scenario_entry, theme
 from src.ui.schematic_map import map_figure
 
 
@@ -303,24 +304,30 @@ def main():
         return
     attention = pressure_attention(snapshot, layout, (summary or {}).get("lengths_m"))
     render_attention(attention)
+    evaluations = prioritize(snapshot, layout, dataset)
     selected = st.session_state["selected_pipe"]
     map_column, card_column = st.columns([3, 1.25], gap="medium")
     with map_column:
         st.markdown(theme.section("Mapa operacional", "Net3 · traçado esquemático de desenho · sem fundo cartográfico"),
                     unsafe_allow_html=True)
+        priority_layer = st.toggle("Camada de prioridade preventiva (F07)", key="priority_layer",
+                                   help="Cores por categoria; tracejado = incerteza cadastral elevada.")
         if layout:
             st.plotly_chart(map_figure(layout, selected, nodes=nodes, candidates=attention.get("candidate_pipes", ()),
-                                       attention_node=attention.get("node_id") if attention["status"] == "atencao" else None),
+                                       attention_node=attention.get("node_id") if attention["status"] == "atencao" else None,
+                                       priority=maintenance_prioritizer.layer(evaluations) if priority_layer else None),
                             width="stretch", key="schematic-map", on_select=select_from_map, selection_mode="points",
                             config={"displayModeBar": False})
         else:
             st.info("Sem coordenadas de desenho válidas. Consulta por lista disponível.")
         st.caption("Clique na linha de uma tubulação para consultar sua ficha. Dourado: trecho selecionado · "
-                   "laranja: trechos candidatos do ponto de atenção.")
+                   "laranja: trechos candidatos do ponto de atenção · camada F07: vermelho crítica, laranja alta, "
+                   "lilás média, verde baixa; tracejado = incerteza elevada.")
         st.session_state["pipe_choice"] = selected
         st.selectbox("Consulta alternativa por lista", pipe_ids, key="pipe_choice", on_change=select_from_list)
     with card_column:
         render_quick_card(snapshot, selected, layout, assets)
+    maintenance_prioritizer.render(evaluations)
 
 
 if __name__ == "__main__":

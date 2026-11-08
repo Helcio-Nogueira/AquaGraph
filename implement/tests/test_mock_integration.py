@@ -365,3 +365,29 @@ class ComplementaryPostgresTests(unittest.TestCase):
         self.assertEqual(self.card_values(app)["Identificador"], candidate)
         self.assert_highlight(app, candidate)
         self.assertEqual(self.reader.status(self.replay_id), before)
+
+    def test_ranking_preventivo_f07_na_tela1_sem_rebaixar_incompletos(self):
+        app = self.monitoring_app()
+        before = self.reader.status(self.replay_id)
+        text = " ".join(item.value for item in app.markdown)
+        self.assertIn("Priorização preventiva · F07", text)
+        self.assertIn("heurística transparente, não modelo treinado", text)
+        table = next(frame.value for frame in app.dataframe if "Índice heurístico" in frame.value.columns)
+        self.assertEqual(len(table), 117)
+        self.assertEqual(table["Índice heurístico"].tolist(), sorted(table["Índice heurístico"], reverse=True))
+        incomplete = table[table["Fatores ausentes"].str.contains("Material") & table["Fatores ausentes"].str.contains("Ano de Instalação")]
+        self.assertFalse(incomplete.empty)
+        self.assertFalse(incomplete["Categoria"].isin(["Baixa", "Insignificante"]).any())
+        self.assertTrue(incomplete["Incerteza cadastral"].str.contains("Incerteza Elevada — Cadastro Incompleto").all())
+        target = incomplete["Trecho"].iloc[0]
+        app.selectbox(key="priority_choice").select(target).run()
+        self.assertTrue(any("Incerteza Alta — Dados Insuficientes" in item.value for item in app.markdown))
+        app.button(key="priority-select").click().run()
+        self.assertEqual(app.selectbox(key="pipe_choice").value, target)
+        self.assert_highlight(app, target)
+        app.toggle(key="priority_layer").set_value(True).run()
+        traces = json.loads(app.get("plotly_chart")[0].proto.spec)["data"]
+        dotted = {t["name"] for t in traces if t.get("line", {}).get("dash") == "dot"}
+        self.assertTrue(set(incomplete["Trecho"]) - {target} <= dotted)
+        self.assert_highlight(app, target)
+        self.assertEqual(self.reader.status(self.replay_id), before)

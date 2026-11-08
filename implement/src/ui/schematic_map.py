@@ -5,6 +5,9 @@ import plotly.graph_objects as go
 
 from src.ui.theme import ALERT, CANDIDATE, MAP_BACKGROUND, PIPE, SELECTED
 
+PRIORITY_COLORS = {"critica": "#ff4d6d", "alta": "#ff8c42", "media": "#9b8cff", "baixa": "#2ecc71",
+                   "insignificante": "#41586b"}
+
 NODE_STYLE = {
     "Junction": ("Junções", "circle", 5, "rgba(127,212,255,0.55)"),
     "Tank": ("Tanques", "square", 12, "#7fd4ff"),
@@ -67,7 +70,9 @@ def _node_traces(figure: go.Figure, nodes: dict, attention_node: str | None) -> 
 
 
 def map_figure(layout: dict, selected_pipe: str | None, *, nodes: dict | None = None,
-               candidates: tuple | list = (), attention_node: str | None = None) -> go.Figure:
+               candidates: tuple | list = (), attention_node: str | None = None,
+               priority: dict | None = None) -> go.Figure:
+    """priority: {trecho: (categoria, incerteza_elevada)} colore a camada F07 (tracejado = incerteza elevada)."""
     figure = go.Figure()
     step = _step(layout)
     if step is None:
@@ -75,8 +80,12 @@ def map_figure(layout: dict, selected_pipe: str | None, *, nodes: dict | None = 
     candidates = set(candidates)
     for ident, item in sorted(layout.items()):
         points = _pipe_points(item["coordinates"], step)
+        dash = "solid"
         if ident == selected_pipe:
             color, width = SELECTED, 6
+        elif priority is not None and ident in priority:
+            category, elevated = priority[ident]
+            color, width, dash = PRIORITY_COLORS[category], 3, "dot" if elevated else "solid"
         elif ident in candidates:
             color, width = CANDIDATE, 4
         else:
@@ -84,7 +93,7 @@ def map_figure(layout: dict, selected_pipe: str | None, *, nodes: dict | None = 
         figure.add_trace(go.Scatter(
             x=[p[0] for p in points], y=[p[1] for p in points], mode="lines+markers",
             name=ident, customdata=[ident] * len(points),
-            line={"color": color, "width": width},
+            line={"color": color, "width": width, "dash": dash},
             marker={"size": 10, "color": "rgba(39,199,232,0.01)"},
             selected={"marker": {"opacity": 0.01}}, unselected={"marker": {"opacity": 0.01}},
             hovertemplate="Tubulação %{customdata}<extra></extra>", showlegend=False,
