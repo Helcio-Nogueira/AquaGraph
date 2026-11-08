@@ -45,18 +45,19 @@ camada F07 ligada no mapa, tabela ordenada e detalhamento do trecho 325
 - Pesos, fragilidades e limiares são declarados, não calibrados; todo o cadastro
   é mock (nenhum trecho recebe incerteza “baixa”).
 - Sensibilidade interativa de pesos (T07-06) não implementada.
-- O seletor “Dataset complementar” ordena por ID; datasets importados pela
-  suíte de testes no mesmo banco podem aparecer primeiro — escolher o dataset
-  da reprodução de demonstração (`prepare_integration_demo.py` informa o ID).
+- Seletor “Dataset complementar”: resolvido na Fase 1 (o dataset versionado
+  `mocks/net3-complementar/v1` passou a ser o padrão; ver
+  `tela1-refinamento-visual.md`).
 
 ## Resultado da suíte
 
 ```text
-Ran 89 tests in 277.963s
+Ran 90 tests in 182.385s
 OK
 ```
 
-Zero falhas, erros ou testes ignorados (89 = 84 da Fase 2 corrigida + 5 novos).
+Zero falhas, erros ou testes ignorados (90 = 85 da Fase 2 + 5 novos), após o
+merge do ajuste do seletor de dataset; a execução anterior registrou 89 OK.
 Execução anterior, antes do merge das correções da revisão: 85 testes OK.
 
 Roteiro de homologação no navegador (Chrome, código final desta branch):
