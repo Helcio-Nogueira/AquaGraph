@@ -11,9 +11,20 @@ from pathlib import Path
 
 from src.adapters.net3_inventory import node_layout, pipe_details, pipe_layout
 from src.persistence.postgres import Postgres, literal
+from src.services.integration_service import dataset_identifier
 
 
 REFERENCE_DIR = Path(__file__).resolve().parents[2] / "data" / "reference" / "net3"
+VERSIONED_DATASET = Path(__file__).resolve().parents[3] / "mocks" / "net3-complementar" / "v1"
+
+
+def versioned_dataset_id(preparation_id: str) -> str | None:
+    """ID que o dataset versionado (mocks/net3-complementar/v1) recebe ao ser importado nesta preparação."""
+    try:
+        manifest_sha256 = hashlib.sha256((VERSIONED_DATASET / "manifest.json").read_bytes()).hexdigest()
+    except OSError:
+        return None
+    return dataset_identifier(preparation_id, manifest_sha256)
 
 
 @lru_cache(maxsize=8)
@@ -61,7 +72,11 @@ class NetworkQueryService:
         ))""")
 
     def datasets(self, replay_id: str) -> list[str]:
-        return self.database.query(f"(SELECT coalesce(jsonb_agg(dataset_id ORDER BY has_assets DESC,dataset_id),'[]'::jsonb) FROM (SELECT dataset_id,bool_or(kind='atributos') AS has_assets FROM aq_operational.complementary_records WHERE replay_id={literal(replay_id)} GROUP BY dataset_id) d)")
+        found = self.database.query(f"(SELECT coalesce(jsonb_agg(dataset_id ORDER BY has_assets DESC,dataset_id),'[]'::jsonb) FROM (SELECT dataset_id,bool_or(kind='atributos') AS has_assets FROM aq_operational.complementary_records WHERE replay_id={literal(replay_id)} GROUP BY dataset_id) d)")
+        run = self.database.query(f"(SELECT to_jsonb(r) FROM aq_operational.runs r WHERE replay_id={literal(replay_id)})")
+        # Dataset versionado primeiro (padrão do seletor); outros importados no mesmo banco, p.ex. por testes, depois.
+        preferred = versioned_dataset_id(run["preparation_id"]) if run else None
+        return sorted(found, key=lambda ident: ident != preferred)
 
     def schematic_layout(self, network_sha256: str) -> dict:
         return _verified("pipes", network_sha256, "Traçado não pertence à rede do snapshot liberado")

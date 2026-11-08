@@ -44,8 +44,18 @@ versão deixava o marcador de nó capturar o clique; corrigido com `hoverinfo=sk
 Correções após revisão: o cache do traçado passou a ser indexado pelo hash real
 do INP (divergência não fica memorizada) e o AppTest do banner confere que
 `pressure_stats` cobre exatamente as amostras 0..5 liberadas, com médias iguais
-às lidas pelo leitor restrito. Suíte reexecutada: `Ran 71 tests in 142.350s — OK`
+às lidas pelo leitor restrito. Suíte reexecutada: `Ran 71 tests in 142.350s — OK`; após o ajuste do seletor de dataset: `Ran 72 tests in 182.186s — OK`
 (log atualizado).
+
+## Seletor de dataset (2026-11-08, após homologação)
+
+No banco compartilhado com a suíte, datasets importados pelos testes (p.ex.
+`mock-91c7…`, referência +1 h) apareciam antes do versionado e o seletor abria
+neles. `NetworkQueryService.datasets` agora coloca primeiro o ID determinístico
+do dataset `mocks/net3-complementar/v1` para a preparação da reprodução
+(`versioned_dataset_id`, mesma regra de `integration_service.dataset_identifier`);
+os demais continuam selecionáveis. Teste:
+`test_dataset_versionado_e_o_padrao_do_seletor`.
 
 ## Limitações
 
