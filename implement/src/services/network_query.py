@@ -1,12 +1,32 @@
-"""Consultas do estado liberado e do traçado esquemático da referência."""
+"""Consultas do estado liberado e do traçado esquemático da referência.
 
+pressure_stats agrega apenas amostras já liberadas até o instante do snapshot,
+na mesma consulta; não lê amostras futuras nem avança o relógio.
+"""
+
+from copy import deepcopy
+from functools import lru_cache
 from pathlib import Path
 
-from src.adapters.net3_inventory import pipe_layout
+from src.adapters.net3_inventory import node_layout, pipe_details, pipe_layout
 from src.persistence.postgres import Postgres, literal
 
 
 REFERENCE_DIR = Path(__file__).resolve().parents[2] / "data" / "reference" / "net3"
+
+
+@lru_cache(maxsize=8)
+def _reference(kind: str, inp_sha_hint: str):
+    # Leitura do INP é feita uma vez por processo/hash; consumidores recebem cópias.
+    reader = {"pipes": pipe_layout, "nodes": node_layout, "details": pipe_details}[kind]
+    return reader(REFERENCE_DIR / "Net3.inp", REFERENCE_DIR / "provenance.json")
+
+
+def _verified(kind: str, network_sha256: str, message: str):
+    value, actual_hash = _reference(kind, network_sha256)
+    if actual_hash != network_sha256:
+        raise ValueError(message)
+    return deepcopy(value)
 
 
 class NetworkQueryService:
@@ -28,17 +48,27 @@ class NetworkQueryService:
           'records',(SELECT coalesce(jsonb_agg(to_jsonb(c) ORDER BY c.kind,c.record_id,c.ordinal),'[]'::jsonb)
            FROM aq_operational.complementary_records c JOIN latest l USING(replay_id,sample_index) WHERE c.dataset_id={dataset}),
           'nodes',(SELECT coalesce(jsonb_agg(to_jsonb(n) ORDER BY n.node_id),'[]'::jsonb) FROM aq_operational.nodes n JOIN latest l USING(replay_id,sample_index)),
-          'links',(SELECT coalesce(jsonb_agg(to_jsonb(k) ORDER BY k.link_id),'[]'::jsonb) FROM aq_operational.links k JOIN latest l USING(replay_id,sample_index))
+          'links',(SELECT coalesce(jsonb_agg(to_jsonb(k) ORDER BY k.link_id),'[]'::jsonb) FROM aq_operational.links k JOIN latest l USING(replay_id,sample_index)),
+          'pressure_stats',(SELECT coalesce(jsonb_agg(to_jsonb(p) ORDER BY p.node_id),'[]'::jsonb) FROM (
+            SELECT n.node_id,n.node_type,avg(n.pressure_mca) AS mean_pressure_mca,count(*) AS samples
+            FROM aq_operational.nodes n JOIN latest l ON n.replay_id=l.replay_id AND n.sample_index<=l.sample_index
+            GROUP BY n.node_id,n.node_type) p)
         ))""")
 
     def datasets(self, replay_id: str) -> list[str]:
         return self.database.query(f"(SELECT coalesce(jsonb_agg(dataset_id ORDER BY has_assets DESC,dataset_id),'[]'::jsonb) FROM (SELECT dataset_id,bool_or(kind='atributos') AS has_assets FROM aq_operational.complementary_records WHERE replay_id={literal(replay_id)} GROUP BY dataset_id) d)")
 
     def schematic_layout(self, network_sha256: str) -> dict:
-        layout, actual_hash = pipe_layout(REFERENCE_DIR / "Net3.inp", REFERENCE_DIR / "provenance.json")
-        if actual_hash != network_sha256:
-            raise ValueError("Traçado não pertence à rede do snapshot liberado")
-        return layout
+        return _verified("pipes", network_sha256, "Traçado não pertence à rede do snapshot liberado")
+
+    def schematic_nodes(self, network_sha256: str) -> dict:
+        return _verified("nodes", network_sha256, "Nós não pertencem à rede do snapshot liberado")
+
+    def network_summary(self, network_sha256: str) -> dict:
+        """Contagem e extensão das tubulações do modelo Net3 (cadastro do modelo, não medição)."""
+        details = _verified("details", network_sha256, "Resumo não pertence à rede do snapshot liberado")
+        return {"pipes": len(details), "length_km": sum(item["extensao_m"] for item in details.values()) / 1000,
+                "lengths_m": {ident: item["extensao_m"] for ident, item in details.items()}}
 
 
 def pipe_detail(snapshot: dict, pipe_id: str, layout: dict | None = None) -> dict:

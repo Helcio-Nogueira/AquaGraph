@@ -1,4 +1,5 @@
 """UI de consulta; todo acesso ao banco passa pelos serviços somente de leitura."""
+from datetime import datetime
 from pathlib import Path
 import sys
 
@@ -7,12 +8,21 @@ sys.path.insert(0, str(ROOT))
 
 import streamlit as st
 
+from src.services.attention_service import pressure_attention
 from src.services.network_query import NetworkQueryService, pipe_detail
+from src.ui import theme
 from src.ui.schematic_map import map_figure
 
 
 def shown(value):
     return "Desconhecido" if value is None else str(value)
+
+
+def instant(value: str | None) -> str:
+    if not value:
+        return "—"
+    moment = datetime.fromisoformat(value)
+    return moment.strftime("%d/%m/%Y %H:%M") + (" UTC" if moment.utcoffset() is not None and not moment.utcoffset() else "")
 
 
 def hydraulic_card(detail):
@@ -34,8 +44,25 @@ def hydraulic_card(detail):
     return rows
 
 
+def card_tiles(detail):
+    link = detail["link"] or {}
+    def tile(label, value, unit, digits=2):
+        if value is None:
+            return (label, "Leitura ausente", "", "missing")
+        return (label, theme.number(value, digits), unit, "")
+    items = [tile("Vazão", link.get("flow_ls"), "L/s"), tile("Velocidade", link.get("velocity_ms"), "m/s")]
+    for node_id in detail["node_ids"]:
+        items.append(tile("Pressão nó " + node_id, detail["endpoints"].get(node_id, {}).get("pressure_mca"), "mca"))
+    return items
+
+
 def set_detail(opened):
     st.session_state["detail_open"] = opened
+
+
+def select_pipe(pipe_id):
+    st.session_state["selected_pipe"] = pipe_id
+    st.session_state["pipe_choice"] = pipe_id
 
 
 def select_from_list():
@@ -44,11 +71,77 @@ def select_from_list():
 
 def select_from_map():
     points = st.session_state.get("schematic-map", {}).get("selection", {}).get("points", [])
-    if points:
-        ident = points[-1].get("customdata")
-        if ident in st.session_state.get("allowed_pipe_ids", []):
-            st.session_state["selected_pipe"] = ident
-            st.session_state["pipe_choice"] = ident
+    allowed = st.session_state.get("allowed_pipe_ids", [])
+    # Nós também são desenhados; só pontos de tubulação (customdata) selecionam.
+    for point in reversed(points):
+        ident = point.get("customdata")
+        if ident in allowed:
+            select_pipe(ident)
+            return
+
+
+def render_header(slot, status: dict | None, sample: dict | None):
+    state = (status or {}).get("state")
+    if state == "executando":
+        pill = ("live", "Monitoramento Operacional ao Vivo")
+    else:
+        pill = ("paused", "Monitoramento Operacional · reprodução " + (state or "indisponível"))
+    pills = [pill]
+    if sample is not None:
+        pills.append(("", f"Snapshot exibido · amostra {sample['sample_index']}"))
+    pills.append(("synthetic", "Dados sintéticos Net3 — não é telemetria real"))
+    slot.markdown(theme.header("AquaGraph · Centro Operacional",
+                               "Sistema Nervoso Digital da Água Urbana · Rede Net3 · setor único", pills),
+                  unsafe_allow_html=True)
+
+
+def render_kpis(summary: dict, sample: dict, status: dict):
+    columns = st.columns(4, gap="small")
+    columns[0].metric("Total de tubulações", summary["pipes"], help="Tubulações (Pipes) do modelo Net3.")
+    columns[1].metric("Extensão monitorada", theme.number(summary["length_km"], 1) + " km",
+                      help="Soma das extensões do modelo Net3; não é cadastro real.")
+    columns[2].metric("Instante simulado", instant(sample["simulated_at"]),
+                      help="Instante da amostra exibida; o relógio de demonstração não é avançado pela consulta.")
+    columns[3].metric("Amostra liberada", sample["sample_index"],
+                      help=f"Cursor da reprodução: {status['cursor']} · estado {status['state']}.")
+
+
+def render_attention(attention: dict):
+    """Banner F04 descritivo; o cálculo está em attention_service."""
+    if attention["status"] == "indisponivel":
+        st.markdown(theme.alert("Ponto de atenção investigativo indisponível", attention["reason"] +
+                                " A consulta não inicia nem avança o relógio.", "Heurística descritiva", neutral=True),
+                    unsafe_allow_html=True)
+        return
+    if attention["status"] == "sem_desvio_relevante":
+        st.markdown(theme.alert("Sem ponto de atenção no instante exibido",
+                                f"Nenhuma junção com queda de pressão acima do limiar heurístico de "
+                                f"{theme.number(attention['threshold_mca'], 1)} mca em relação à média das "
+                                f"{attention['released_samples']} amostras liberadas.", "Heurística descritiva",
+                                neutral=True), unsafe_allow_html=True)
+        return
+    candidates = attention["candidate_pipes"]
+    st.markdown(theme.alert(
+        f"Ponto de atenção investigativo · nó {attention['node_id']}",
+        f"Maior queda de pressão em relação à média das {attention['released_samples']} amostras liberadas: "
+        f"{theme.signed(attention['deviation_mca'])} mca (atual {theme.number(attention['pressure_mca'])} · média "
+        f"{theme.number(attention['mean_pressure_mca'])} mca). Anomalia descritiva — não é vazamento confirmado nem "
+        "detecção F10; a série Net3 de referência não contém vazamento injetado.", "Heurística descritiva"),
+        unsafe_allow_html=True)
+    area = ("área não calculada" if attention["search_km"] is None else
+            f"{theme.number(attention['search_km'], 2)} km de {theme.number(attention['total_km'], 1)} km")
+    st.markdown(theme.levels([
+        ("A", "done", "Nível A — por setor", "Net3 · setor único do MVP (DEC-016).", "Alcançado", "ok"),
+        ("B", "active" if candidates else "", "Nível B — por trecho: área de busca delimitada",
+         f"{len(candidates)} trecho(s) candidato(s) adjacentes ao nó {attention['node_id']} · {area}.",
+         "Alcançado" if candidates else "Não sustentado", "ok" if candidates else "out"),
+        ("C", "", "Nível C — ponto exato", "Ponto exato na tubulação.", "Fora do escopo", "out"),
+    ]), unsafe_allow_html=True)
+    if candidates:
+        columns = st.columns(min(len(candidates), 6))
+        for column, ident in zip(columns, candidates):
+            column.button("Inspecionar trecho " + ident, key="candidate-" + ident, on_click=select_pipe, args=(ident,),
+                          width="stretch")
 
 
 def render_full_detail(snapshot, pipe_id, layout):
@@ -84,18 +177,35 @@ def render_full_detail(snapshot, pipe_id, layout):
         st.info("Sem histórico disponível para este trecho no instante liberado.")
 
 
+def render_quick_card(snapshot, selected, layout, assets):
+    detail = pipe_detail(snapshot, selected, layout)
+    asset = detail["asset"] or {}
+    model = asset.get("modelo_hidraulico", {})
+    facts = ["Material: " + shown(asset.get("material"))]
+    if model.get("diametro_mm") is not None:
+        facts.append("DN " + theme.number(model["diametro_mm"], 0) + " mm")
+    if model.get("extensao_m") is not None:
+        facts.append(theme.number(model["extensao_m"], 0) + " m")
+    with st.container(border=True):
+        st.subheader("Ficha rápida · " + selected)
+        st.markdown(theme.card_head("Tubulação selecionada · Net3", "", " · ".join(facts)), unsafe_allow_html=True)
+        st.markdown(theme.tiles(card_tiles(detail)), unsafe_allow_html=True)
+        st.caption("Cadastro: origem mock · Hidráulica: origem simulado")
+        st.button("Ver mais opções", key="open-detail", on_click=set_detail, args=(True,), width="stretch")
+        with st.expander("Valores da ficha em tabela"):
+            st.dataframe(hydraulic_card(detail), hide_index=True, width="stretch")
+        st.caption(f"Tubulações com cadastro visível: {len(assets)}")
+
+
 def main():
-    st.set_page_config(page_title="AquaGraph | Rede Net3", layout="wide")
-    st.markdown("""<style>
-    .stApp {background:#071522;color:#e9f3fa}
-    .stMainBlockContainer {padding-top:2rem;max-width:1700px}
-    [data-testid="stVerticalBlockBorderWrapper"] {background:#0b2030;border-radius:12px}
-    </style>""", unsafe_allow_html=True)
-    st.title("AquaGraph · Centro operacional")
-    st.caption("Monitoramento Net3 · Setor único · Hidráulica simulada EPANET/WNTR")
-    st.info("Demonstração sintética. Os dados não representam operação real de concessionária.")
+    st.set_page_config(page_title="AquaGraph | Centro Operacional", layout="wide")
+    st.markdown(theme.CSS, unsafe_allow_html=True)
     service = NetworkQueryService()
     runs = service.replays()
+    # Cabeçalho reservado no topo e preenchido após a consulta do snapshot desta execução.
+    header_slot = st.empty()
+    render_header(header_slot, None, None)
+    st.info("Demonstração sintética. Os dados não representam operação real de concessionária.")
     if not runs:
         st.warning("Nenhuma reprodução disponível. Prepare o replay pelo procedimento de integração.")
         return
@@ -124,54 +234,58 @@ def main():
         st.session_state["detail_open"] = False
     snapshot = st.session_state["monitoring_snapshot"]
     sample = snapshot["sample"]
+    render_header(header_slot, snapshot["status"], sample)
     if sample is None:
         st.warning("Nenhuma amostra liberada. A consulta não inicia nem avança o relógio.")
         return
-    st.caption(f"Instante exibido: {sample['simulated_at']} · Amostra {sample['sample_index']} · Estado: {snapshot['status']['state']}")
-    st.caption(f"Origem hidráulica: {sample['source']} · Disponibilizada em: {sample['available_at']}")
-    st.caption("Mapa, ficha e detalhes usam este mesmo instante. Atualizar consulta carrega a última amostra liberada.")
+    st.caption(f"Instante exibido: {sample['simulated_at']} · Amostra {sample['sample_index']} · Estado: {snapshot['status']['state']} · "
+               f"Origem hidráulica: {sample['source']} · Disponibilizada em: {sample['available_at']} · "
+               "Mapa, ficha e detalhes usam este mesmo instante; Atualizar consulta carrega a última amostra liberada.")
     st.session_state.setdefault("detail_open", False)
     problems = [r for r in snapshot["records"] if r["sem_vinculo"] or r["conflito"]]
     if problems:
         with st.expander("Registros sem vínculo ou com conflito"):
             st.json(problems)
     assets = [r for r in snapshot["records"] if r["kind"] == "atributos" and not r["sem_vinculo"] and not r["conflito"]]
-    layout = {}
+    layout, nodes, summary = {}, {}, None
     try:
         layout = service.schematic_layout(sample["network_sha256"])
+        nodes = service.schematic_nodes(sample["network_sha256"])
+        summary = service.network_summary(sample["network_sha256"])
     except (OSError, ValueError, KeyError):
         st.warning("Traçado esquemático indisponível para esta referência. Use a consulta por lista.")
     pipe_ids = sorted(set(layout) | {r["trecho_id"] for r in assets})
     if not pipe_ids:
         st.warning("Nenhuma tubulação disponível neste contexto.")
         return
+    render_kpis(summary or {"pipes": len(pipe_ids), "length_km": None}, sample, snapshot["status"])
     st.session_state["allowed_pipe_ids"] = pipe_ids
     if st.session_state.get("selected_pipe") not in pipe_ids:
         st.session_state["selected_pipe"] = pipe_ids[0]
-    selected = st.session_state["selected_pipe"]
     if st.session_state.get("detail_open"):
         st.button("Voltar ao mapa", key="back-map", on_click=set_detail, args=(False,))
-        render_full_detail(snapshot, selected, layout)
+        render_full_detail(snapshot, st.session_state["selected_pipe"], layout)
         return
+    attention = pressure_attention(snapshot, layout, (summary or {}).get("lengths_m"))
+    render_attention(attention)
+    selected = st.session_state["selected_pipe"]
     map_column, card_column = st.columns([3, 1.25], gap="medium")
     with map_column:
-        st.subheader("Mapa operacional")
-        st.caption("Mapa esquemático da Net3 · traçado de desenho · sem fundo cartográfico")
+        st.markdown(theme.section("Mapa operacional", "Net3 · traçado esquemático de desenho · sem fundo cartográfico"),
+                    unsafe_allow_html=True)
         if layout:
-            st.plotly_chart(map_figure(layout, selected), width="stretch", key="schematic-map",
-                            on_select=select_from_map, selection_mode="points", config={"displayModeBar": False})
+            st.plotly_chart(map_figure(layout, selected, nodes=nodes, candidates=attention.get("candidate_pipes", ()),
+                                       attention_node=attention.get("node_id") if attention["status"] == "atencao" else None),
+                            width="stretch", key="schematic-map", on_select=select_from_map, selection_mode="points",
+                            config={"displayModeBar": False})
         else:
             st.info("Sem coordenadas de desenho válidas. Consulta por lista disponível.")
-        st.caption("Clique na linha de uma tubulação para consultar sua ficha. Dourado: trecho selecionado.")
+        st.caption("Clique na linha de uma tubulação para consultar sua ficha. Dourado: trecho selecionado · "
+                   "laranja: trechos candidatos do ponto de atenção.")
         st.session_state["pipe_choice"] = selected
         st.selectbox("Consulta alternativa por lista", pipe_ids, key="pipe_choice", on_change=select_from_list)
     with card_column:
-        with st.container(border=True):
-            st.subheader("Ficha rápida · " + selected)
-            st.caption("Cadastro: origem mock · Hidráulica: origem simulado")
-            st.dataframe(hydraulic_card(pipe_detail(snapshot, selected, layout)), hide_index=True, width="stretch")
-            st.button("Ver mais opções", key="open-detail", on_click=set_detail, args=(True,))
-            st.metric("Tubulações com cadastro visível", len(assets))
+        render_quick_card(snapshot, selected, layout, assets)
 
 
 if __name__ == "__main__":
