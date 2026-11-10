@@ -513,7 +513,9 @@ def table(rows, *, precision: int = 2, height: int | None = None, key: str | Non
     import pandas as pd
     import streamlit as st
     frame = pd.DataFrame(list(rows))
-    box = st.container(height=height, key=key, border=False) if (height or key) else st.container(border=False)
+    # O Streamlit 1.67 recusa height=None: só passa altura (e chave) quando foram dadas.
+    options = {name: value for name, value in (("height", height), ("key", key)) if value is not None}
+    box = st.container(border=False, **options)
     with box:
         if frame.empty:
             st.table(frame, hide_index=True)
