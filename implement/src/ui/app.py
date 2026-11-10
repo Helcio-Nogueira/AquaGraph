@@ -11,7 +11,7 @@ import streamlit as st
 from src.services.attention_service import pressure_attention
 from src.services.network_query import NetworkQueryService, pipe_detail
 from src.services.priority_service import prioritize
-from src.ui import maintenance_prioritizer, scenario_entry, theme
+from src.ui import maintenance_prioritizer, priority_experiment_panel, scenario_entry, theme
 from src.ui.schematic_map import map_figure
 
 
@@ -328,6 +328,7 @@ def main():
     with card_column:
         render_quick_card(snapshot, selected, layout, assets)
     maintenance_prioritizer.render(evaluations)
+    priority_experiment_panel.render(snapshot, selected, layout)
 
 
 if __name__ == "__main__":

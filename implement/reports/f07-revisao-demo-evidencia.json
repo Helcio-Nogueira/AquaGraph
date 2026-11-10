@@ -1,0 +1,38 @@
+{
+  "pipe_id": "329",
+  "sample_index": 5,
+  "simulated_at": "2026-11-01T05:00:00+00:00",
+  "score": 0.5103125725594643,
+  "attention": 1.0,
+  "candidate": true,
+  "threshold": 0.25,
+  "card": {
+    "Identificador": "329",
+    "Material": "PEAD",
+    "Vazão (L/s)": "489.0233278274536 L/s",
+    "Velocidade (m/s)": "1.072333574295044 m/s",
+    "Pressão no nó 61 (mca)": "65.79822540283203 mca",
+    "Pressão no nó 123 (mca)": "46.77544403076172 mca"
+  },
+  "model_id": "f07-random-forest-sintetico-v1-3d3a6e47a512",
+  "features": {
+    "material": "PEAD",
+    "idade_anos": 13,
+    "diametro_mm": 762.0,
+    "extensao_m": 13868.400000000001,
+    "falhas_anteriores": null,
+    "pressao_media_mca": 68.29730383555095
+  },
+  "pressure_evidence": {
+    "node_ids": [
+      "61",
+      "123"
+    ],
+    "samples_by_node": {
+      "61": 6,
+      "123": 6
+    },
+    "through_sample": 5,
+    "aggregation": "Média das pressões médias já liberadas nos dois nós; não é a leitura instantânea da ficha"
+  }
+}

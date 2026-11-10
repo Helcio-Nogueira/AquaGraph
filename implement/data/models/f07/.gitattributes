@@ -1,0 +1,2 @@
+# Preservar bytes dos manifestos e modelos também nos checkouts Windows.
+*.json -text

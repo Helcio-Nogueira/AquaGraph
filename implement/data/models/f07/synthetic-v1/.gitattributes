@@ -1,0 +1,2 @@
+# Hashes do experimento referem-se aos bytes originais, também em checkout Windows.
+*.json -text

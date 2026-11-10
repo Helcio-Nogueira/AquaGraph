@@ -7,9 +7,10 @@ por exigência do contrato 2.13 e não é probabilidade calibrada.
 
 Fatores (DEC-008): material, idade (ano de instalação), histórico de falhas
 (eventos de vazamento/rompimento) e pressão média das amostras já liberadas.
-Regras CA-009/DEC-014: fator ausente recebe imputação conservadora — o
-percentil 75 dos valores observados no setor para aquele fator (0,75 se nenhum
-foi observado), nunca o valor favorável — e soma um ajuste aditivo de incerteza; incerteza alta ou
+Regras CA-009/DEC-014: fator ausente recebe o limite superior normalizado (1,0),
+independente da distribuição do setor. Como cada fator observado está em [0, 1],
+omitir um fator do mesmo ativo não reduz sua contribuição nem seu índice.
+Soma-se um ajuste aditivo de incerteza; incerteza alta ou
 indeterminada mantém o trecho no mínimo na categoria “media”. Ausência de
 histórico não equivale a ausência de risco.
 """
@@ -18,7 +19,7 @@ from datetime import datetime, timedelta
 
 from src.domain.models import AvaliacaoPrioridade, FatorPrioridade
 
-MODEL_ID = "f07-heuristica-transparente-v1"
+MODEL_ID = "f07-heuristica-transparente-v2"
 SOURCE = "heuristica_transparente_nao_treinada"
 WEIGHTS = {"Material": 0.25, "Ano de Instalação": 0.25, "Histórico de Falhas": 0.30, "Pressão média": 0.20}
 # Fragilidade relativa declarada (ordinal), não estimada de dados.
@@ -26,8 +27,7 @@ MATERIAL_FRAGILITY = {"ferro fundido": 0.8, "ferro ductil": 0.5, "pvc": 0.4, "pe
 AGE_SATURATION_YEARS = 60
 FAILURE_SATURATION = 2
 FAILURE_KINDS = {"vazamento", "rompimento"}
-CONSERVATIVE = 0.75  # imputação sem nenhum valor observado no setor para o fator
-CONSERVATIVE_QUANTILE = 0.75  # fator ausente recebe o percentil 75 dos valores observados no setor
+CONSERVATIVE = 1.0  # limite superior normalizado; P75 não garante invariância por omissão
 UNCERTAINTY_STEP = 0.05  # ajuste aditivo por fator crítico ausente
 CRITICAL = ("Material", "Ano de Instalação", "Histórico de Falhas")
 CATEGORIES = ((0.75, "critica"), (0.6, "alta"), (0.4, "media"), (0.2, "baixa"), (0.0, "insignificante"))
@@ -44,7 +44,7 @@ def _uncertainty(asset: dict | None, absent: list[str]) -> str:
     critical = [name for name in absent if name in CRITICAL]
     if len(critical) >= 2:
         return "alta"
-    if critical or asset.get("qualidade_cadastro") != "cadastro" or asset.get("material_origem") != "cadastro":
+    if absent or asset.get("qualidade_cadastro") != "completo" or asset.get("material_origem") != "cadastro":
         return "media"
     return "baixa"
 
@@ -54,28 +54,16 @@ def _pressure_scale(values: list[float]) -> tuple[float, float]:
     return low, max(high - low, 1e-9)
 
 
-def _quantile(values: list[float], q: float) -> float:
-    ordered = sorted(values)
-    position = (len(ordered) - 1) * q
-    lower = int(position)
-    upper = min(lower + 1, len(ordered) - 1)
-    return ordered[lower] + (ordered[upper] - ordered[lower]) * (position - lower)
-
-
 def evaluate(pipe_ids: list[str], assets: dict, history: dict, mean_pressure: dict, *, evaluated_at: datetime,
              dataset_id: str) -> list[AvaliacaoPrioridade]:
     """Avalia trechos; `history[pipe]` = lista de registros (eventos/inspeções/intervenções) liberados."""
     low, span = _pressure_scale([v for v in mean_pressure.values() if v is not None])
     observations = [_observe(pipe_id, assets, history, mean_pressure, low, span) for pipe_id in pipe_ids]
-    imputation = {}
-    for name in WEIGHTS:
-        values = [observed[name] for _, observed, _, _ in observations if name in observed]
-        imputation[name] = _quantile(values, CONSERVATIVE_QUANTILE) if values else CONSERVATIVE
     evaluations = []
     for pipe_id, observed, absent, notes in observations:
         asset = assets.get(pipe_id)
         base = sum(WEIGHTS[name] * value for name, value in observed.items())
-        imputed = sum(WEIGHTS[name] * imputation[name] for name in absent)
+        imputed = sum(WEIGHTS[name] * CONSERVATIVE for name in absent)
         adjustment = UNCERTAINTY_STEP * len([name for name in absent if name in CRITICAL])
         score = min(base + imputed + adjustment, 1.0)
         uncertainty = _uncertainty(asset, absent)
@@ -86,8 +74,9 @@ def evaluate(pipe_ids: list[str], assets: dict, history: dict, mean_pressure: di
                                    descricao=notes[name] + f" · contribuição {WEIGHTS[name] * observed[name]:.3f}")
                    for name in WEIGHTS if name in observed]
         factors += [FatorPrioridade(nome=name, valor=None, peso=WEIGHTS[name],
-                                    descricao=f"Ausente · imputação conservadora {imputation[name]:.3f} (P75 do setor) "
-                                              f"· contribuição {WEIGHTS[name] * imputation[name]:.3f}") for name in absent]
+                                    descricao=f"Ausente · imputação conservadora {CONSERVATIVE:.3f} (limite superior normalizado) "
+                                              f"· contribuição {WEIGHTS[name] * CONSERVATIVE:.3f}"
+                                              + (" · " + notes[name] if name in notes else "")) for name in absent]
         factors.append(FatorPrioridade(nome="ajuste_incerteza", valor=round(adjustment, 3), peso=None,
                                        descricao="Termo aditivo de incerteza cadastral (CA-009/DEC-014)"))
         evaluations.append(_assessment(pipe_id, score, factors, category, absent, uncertainty, evaluated_at, dataset_id))
@@ -111,13 +100,14 @@ def _observe(pipe_id, assets, history, mean_pressure, low, span):
         notes["Ano de Instalação"] = f"{asset['ano_instalacao']} ({age} anos)"
     else:
         absent.append("Ano de Instalação")
-    if records:
-        failures = sum(1 for r in records if r["kind"] == "eventos" and r["data"].get("tipo") in FAILURE_KINDS)
+    failures = sum(1 for r in records if r["kind"] == "eventos" and r["data"].get("tipo") in FAILURE_KINDS)
+    if failures:
         observed["Histórico de Falhas"] = min(failures / FAILURE_SATURATION, 1.0)
-        notes["Histórico de Falhas"] = f"{failures} falha(s) em {len(records)} registro(s)"
+        notes["Histórico de Falhas"] = f"{failures} falha(s) registrada(s); sem garantia de cobertura histórica completa"
     else:
-        # Sem registros não comprova ausência de falhas (mocks/net3-complementar/README.md).
+        # Qualquer laudo/manutenção, inclusive inconclusivo, não comprova zero falhas.
         absent.append("Histórico de Falhas")
+        notes["Histórico de Falhas"] = "Sem eventos de falha liberados; cobertura histórica não comprovada"
     pressure = mean_pressure.get(pipe_id)
     if pressure is not None:
         observed["Pressão média"] = min(max((pressure - low) / span, 0.0), 1.0)

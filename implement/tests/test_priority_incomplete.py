@@ -3,7 +3,9 @@
 Fixtures sintéticos explícitos (T-015 do critério canônico) e o dataset mock
 complementar versionado; sem banco. Heurística transparente, não modelo treinado.
 """
+from copy import deepcopy
 from datetime import datetime, timezone
+from itertools import product
 import json
 from pathlib import Path
 import unittest
@@ -17,7 +19,7 @@ MOCKS = ROOT.parent / "mocks/net3-complementar/v1"
 AT = datetime(2026, 11, 1, 5, tzinfo=timezone.utc)
 
 
-def asset(material="PVC", year=2015, age=11, origin="cadastro", quality="cadastro"):
+def asset(material="PVC", year=2015, age=11, origin="cadastro", quality="completo"):
     return {"material": material, "material_origem": origin, "ano_instalacao": year, "idade_anos": age,
             "qualidade_cadastro": quality}
 
@@ -26,7 +28,7 @@ def event(kind):
     return {"kind": "eventos", "data": {"tipo": kind}}
 
 
-INSPECTION = {"kind": "inspecoes", "data": {"resultado": "normal"}}
+INSPECTION = {"kind": "inspecoes", "data": {"resultado": "inconclusivo"}}
 
 
 class PriorityIncompleteTests(unittest.TestCase):
@@ -70,10 +72,85 @@ class PriorityIncompleteTests(unittest.TestCase):
         # Mesmo trecho com fatores conhecidos favoráveis versus desconhecidos.
         complete = {"P": asset("PEAD", 2024, 2)}
         unknown = {"P": asset(material=None, year=None, age=None, origin="desconhecido", quality="parcial")}
-        low = evaluate(["P"], complete, {"P": [INSPECTION]}, {"P": 20.0}, evaluated_at=AT, dataset_id="d")[0]
+        low = evaluate(["P"], complete, {"P": [event("rompimento")]}, {"P": 20.0}, evaluated_at=AT, dataset_id="d")[0]
         high = evaluate(["P"], unknown, {}, {"P": 20.0}, evaluated_at=AT, dataset_id="d")[0]
         self.assertGreater(high.score_prioridade, low.score_prioridade)
         self.assertEqual(low.incerteza_cadastral, "baixa")
+
+    def test_ocultar_material_desfavoravel_nao_rebaixa_prioridade(self):
+        assets = {ident: asset("PEAD", 1966, 60) for ident in ("P", "A", "B", "C", "D")}
+        assets["P"]["material"] = "ferro fundido"
+        history = {ident: [event("rompimento")] for ident in assets}
+        pressure = dict.fromkeys(assets, 50.0)
+        before = {r.trecho_id: r for r in evaluate(list(assets), assets, history, pressure, evaluated_at=AT, dataset_id="d")}["P"]
+        incomplete = deepcopy(assets)
+        incomplete["P"].update(material=None, material_origem="desconhecido", qualidade_cadastro="parcial")
+        after = {r.trecho_id: r for r in evaluate(list(assets), incomplete, history, pressure, evaluated_at=AT, dataset_id="d")}["P"]
+        self.assertEqual((before.score_prioridade, before.categoria), (0.6, "alta"))
+        self.assertGreaterEqual(after.score_prioridade, before.score_prioridade)
+        self.assertIn(after.categoria, ("alta", "critica"))
+
+    def test_omissoes_combinadas_preservam_indice_em_distribuicoes_distintas(self):
+        # Matriz adversarial: valores favoráveis/desfavoráveis e todas as 15
+        # combinações não vazias de omissão dos quatro fatores do MESMO ativo.
+        categories = {name: i for i, name in enumerate(("insignificante", "baixa", "media", "alta", "critica"))}
+        for material, age, failures in product(("PEAD", "PVC", "ferro ductil", "ferro fundido"), (0, 60, 120), (1, 2)):
+            assets = {"P": asset(material, 2026 - age, age), "A": asset("PEAD", 2026, 0),
+                      "B": asset("ferro fundido", 1906, 120)}
+            history = {"P": [event("rompimento")] * failures, "A": [event("rompimento")], "B": [event("rompimento")] * 2}
+            pressure = {"P": 50.0, "A": 10.0, "B": 90.0}
+            before = next(r for r in evaluate(list(assets), assets, history, pressure, evaluated_at=AT, dataset_id="d") if r.trecho_id == "P")
+            for omit in product((False, True), repeat=4):
+                if not any(omit):
+                    continue
+                with self.subTest(material=material, age=age, failures=failures, omit=omit):
+                    missing_assets, missing_history, missing_pressure = deepcopy(assets), deepcopy(history), dict(pressure)
+                    if omit[0]:
+                        missing_assets["P"].update(material=None, material_origem="desconhecido")
+                    if omit[1]:
+                        missing_assets["P"].update(ano_instalacao=None, idade_anos=None)
+                    if omit[2]:
+                        missing_history["P"] = []
+                    if omit[3]:
+                        missing_pressure["P"] = None
+                    after = next(r for r in evaluate(list(assets), missing_assets, missing_history, missing_pressure,
+                                 evaluated_at=AT, dataset_id="d") if r.trecho_id == "P")
+                    self.assertGreaterEqual(after.score_prioridade, before.score_prioridade)
+                    self.assertGreaterEqual(categories[after.categoria], categories[before.categoria])
+
+    def test_registros_sem_falha_nao_comprovam_zero_falhas(self):
+        assets = {"P": asset("ferro fundido", 1966, 60)}
+        def assess(records):
+            return evaluate(["P"], assets, {"P": records}, {"P": 50.0}, evaluated_at=AT, dataset_id="d")[0]
+        unknown = assess([])
+        for record in (INSPECTION, {"kind": "intervencoes", "data": {"tipo": "manutencao_preventiva"}},
+                       event("manutencao_preventiva")):
+            with self.subTest(record=record):
+                result = assess([record])
+                self.assertEqual(result.score_prioridade, unknown.score_prioridade)
+                self.assertIn("Histórico de Falhas", result.fatores_ausentes)
+                factor = next(f for f in result.fatores if f.nome == "Histórico de Falhas")
+                self.assertIsNone(factor.valor)
+        # Uma inspeção inconclusiva também não muda a contagem positiva existente.
+        confirmed = assess([event("rompimento")])
+        self.assertEqual(assess([event("rompimento"), INSPECTION]).score_prioridade, confirmed.score_prioridade)
+
+    def test_incerteza_usa_qualidade_do_contrato_e_preserva_ausencias(self):
+        for quality, expected in (("completo", "baixa"), ("parcial", "media"), ("estimado", "media"), ("desconhecido", "media")):
+            with self.subTest(quality=quality):
+                result = evaluate(["P"], {"P": asset(quality=quality)}, {"P": [event("rompimento")]},
+                                  {"P": 50.0}, evaluated_at=AT, dataset_id="d")[0]
+                self.assertEqual(result.incerteza_cadastral, expected)
+        missing_pressure = evaluate(["P"], {"P": asset()}, {"P": [event("rompimento")]}, {},
+                                    evaluated_at=AT, dataset_id="d")[0]
+        self.assertNotEqual(missing_pressure.incerteza_cadastral, "baixa")
+
+    def test_correcao_nao_muda_entradas_e_identifica_nova_versao(self):
+        inputs = ({"P": asset()}, {"P": [INSPECTION]}, {"P": 50.0})
+        initial = deepcopy(inputs)
+        result = evaluate(["P"], *inputs, evaluated_at=AT, dataset_id="d")[0]
+        self.assertEqual(inputs, initial)
+        self.assertEqual(result.modelo_id, "f07-heuristica-transparente-v2")
 
     def test_sem_cadastro_e_indeterminada_e_explicavel(self):
         result = evaluate(["X"], {}, {}, {}, evaluated_at=AT, dataset_id="d")[0]

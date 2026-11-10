@@ -75,3 +75,90 @@ Organizar a fila de avaliação e inspeção preventiva de tubulações da rede 
 - Programação de cronogramas de equipes e frotas de manutenção em tempo real.
 - Otimização orçamentária e financeira multianual de investimentos.
 
+## 8. Correção do recorte heurístico — 2026-11-09 (T07-02/T07-07)
+
+Autorizada pelo PO após os achados A1–A3 da revisão técnica. O recorte
+`f07-heuristica-transparente-v2` continua sem treinamento/calibração; não
+substitui as pré-condições do modelo preditivo acima. Pesos e faixas permanecem
+iguais; a imputação P75 da v1 é substituída pelo limite superior normalizado
+**1,0** para cada fator ausente, com ajuste aditivo de 0,05 por fator crítico
+ausente e saturação do índice em 1,0. O valor imputado não é um dado observado:
+o fator mantém `valor=None` e sua descrição explica a contribuição imputada.
+
+- Omitir material, idade, histórico ou pressão do **mesmo trecho**, mantendo os
+  demais dados, não pode reduzir seu índice nem sua categoria. Não se promete
+  posição ordinal fixa se outros trechos ou o setor mudarem.
+- Inspeção inconclusiva, intervenção ou manutenção preventiva isoladas não
+  comprovam zero falhas. Sem evento de vazamento/rompimento liberado, o fator
+  Histórico fica ausente. Eventos positivos são contados como falhas registradas,
+  sem inferir que a cobertura histórica esteja completa.
+- `qualidade_cadastro='completo'` é o valor canônico para cadastro completo;
+  `cadastro` é origem de material, não valor de qualidade. Baixa incerteza exige
+  todos os fatores presentes, qualidade completa e material de origem cadastral.
+- Aceite da correção: regressões A1–A3, combinações de omissões, explicações
+  visíveis na Tela 1 e preservação do banco/snapshot de origem nos testes.
+
+A imputação superior é deliberadamente conservadora: ativos incompletos podem
+concentrar-se nas faixas altas e empatar em 1,0. O índice ordena atenção e
+completude cadastral; não representa probabilidade de falha calibrada.
+
+## 9. Experimento supervisionado sintético autorizado (DEC-026)
+
+Autorizado pelo PO em 2026-11-09, separado do aceite operacional da DEC-008.
+Não fabricar classes negativas a partir dos mocks existentes. Usar contrato
+auxiliar `contracts/f07-treinamento.md`, com janelas completas de observação
+**sintéticas**, atributos conhecidos na origem e falha reparada no horizonte de
+12 meses. Dimensões de Pipes vêm da Net3; demais atributos/eventos/cobertura
+são inventados por gerador versionado e determinístico, sem alterar a referência.
+
+Treinar Random Forest somente pelo CLI, configuração pré-fixada e semente
+registrada. Treino: origens 2018–2022 e desfechos conhecidos até 2023-01-01;
+teste: origens em 2023; demais origens excluídas. Imputação numérica por mediana
+do treino, codificação categórica pré-declarada e indicadores de ausência.
+Nenhum ajuste de parâmetros ou limiar usa teste. Comparar ROC AUC, average
+precision, Brier e matriz de confusão com baseline constante do treino.
+
+Registrar dataset, hash, parâmetros, versões, split e modelo em JSON; conferir
+equivalência numérica da inferência exportada. Explicações: importância global
+por permutação e ablação local contra referência de treino, não aditiva/causal.
+Ausência na inferência gera atenção máxima (1,0), separada do escore bruto RF;
+o modelo treinado sozinho não satisfaz monotonicidade por omissão.
+
+A integração visual é um painel experimental da Tela 1, independente do ranking
+heurístico v2. Deve avisar que o cadastro mock corrente tem outra distribuição
+e que métricas do teste sintético não validam o trecho exibido. Artefato ausente
+ou inválido não pode bloquear monitoramento/simulação. PND-011 real permanece
+aberta; nenhum indicador é denominado acurácia operacional.
+
+## 10. Revisão de inspeções por capacidade — 2026-11-09
+
+Solicitação do PO: reproduzir 5/34, diagnosticar falsos negativos, comparar
+modelos/limiares escolhidos **na validação**, preservar o teste original e
+validar lista → mapa → ficha. Target permanece prognóstico de falha reparada
+nos 12 meses seguintes; não misturar com detecção de vazamento já ativo (F10).
+
+Protocolo pré-fixado: ajuste em origens 2018–2021, validação em 2022 e teste
+original de 2023. Labels de ajuste terminam até a origem da validação. Usar
+2024 como verificação temporal adicional, sem escolher parâmetros por ela.
+O teste original já foi divulgado: é benchmark de regressão, não teste cego.
+Comparar quatro configurações RF pré-declaradas: original, balanceada,
+balanceada com profundidade 10/folha 3 e balanceada com profundidade 4/folha 10.
+Escolher pelo número de positivos em K=30 na validação, depois AP, preservando
+a configuração original se a candidata não ganhar ao menos dois positivos em
+K=30. K=5/10/20/30/50/60 são capacidades ilustrativas, não capacidade aprovada.
+Limiar escolhido pelo F2 na validação sobre grade fixa 0,05..0,95; não otimizar
+o teste nem afirmar que o limiar melhora ranking. Reajuste final usa 2018–2022.
+
+Inventariar variabilidade e ampliar evidência hidráulica com cenários WNTR
+isolados de consumo/manobra e desfechos posteriores. Pressão aleatória escalar
+do benchmark antigo não é resultado EPANET. Não substituir esse benchmark
+silenciosamente por outra distribuição para alegar ganho. Intensidade/duração
+de vazamento ativo servem como testes de estresse, não features do prognóstico.
+
+Na UI: fila experimental com trecho, escore RF, atenção por ausência e indicação
+do corte experimental. Ordenar atenção conservadora e usar RF para desempate;
+reportar métricas top-K também nessa ordenação, além do escore bruto. Botão
+de seleção deve sincronizar mapa/lista/ficha, mesmo snapshot, sem gravar banco.
+Ausência de modelo/política não bloqueia o resto da aplicação. Manter ranking
+heurístico identificado e avisos sintético/não calibrado/não validado.
+

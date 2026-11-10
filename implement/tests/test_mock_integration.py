@@ -389,6 +389,113 @@ class ComplementaryPostgresTests(unittest.TestCase):
         self.assert_highlight(app, candidate)
         self.assertEqual(self.reader.status(self.replay_id), before)
 
+    def test_ranking_f07_v2_preserva_prioridade_ao_omitir_material_na_interface(self):
+        app = self.monitoring_app()
+        before = self.reader.status(self.replay_id)
+        original = deepcopy(app.session_state["monitoring_snapshot"])
+        table = next(frame.value for frame in app.dataframe if "Índice heurístico" in frame.value.columns)
+        fixture = deepcopy(original)
+        record = next(r for r in fixture["records"] if r["kind"] == "atributos" and r["data"].get("material") == "ferro fundido")
+        target = record["trecho_id"]
+        previous = table.loc[table["Trecho"] == target, "Índice heurístico"].iloc[0]
+        # Fixture explicitamente sintético de apresentação; banco/mocks intactos.
+        record["data"].update(material=None, material_origem="desconhecido", qualidade_cadastro="parcial")
+        app.session_state["monitoring_snapshot"] = fixture
+        app.run()
+        self.assertFalse(app.exception)
+        self.assertFalse(app.error)
+        table = next(frame.value for frame in app.dataframe if "Índice heurístico" in frame.value.columns)
+        row = table.loc[table["Trecho"] == target].iloc[0]
+        self.assertGreaterEqual(row["Índice heurístico"], previous)
+        self.assertIn("Material", row["Fatores ausentes"])
+        app.selectbox(key="priority_choice").select(target).run()
+        self.assertTrue(any("f07-heuristica-transparente-v2" in c.value for c in app.caption))
+        factors = next(frame.value for frame in app.dataframe if "Valor normalizado" in frame.value.columns)
+        description = factors.loc[factors["Fator"] == "Material", "Descrição"].iloc[0]
+        self.assertIn("limite superior normalizado", description)
+        self.assertEqual(self.reader.status(self.replay_id), before)
+        self.assertEqual(self.query.snapshot(self.replay_id, self.dataset_id), original)
+
+    def test_painel_modelo_treinado_sintetico_consulta_sem_alterar_replay(self):
+        from src.services.priority_experiment_service import DEFAULT_EXPERIMENT, inspect_experiment
+        self.assertTrue((DEFAULT_EXPERIMENT / "manifest.json").exists(), "Preparar experimento sintético antes do teste integrado")
+        app = self.monitoring_app()
+        before = self.reader.status(self.replay_id)
+        snapshot = deepcopy(app.session_state["monitoring_snapshot"])
+        selected = app.selectbox(key="pipe_choice").value
+        result = inspect_experiment(snapshot, selected, self.query.schematic_layout(snapshot["sample"]["network_sha256"]))
+        self.assertFalse(result["prediction"]["operational_validation"])
+        self.assertTrue(any("Não validado operacionalmente" in w.value for w in app.warning))
+        self.assertTrue(any("f07-random-forest-sintetico-v1" in c.value for c in app.caption))
+        self.assertTrue(any(m.label == "Escore RF experimental (0–1)" for m in app.metric))
+        self.assertEqual(self.reader.status(self.replay_id), before)
+        self.assertEqual(self.query.snapshot(self.replay_id, self.dataset_id), snapshot)
+
+        # Artefato inválido/ausente degrada só o painel, sem bloquear monitoramento.
+        from unittest.mock import patch
+        with patch("src.ui.priority_experiment_panel.inspect_experiment", side_effect=ValueError("fixture inválido")):
+            app.run()
+        self.assertFalse(app.exception)
+        self.assertFalse(app.error)
+        self.assertTrue(any("Experimento indisponível" in item.value for item in app.info))
+        self.assertTrue(app.get("plotly_chart"))
+        self.assertEqual(self.reader.status(self.replay_id), before)
+
+    def test_fila_rf_selecao_mapa_ficha_detalhe_no_mesmo_instante(self):
+        from src.services.priority_experiment_service import inspect_experiment, rank_experiment
+        app = self.monitoring_app()
+        self.advance(5)
+        app.button(key="refresh_snapshot").click().run()
+        snapshot = deepcopy(app.session_state["monitoring_snapshot"])
+        before = self.reader.status(self.replay_id)
+        self.assertEqual(snapshot["sample"]["sample_index"], 5)
+        layout = self.query.schematic_layout(snapshot["sample"]["network_sha256"])
+        queue = rank_experiment(snapshot, layout)
+        first = queue["rows"][0]
+        target = first["pipe_id"]
+        table = next(frame.value for frame in app.dataframe if "Escore RF" in frame.value.columns and "Posição" in frame.value.columns)
+        self.assertEqual(table.iloc[0]["Trecho"], target)
+        self.assertAlmostEqual(table.iloc[0]["Escore RF"], first["raw_score"])
+        app.selectbox(key="rf_pipe_choice").select(target).run()
+        app.button(key="rf-select").click().run()
+        self.assertFalse(app.exception)
+        self.assertFalse(app.error)
+        self.assertEqual(app.selectbox(key="pipe_choice").value, target)
+        self.assert_highlight(app, target)
+        detail = pipe_detail(snapshot, target, layout)
+        card = self.card_values(app)
+        self.assertEqual(card["Identificador"], target)
+        self.assertEqual(card["Vazão (L/s)"], str(detail["link"]["flow_ls"]) + " L/s")
+        self.assertEqual(card["Velocidade (m/s)"], str(detail["link"]["velocity_ms"]) + " m/s")
+        for node in detail["node_ids"]:
+            self.assertEqual(card["Pressão no nó " + node + " (mca)"], str(detail["endpoints"][node]["pressure_mca"]) + " mca")
+        expected = inspect_experiment(snapshot, target, layout)
+        pressure_stats = {r["node_id"]: r["mean_pressure_mca"] for r in snapshot["pressure_stats"]}
+        self.assertAlmostEqual(expected["features"]["pressao_media_mca"], sum(pressure_stats[n] for n in detail["node_ids"]) / 2)
+        self.assertEqual(set(expected["pressure_evidence"]["samples_by_node"].values()), {6})
+        metric = next(m for m in app.metric if m.label == "Escore RF experimental (0–1)")
+        self.assertEqual(metric.value, f"{expected['prediction']['raw_score']:.3f}")
+        self.assertEqual(expected["prediction"]["candidate_at_threshold"], first["candidate"])
+        self.assertTrue(any(f"Trecho {target} · corte experimental 0.25" in item.value for item in app.info))
+        app.button(key="open-detail").click().run()
+        self.assertTrue(any(s.value == "Consulta detalhada — " + target for s in app.subheader))
+        app.button(key="back-map").click().run()
+        self.assertEqual(app.selectbox(key="pipe_choice").value, target)
+        self.assertEqual(app.session_state["monitoring_snapshot"], snapshot)
+        self.assertEqual(self.reader.status(self.replay_id), before)
+        evidence = dict(pipe_id=target, sample_index=5, simulated_at=snapshot["sample"]["simulated_at"],
+              score=first["raw_score"], attention=first["priority_score"], candidate=first["candidate"],
+              threshold=queue["threshold"], card=card, model_id=queue["model_id"], features=expected["features"],
+              pressure_evidence=expected["pressure_evidence"])
+        if os.environ.get("AQUAGRAPH_RF_E2E_EVIDENCE"):
+            output = Path(os.environ["AQUAGRAPH_RF_E2E_EVIDENCE"]).resolve()
+            if not output.is_relative_to(ROOT):
+                raise ValueError("Evidência deve ficar em implement")
+            with output.open("x", encoding="utf-8", newline="\n") as stream:
+                json.dump(evidence, stream, ensure_ascii=False, indent=2)
+                stream.write("\n")
+        print("RF_REVIEW_E2E " + json.dumps(evidence, ensure_ascii=False))
+
     def test_ranking_preventivo_f07_na_tela1_sem_rebaixar_incompletos(self):
         app = self.monitoring_app()
         before = self.reader.status(self.replay_id)

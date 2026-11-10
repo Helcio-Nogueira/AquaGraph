@@ -340,7 +340,8 @@ Este documento consolida as decisões estruturais, metodológicas e tecnológica
   aprendidos**: Material 0,25 (fragilidade ordinal: ferro fundido 0,8; ferro dúctil
   0,5; PVC 0,4; PEAD 0,3), Ano de Instalação 0,25 (idade/60, saturada), Histórico de
   Falhas 0,30 (vazamentos/rompimentos/2, saturado) e Pressão média 0,20 (média das
-  amostras liberadas nas extremidades, normalizada no setor). Fator ausente recebe
+  amostras liberadas nas extremidades, normalizada no setor). **Regra v1 (histórica,
+  substituída pela correção de 2026-11-09 abaixo):** fator ausente recebe
   imputação conservadora = percentil 75 dos valores observados no setor (0,75 se
   nenhum) e soma `ajuste_incerteza` de 0,05 por fator crítico ausente (Material,
   Ano, Histórico). Trecho sem registros de eventos/inspeções/intervenções tem o
@@ -352,6 +353,74 @@ Este documento consolida as decisões estruturais, metodológicas e tecnológica
   índice por exigência do contrato 2.13 e não é probabilidade calibrada; sem
   métricas de economia ou acurácia. Prioridade preventiva ≠ prioridade de
   ocorrência (banner F04 é separado). Cálculo em `src/services/priority_service.py`.
-- **Resultado no dataset mock (amostra 25):** 10 crítica, 50 alta, 54 média, 3 baixa;
+- **Resultado histórico v1 no dataset mock (amostra 25):** 10 crítica, 50 alta, 54 média, 3 baixa;
   os 19 trechos com incerteza alta ficam entre as posições 1 e 55 de 117.
 - **Pendências:** T07-01/T07-08 (modelo treinado e validação temporal), PND-011.
+
+#### Correção autorizada da DEC-025 — 2026-11-09, T07-02/T07-07
+
+O PO solicitou corrigir os achados A1–A3 da revisão, mantendo as branches
+separadas. A implementação passa a `f07-heuristica-transparente-v2`:
+
+- Fator ausente recebe **1,0**, o limite superior normalizado, no lugar do P75.
+  Pesos/faixas e ajuste de 0,05 por fator crítico ausente são preservados.
+  Isso impede que ocultar um fator desfavorável do mesmo ativo reduza seu índice
+  ou categoria. O fator continua ausente no contrato (`valor=None`), com a
+  imputação explicada. Não é garantia de posição ordinal entre ativos.
+- Sem evento positivo de vazamento/rompimento, Histórico permanece ausente;
+  laudo inconclusivo/manutenção preventiva não prova zero falhas. Contagens
+  positivas não afirmam cobertura histórica completa.
+- A qualidade completa usa `completo`, conforme o enum; baixa incerteza também
+  exige ausência de lacunas hidráulicas. A fixture antiga com qualidade
+  `cadastro` é corrigida.
+- Não há contrato, peso, threshold, dependência, banco ou branch integrado
+  alterado. A nova versão identifica a mudança de cálculo. Consequência:
+  índices mais conservadores e possíveis empates/saturação em ativos incompletos.
+- A correção não ratifica automaticamente o recorte provisório como substituto
+  do modelo treinado da DEC-008; PND-011 e T07-01/T07-08 continuam pendentes.
+
+### DEC-026: Experimento F07 treinado exclusivamente em dados sintéticos
+
+- **Data:** 2026-11-09; autorizado expressamente pelo PO nesta sessão:
+  “Criar experimento de treinamento sintético, identificado como não validado
+  operacionalmente”. Implementação em `feature/f07-modelo-treinado-sintetico`,
+  após o commit de correção `0cb97ed`.
+- **Recorte:** gerar dataset temporal novo, sem reutilizar ausência de eventos
+  dos mocks como classe negativa; rotular horizonte de 12 meses, purgar treino
+  cujo desfecho cruza o teste e exigir atributos conhecidos na origem. A fonte
+  geradora é sintética e suas relações são escolhas experimentais declaradas.
+  Métricas medem aprendizado dessas relações, não desempenho em concessionária.
+- **Dependência justificada:** biblioteca padrão e stack atual não oferecem
+  RandomForestClassifier. `scikit-learn==1.9.1` instalado para treinamento e
+  métricas após dry-run; transitivas novas: `joblib==1.6.0`,
+  `threadpoolctl==3.8.0`, `cloudpickle==3.1.2`. Todos os pins no requirements;
+  numpy/scipy existentes preservados e `pip check` sem conflitos. A alternativa de ajuste
+  de sobrevivência SciPy exigiria outro modelo/contrato de censura. A inferência
+  usa exportação JSON das árvores, sem pickle/joblib carregado na interface.
+- **Separação:** preservar ranking heurístico v2; painel experimental opcional
+  e identificado. Treino só por CLI, nunca no rerun. Explicação local por
+  ablação contra referência do treino, não SHAP nem efeito causal; avaliação
+  temporal versus baseline constante com limiar fixado antes do teste.
+- **Pendência:** PND-011 operacional permanece aberta. Não há alegação de
+  calibração, generalização para outras redes ou autorização de uso operacional.
+- **Fontes técnicas:** [RandomForestClassifier](https://scikit-learn.org/stable/modules/generated/sklearn.ensemble.RandomForestClassifier.html),
+  [prevenção de leakage](https://scikit-learn.org/stable/common_pitfalls.html),
+  [importância por permutação](https://scikit-learn.org/stable/modules/permutation_importance.html).
+
+### DEC-027: Revisão temporal e fila experimental de inspeções F07
+
+- **Data:** 2026-11-09; autorizada pela revisão solicitada pelo PO.
+- **Protocolo:** spec F07 §10: validação 2022 depois do ajuste 2018–2021;
+  escolha de configuração por top-30 (ganho mínimo dois positivos), desempate
+  por AP; limiar por F2 em validação. Teste 2023 congelado, mais verificação 2024
+  não usada para seleção. Quatro configurações limitadas, sem tuning no teste.
+- **Semântica:** classificação por limiar, capacidade top-K e atenção por
+  cadastro incompleto são medidas distintas e serão reportadas separadamente.
+  Prognóstico 12 meses não é detector F10 nem alerta de vazamento atual.
+- **Integração:** fila RF experimental selecionável por Pipe, protegida por
+  ausências; preservar heurística v2 e referências congeladas. Estado da
+  aplicação registrado em README, docs/pendencias, tasks F07 e relatório usado
+  nesta branch; PROJECT_STATE.md pertence à outra linha e não será importado.
+- **Dados:** ampliar catálogo de evidência hidráulica via adaptador WNTR,
+  mantendo INP e estado observado intactos. Não mudar a relação geradora do
+  benchmark original nem fabricar melhora por rótulos mais fáceis.

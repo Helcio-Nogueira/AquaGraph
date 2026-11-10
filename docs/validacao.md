@@ -244,7 +244,7 @@ Nenhuma linha equivale ao aceite operacional completo do MVP.
 | **CA-006** | RF-005; F05; T05-07 | Parcial | Tela 2 exibe “Resultado Pendente de Execução” sem valores numéricos e oferece “Executar simulação”; ação “Carregar Resultado Ilustrativo” não implementada |
 | **CA-007** | RF-004; F04; T04-06 | Não verificado | Comparação/discriminação de hipóteses pendente |
 | **CA-008** | RF-006; F06; T06-05 | Não verificado | Motor de observabilidade e recomendação sem_ganho pendentes |
-| **CA-009** | RF-007; F07; T07-07 | Verificado no recorte heurístico (branch `feature/f07-priorizacao-preventiva`) | `test_priority_incomplete.py` executa ranking com ajuste de incerteza (T-015 fora do fim e das faixas baixas, selo, fatores ausentes, orientação); AppTest na Tela 1. Modelo preditivo treinado (DEC-008) e PND-011 continuam pendentes |
+| **CA-009** | RF-007; F07; T07-07 | Reaberto e reverificado no recorte heurístico v2 em 2026-11-09; experimento RF sintético adicional (DEC-026) | A1–A3 corrigidos: nove testes/360 combinações e AppTest sem mutação do banco (96 OK). Modelo RF efetivamente treinado em base sintética, com proteção de atenção 1,0 para ausências e escore bruto separado; teste temporal e explicação local em `test_priority_training.py`. Evidências e integração em `implement/reports/f07-modelo-sintetico.md`. PND-011 operacional e homologação física continuam pendentes |
 | **CA-010** | RF-008; F08; T08-06 | Não verificado | Fixture inconclusivo existe em E3/E4, mas não testa gravação por operador, estado de ocorrência ou recomendação alternativa |
 | **CA-011** | RNF-004; F09; T09-04 | Não verificado integralmente | Consulta E4 não depende de LLM; indisponibilidade do assistente e todas as funções centrais não ensaiadas |
 | **CA-012** | RNF-003; F09; T09-02 | Não verificado | Assistente e recusa de cálculo textual pendentes |
@@ -329,6 +329,19 @@ Os demais itens abaixo continuam planejados, sem execução de aceite operaciona
 ---
 
 ## 4. Limites das Evidências no MVP
+
+### Revisão F07 de 2026-11-09 — DEC-027
+
+Teste 2023 reproduzido: TP/FN/FP/TN 5/29/1/82 no corte 0,50. Candidata que
+piorou top-30 rejeitada; RF original preservada, corte 0,25 obtido em validação:
+25/9/41/42. Ranking bruto top-30 permanece 14/34; fila protegida por ausência
+tem 13/34 e custo distinto. Não alegar melhora de ranking por mudar o corte.
+118 testes passaram com PostgreSQL real isolado/AppTest; seleção de Pipe 329
+na amostra 5 confirma escore, destaque e hidráulica. Roteiro, partições e
+catálogo de 13 cenários em `implement/reports/f07-revisao-preditiva.md`.
+Pressão escalar do treino antigo não é EPANET; 9 vazamentos de estresse não
+são 111.033 eventos anuais. PND-011 operacional permanece aberta. Inspeção
+física não executada: browser access host indisponível.
 
 - **Resultados ilustrativos e mocks:** Validam somente comportamentos efetivamente ensaiados; não comprovam física hidráulica, calibração ou ciclo operacional completo.
 - **Priorização F07:** A implementação deverá comprovar pipeline preditivo, divisão temporal e explicabilidade; mocks podem demonstrar fluxo, mas **não atestam calibração preditiva sobre redes reais**.

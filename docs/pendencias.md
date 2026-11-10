@@ -43,6 +43,35 @@ Este registro mapeia formalmente todas as incertezas, decisões dependentes de a
 
 ## 3. Detalhamento e Histórico de Resolução das Pendências
 
+### Estado da revisão F07 — concluída no recorte experimental em 2026-11-09
+
+Branch `feature/f07-modelo-treinado-sintetico`, base `e652661`, sem alterações
+locais ao iniciar. Reproduzido 5 TP/29 FN/1 FP/82 TN (0,50). Candidata escolhida
+na validação foi rejeitada: top-30 bruto de teste caiu de 14 para 11. Árvores
+originais preservadas; política `review-v2` adota corte 0,25 calculado na
+validação: 25 TP/9 FN/41 FP/42 TN, ranking inalterado. 29 regressões unitárias
+e 118 testes completos passaram. Catálogo EPANET: 13 cenários, 9 perturbações
+separadas e 111.033 observações correlacionadas; não são rótulos anuais novos.
+Fila integrada por AppTest/PostgreSQL isolado: Pipe 329, amostra 5, score
+0,510313; mapa/ficha/detalhe e janela de pressão conferidos sem mutar replay.
+Navegador físico pendente: host indisponível. Checkpoint de análise `d5dd423`;
+integração no checkpoint seguinte. PND-011 operacional aberta. Estado detalhado:
+`implement/reports/f07-revisao-preditiva.md`. Próxima tarefa: base prognóstica
+anual coerente, com acompanhamento e variáveis hidráulicas na origem, teste
+externo reservado e definição de K/custo FP/FN pelo PO; não retunar o teste divulgado.
+
+### PND-011 — experimento sintético autorizado em 2026-11-09
+
+O PO autorizou treino sintético explicitamente identificado, registrado na
+DEC-026. A base complementar atual foi avaliada por ferramenta executável e
+permanece bloqueada como dataset supervisionado: sem períodos de observação,
+negativos confirmados ou snapshots anteriores aos eventos. O novo experimento
+usa cobertura/eventos gerados separadamente, Random Forest treinada e teste
+temporal com desfechos purgados no corte. `scikit-learn==1.9.1` e transitivas
+pinadas foram justificadas e instaladas. Isso atende ao experimento e **não
+encerra PND-011 para uso operacional**. Evidência em
+`implement/reports/f07-modelo-sintetico.md`.
+
 ### PND-001: Usuário-Alvo e Mercado (Resolvida via DEC-012)
 - **Decisão:** Aprovada a **Opção A** pelo Product Owner Helcio Nogueira.
 - **Resolução:** O produto foca estritamente nos **profissionais técnicos e de engenharia de operadoras de saneamento básico (concessionárias estaduais, privadas e autarquias municipais)**. Afasta-se a presunção de operação direta por prefeituras.
@@ -63,6 +92,13 @@ Este registro mapeia formalmente todas as incertezas, decisões dependentes de a
 ### PND-009: Modelo e Runtime do Assistente de IA Local (Resolvida via DEC-010)
 - **Decisão:** Aprovada a **Opção A** pelo Product Owner Helcio Nogueira.
 - **Resolução:** Inferência 100% local via **Ollama**, utilizando o modelo **Nemotron 3 Nano 4B** (~2,8–2,9 GB de download). Garante privacidade total de dados críticos e execução fluida em computadores de demonstração.
+
+### Ambiente local — recuperação em 2026-11-09
+
+- Python 3.12.10 restaurado e `.venv` atualizada preservando os pacotes existentes; causa: interpretador base anterior removido.
+- Stack idêntica ao `requirements.txt`, `pip check` sem conflitos e 118 testes aprovados em PostgreSQL descartável (89,785 s).
+- Streamlit disponível em `http://127.0.0.1:8501`; health retornou `ok`. Verificação visual pelo operador pendente.
+- O interpretador base recuperado fica em `scratch/python-runtime`; não remover essa pasta enquanto a `.venv` depender dela. Procedimento e limitações: [relatório de recuperação](../implement/reports/recuperacao-python-2026-11-09.md).
 
 ### PND-015: Enum de incerteza cadastral (Resolvida via DEC-014)
 - **Resolução:** PO aprovou em 2026-10-31 os valores baixa, media, alta e indeterminada, definidos no contrato 2.13. Campo obrigatório, não nulável, sem padrão ou conversão silenciosa.
