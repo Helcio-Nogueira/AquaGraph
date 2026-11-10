@@ -52,10 +52,6 @@ def display(value, date_only: bool = False) -> str:
     return str(value)
 
 
-def instant(value: str | None) -> str:
-    return theme.instant(value)
-
-
 def hydraulic_card(detail):
     asset = detail["asset"] or {}
     rows = [
@@ -168,7 +164,7 @@ def session_cached(key: str, loader):
 def technical_caption(snapshot: dict) -> str:
     """Legenda técnica completa do instante exibido (fica em "Opções técnicas")."""
     sample, state = snapshot["sample"], (snapshot.get("status") or {}).get("state")
-    return (f"Instante exibido: {instant(sample['simulated_at'])} · Amostra {sample['sample_index']} · Estado: "
+    return (f"Instante exibido: {theme.instant(sample['simulated_at'])} · Amostra {sample['sample_index']} · Estado: "
             f"{live_monitor.STATE_LABEL.get(state, state or 'indisponível')} · Origem hidráulica: {sample['source']} · "
             f"Disponibilizada em: {theme.instant(sample['available_at'], seconds=True)} · Mapa, ficha e detalhes usam "
             "este mesmo instante; ao vivo ou Atualizar consulta carregam a última amostra liberada.")
@@ -417,7 +413,7 @@ def main():
     with status_column:
         if sample is not None:
             # Linha curta fora de "Opções técnicas"; a legenda completa (origem, disponibilização) fica lá.
-            st.caption(f"Instante exibido {instant(sample['simulated_at'])} · amostra {sample['sample_index']} · mapa, "
+            st.caption(f"Instante exibido {theme.instant(sample['simulated_at'])} · amostra {sample['sample_index']} · mapa, "
                        "ficha e detalhes usam este instante.", help=help_texts.instant_line(snapshot["status"]))
         live_monitor.render_status(service, replay, view, follow, RISK_MODEL_ID)
     if sample is None:

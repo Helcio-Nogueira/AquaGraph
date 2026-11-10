@@ -16,6 +16,7 @@ POLL_SECONDS = 2
 PREFERRED_REPLAY = "net3-integracao-mocks-v1"
 FOLLOW_KEY = "live_follow"
 HISTORY_SAMPLES = 24
+HISTORY_CACHE = "_aq_pipe_history"  # última janela consultada (session_state)
 # Reprodução "ativa" para o padrão: o worker atualiza last_real_at a cada tick (1–2 s) enquanto o serviço roda.
 RECENT_ACTIVITY_S = 30
 CLOCK_SKEW_S = 5
@@ -181,11 +182,19 @@ def history_figure(history: dict) -> go.Figure:
 def render_history(service, replay: str, pipe_id: str, node_ids: list[str], sample: dict):
     st.markdown(theme.section("Evolução nas amostras liberadas",
                               f"até a amostra {sample['sample_index']} · últimas {HISTORY_SAMPLES}"), unsafe_allow_html=True)
-    try:
-        history = service.pipe_history(replay, pipe_id, node_ids, sample["sample_index"], HISTORY_SAMPLES)
-    except (OSError, RuntimeError, ValueError):
-        st.info("Evolução do trecho indisponível nesta consulta.")
-        return
+    # Amostras liberadas são imutáveis: a mesma janela (trecho, amostra exibida) não é relida do banco a cada
+    # interação da página; só trocar de trecho ou de amostra consulta de novo.
+    key = (replay, pipe_id, tuple(node_ids), sample["sample_index"], HISTORY_SAMPLES)
+    cached = st.session_state.get(HISTORY_CACHE)
+    if cached and cached[0] == key:
+        history = cached[1]
+    else:
+        try:
+            history = service.pipe_history(replay, pipe_id, node_ids, sample["sample_index"], HISTORY_SAMPLES)
+        except (OSError, RuntimeError, ValueError):
+            st.info("Evolução do trecho indisponível nesta consulta.")
+            return
+        st.session_state[HISTORY_CACHE] = (key, history)
     if len(history["points"]) < 2:
         st.caption("A evolução aparece a partir da segunda amostra liberada.")
         return

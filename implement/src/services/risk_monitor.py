@@ -15,8 +15,8 @@ grava pela função `aq_api.record_risk_assessment` do papel worker. Não lê am
 futura, não avança o relógio e não executa simulação hidráulica.
 """
 
+from decimal import ROUND_FLOOR, Decimal
 import logging
-import math
 
 from src.replay.postgres import ReplayWorker
 from src.services import priority_service
@@ -72,9 +72,12 @@ def level_for(drop_mca: float) -> str:
 
 
 def truncated(value: float, digits: int = 2) -> float:
-    """Trunca (não arredonda): o valor exibido nunca cruza o limiar do nível, p.ex. 9,996 vira 9,99."""
-    factor = 10 ** digits
-    return math.floor(value * factor) / factor
+    """Trunca (não arredonda): o valor exibido nunca cruza o limiar do nível, p.ex. 9,996 vira 9,99.
+
+    Usa a representação decimal mais curta do float: `value * 100` em binário perderia um centésimo
+    (0,29 viraria 0,28; 1,15 viraria 1,14).
+    """
+    return float(Decimal(repr(float(value))).quantize(Decimal(1).scaleb(-digits), rounding=ROUND_FLOOR))
 
 
 def _number(value: float, digits: int = 2) -> str:
@@ -110,8 +113,7 @@ def _cadastre_gap(snapshot: dict, dataset_id: str | None) -> str | None:
     return None
 
 
-def _priorities(snapshot: dict, layout: dict, dataset_id: str | None) -> dict:
-    gap = _cadastre_gap(snapshot, dataset_id)
+def _priorities(snapshot: dict, layout: dict, dataset_id: str | None, gap: str | None) -> dict:
     if gap:
         return {"status": "indisponivel", "label": F07_LABEL, "reason": gap}
     try:
@@ -126,8 +128,7 @@ def _priorities(snapshot: dict, layout: dict, dataset_id: str | None) -> dict:
                       for position, item in enumerate(evaluations[:TOP], 1)]}
 
 
-def _experiment(snapshot: dict, layout: dict, dataset_id: str | None, experiment) -> dict:
-    gap = _cadastre_gap(snapshot, dataset_id)
+def _experiment(snapshot: dict, layout: dict, experiment, gap: str | None) -> dict:
     if gap:
         return {"status": "indisponivel", "label": RF_LABEL, "reason": gap}
     try:
@@ -157,6 +158,7 @@ def assess(snapshot: dict, layout: dict, lengths_m: dict | None = None, dataset_
         drop = max(-attention["deviation_mca"], 0.0)
         level = level_for(drop)
         reason = _reason(level, attention, drop)
+    gap = _cadastre_gap(snapshot, dataset_id)  # mesmo motivo para as duas listas preventivas
     return {
         "schema_version": SCHEMA_VERSION, "model_id": MODEL_ID, "method": METHOD, "classification": CLASSIFICATION,
         "sample_index": sample["sample_index"], "simulated_at": sample["simulated_at"],
@@ -165,8 +167,8 @@ def assess(snapshot: dict, layout: dict, lengths_m: dict | None = None, dataset_
         "recommendation": RECOMMENDATIONS[level],
         "thresholds_mca": {"atencao": ATTENTION_MCA, "acionar_equipe": TEAM_MCA},
         "pressure_point": {**attention, "drop_mca": drop},
-        "priorities_f07": _priorities(snapshot, layout, dataset_id),
-        "experiment_rf": _experiment(snapshot, layout, dataset_id, experiment),
+        "priorities_f07": _priorities(snapshot, layout, dataset_id, gap),
+        "experiment_rf": _experiment(snapshot, layout, experiment, gap),
         "limitations": list(LIMITATIONS),
     }
 

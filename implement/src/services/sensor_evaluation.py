@@ -40,7 +40,7 @@ from src.domain.models import RecomendacaoSensor
 from src.services.scenario_diff import SIGNIFICANT_LS
 from src.services.scenario_service import (REFERENCE_DIR, TOLERANCE_FLOW_LS, TOLERANCE_PRESSURE_MCA,
                                            LeakIntervention, ScenarioBlocked, run_scenario)
-from src.simulation.scenario_runner import STEP_S, element_catalog
+from src.simulation.scenario_runner import STEP_S, _natural, element_catalog
 
 VERSION = "f06-sensores-virtuais-v1"
 PRESSURE, FLOW = "pressão", "vazão"
@@ -120,10 +120,6 @@ class HypothesisPair:
 
 def _number(value: float, digits: int = 3) -> str:
     return f"{value:.{digits}f}".replace(".", ",")
-
-
-def _natural(ident: str):
-    return (not ident.isdigit(), int(ident) if ident.isdigit() else 0, ident)
 
 
 @lru_cache(maxsize=4)
@@ -418,8 +414,11 @@ def evaluate_sensors(hypotheses: dict, sensors: list[VirtualSensor], thresholds:
 
 def evaluate_virtual_sensor(hypotheses: dict, elemento_id: str, grandeza: str,
                             thresholds: Thresholds = Thresholds()) -> RecomendacaoSensor:
-    """Contrato §5.2B: um ponto, uma grandeza → `RecomendacaoSensor` com `sem_ganho` e justificativa."""
-    return evaluate_sensors(hypotheses, [VirtualSensor(grandeza, elemento_id)], thresholds)["recommendations"][0]
+    """Contrato §5.2B: um ponto, uma grandeza → `RecomendacaoSensor` com `sem_ganho` e justificativa.
+
+    Avalia só o ponto pedido (o ranking da rede e a transparência ficam em `evaluate_sensors`)."""
+    row = _assess(hypotheses, VirtualSensor(grandeza, elemento_id), thresholds)
+    return _recommendation(hypotheses, row, thresholds)
 
 
 def evaluate_virtual_sensors(origin: dict, pair: HypothesisPair, horizon_h: int, sensors: list[VirtualSensor],
