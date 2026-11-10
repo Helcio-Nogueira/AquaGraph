@@ -1,5 +1,4 @@
 """UI de consulta; todo acesso ao banco passa pelos serviços somente de leitura."""
-from datetime import datetime
 from pathlib import Path
 import sys
 
@@ -11,7 +10,8 @@ import streamlit as st
 from src.services.attention_service import pressure_attention
 from src.services.network_query import NetworkQueryService, pipe_detail
 from src.services.priority_service import prioritize
-from src.ui import maintenance_prioritizer, priority_experiment_panel, scenario_entry, theme
+from src.services.risk_monitor import MODEL_ID as RISK_MODEL_ID
+from src.ui import live_monitor, maintenance_prioritizer, priority_experiment_panel, risk_panel, scenario_entry, theme
 from src.ui.schematic_map import map_figure
 
 
@@ -20,10 +20,7 @@ def shown(value):
 
 
 def instant(value: str | None) -> str:
-    if not value:
-        return "—"
-    moment = datetime.fromisoformat(value)
-    return moment.strftime("%d/%m/%Y %H:%M") + (" UTC" if moment.utcoffset() is not None and not moment.utcoffset() else "")
+    return theme.instant(value)
 
 
 def hydraulic_card(detail):
@@ -57,6 +54,13 @@ def card_tiles(detail):
     return items
 
 
+def preserve_widgets(*keys):
+    """Widgets não desenhados nesta execução perdem o valor; reatribuir mantém a escolha do usuário."""
+    for key in keys:
+        if key in st.session_state:
+            st.session_state[key] = st.session_state[key]
+
+
 def set_detail(opened):
     st.session_state["detail_open"] = opened
 
@@ -81,7 +85,7 @@ def select_from_map():
             return
 
 
-def render_header(slot, status: dict | None, sample: dict | None, screen: str = "monitoramento"):
+def render_header(slot, status: dict | None, sample: dict | None, screen: str = "monitoramento", live=None):
     if screen == "simulacao":
         origin = st.session_state.get("scenario_origin") or {}
         pills = [("paused", "Tela 2 · Simulação e Testes de Rede"),
@@ -96,7 +100,7 @@ def render_header(slot, status: dict | None, sample: dict | None, screen: str = 
         pill = ("live", "Monitoramento Operacional ao Vivo")
     else:
         pill = ("paused", "Monitoramento Operacional · reprodução " + (state or "indisponível"))
-    pills = [pill]
+    pills = [pill] + ([live] if live else [])
     if sample is not None:
         pills.append(("", f"Snapshot exibido · amostra {sample['sample_index']}"))
     pills.append(("synthetic", "Dados sintéticos Net3 — não é telemetria real"))
@@ -187,7 +191,7 @@ def render_full_detail(snapshot, pipe_id, layout):
         st.info("Sem histórico disponível para este trecho no instante liberado.")
 
 
-def render_quick_card(snapshot, selected, layout, assets):
+def render_quick_card(snapshot, selected, layout, assets, service=None, replay=None):
     detail = pipe_detail(snapshot, selected, layout)
     asset = detail["asset"] or {}
     model = asset.get("modelo_hidraulico", {})
@@ -208,6 +212,8 @@ def render_quick_card(snapshot, selected, layout, assets):
         with st.expander("Valores da ficha em tabela"):
             st.dataframe(hydraulic_card(detail), hide_index=True, width="stretch")
         st.caption(f"Tubulações com cadastro visível: {len(assets)}")
+        if service is not None and detail["node_ids"]:
+            live_monitor.render_history(service, replay, selected, detail["node_ids"], snapshot["sample"])
 
 
 def render_scenario(service):
@@ -231,9 +237,7 @@ def main():
     header_slot = st.empty()
     if st.session_state.get("screen") == "simulacao":
         # Widgets da Tela 1 não são desenhados aqui; reatribuir preserva seus valores no retorno.
-        for key in ("replay_choice", "dataset_choice", "pipe_choice"):
-            if key in st.session_state:
-                st.session_state[key] = st.session_state[key]
+        preserve_widgets("replay_choice", "dataset_choice", "pipe_choice", live_monitor.FOLLOW_KEY, "priority_layer")
         render_header(header_slot, None, None, "simulacao")
         render_scenario(service)
         return
@@ -245,8 +249,9 @@ def main():
         return
     with st.expander("Opções técnicas da demonstração"):
         choices = [r["replay_id"] for r in runs]
-        preferred = "net3-integracao-mocks-v1"
-        # Valor já presente na sessão (inclusive ao voltar da Tela 2) prevalece sobre o padrão.
+        # Padrão: reprodução em execução mais recente; senão a de integração. Valor já presente na
+        # sessão (inclusive ao voltar da Tela 2) prevalece sobre o padrão.
+        preferred = live_monitor.default_replay(runs)
         default = {} if "replay_choice" in st.session_state else {
             "index": choices.index(preferred) if preferred in choices else None}
         replay = st.selectbox("Reprodução", choices, key="replay_choice", placeholder="Selecione uma reprodução",
@@ -260,9 +265,15 @@ def main():
             return
         dataset = st.selectbox("Dataset complementar", datasets, key="dataset_choice")
         refresh = st.button("Atualizar consulta", key="refresh_snapshot")
+    follow_column, status_column = st.columns([1, 3], gap="small", vertical_alignment="center")
+    with follow_column:
+        follow = live_monitor.follow_toggle(replay, next((r for r in runs if r["replay_id"] == replay), None))
     context = (replay, dataset)
     changed = st.session_state.get("monitoring_context") != context
-    if changed or refresh or "monitoring_snapshot" not in st.session_state:
+    # Ao vivo: amostra nova (ou mudança de estado) recarrega; consulta leve, sem avançar o relógio.
+    live = st.session_state.pop("live_reload", False) or (
+        follow and not changed and live_monitor.reload_due(service, replay, st.session_state.get("monitoring_snapshot")))
+    if changed or refresh or live or "monitoring_snapshot" not in st.session_state:
         st.session_state["monitoring_snapshot"] = service.snapshot(replay, dataset)
         st.session_state["monitoring_context"] = context
     if changed:
@@ -270,13 +281,15 @@ def main():
         st.session_state["detail_open"] = False
     snapshot = st.session_state["monitoring_snapshot"]
     sample = snapshot["sample"]
-    render_header(header_slot, snapshot["status"], sample)
+    render_header(header_slot, snapshot["status"], sample, live=live_monitor.live_pill(snapshot["status"], follow))
+    with status_column:
+        live_monitor.render_status(service, replay, snapshot, follow)
     if sample is None:
         st.warning("Nenhuma amostra liberada. A consulta não inicia nem avança o relógio.")
         return
     st.caption(f"Instante exibido: {sample['simulated_at']} · Amostra {sample['sample_index']} · Estado: {snapshot['status']['state']} · "
                f"Origem hidráulica: {sample['source']} · Disponibilizada em: {sample['available_at']} · "
-               "Mapa, ficha e detalhes usam este mesmo instante; Atualizar consulta carrega a última amostra liberada.")
+               "Mapa, ficha e detalhes usam este mesmo instante; ao vivo ou Atualizar consulta carregam a última amostra liberada.")
     st.session_state.setdefault("detail_open", False)
     problems = [r for r in snapshot["records"] if r["sem_vinculo"] or r["conflito"]]
     if problems:
@@ -299,9 +312,11 @@ def main():
     if st.session_state.get("selected_pipe") not in pipe_ids:
         st.session_state["selected_pipe"] = pipe_ids[0]
     if st.session_state.get("detail_open"):
+        preserve_widgets("priority_layer")
         st.button("Voltar ao mapa", key="back-map", on_click=set_detail, args=(False,))
         render_full_detail(snapshot, st.session_state["selected_pipe"], layout)
         return
+    risk_panel.render_for(service, replay, RISK_MODEL_ID, sample["sample_index"], select_pipe)
     attention = pressure_attention(snapshot, layout, (summary or {}).get("lengths_m"))
     render_attention(attention)
     evaluations = prioritize(snapshot, layout, dataset)
@@ -326,7 +341,7 @@ def main():
         st.session_state["pipe_choice"] = selected
         st.selectbox("Consulta alternativa por lista", pipe_ids, key="pipe_choice", on_change=select_from_list)
     with card_column:
-        render_quick_card(snapshot, selected, layout, assets)
+        render_quick_card(snapshot, selected, layout, assets, service, replay)
     maintenance_prioritizer.render(evaluations)
     priority_experiment_panel.render(snapshot, selected, layout)
 

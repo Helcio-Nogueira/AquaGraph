@@ -1,4 +1,5 @@
 """Tema visual do Centro Operacional (docs/design): apenas apresentação, sem regras de negócio."""
+from datetime import datetime
 from html import escape
 
 BACKGROUND = "#071522"
@@ -75,7 +76,33 @@ CSS = """<style>
 .aq-tile.missing b {font-size:.85rem;color:#f5b83d}
 .aq-tile.neg b {color:#ff7a7f}
 .aq-tile.pos b {color:#3ddc84}
+.aq-risk {background:#0b2030;border:1px solid #15344a;border-left:6px solid #5f86a0;border-radius:12px;
+  padding:12px 16px;margin:4px 0 8px}
+.aq-risk.ok {border-left-color:#3ddc84;background:linear-gradient(90deg,#0d2a22,#0b2030 55%)}
+.aq-risk.warn {border-left-color:#f5b83d;background:linear-gradient(90deg,#2b2410,#0b2030 55%)}
+.aq-risk.alert {border-left-color:#ff5a5f;background:linear-gradient(90deg,#2a1418,#0b2030 55%)}
+.aq-risk-head {display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.aq-risk-head .aq-badge {margin-top:0}
+.aq-risk-level {font-weight:800;font-size:1.1rem;color:#ffffff}
+.aq-risk-reason {color:#e9f3fa;font-size:.9rem;margin-top:4px}
+.aq-risk-rec {color:#b9d3e3;font-size:.85rem;margin-top:4px}
+.aq-risk-meta {color:#8fb3c9;font-size:.74rem;margin-top:6px}
+.aq-rows {display:flex;flex-direction:column;gap:6px;margin:4px 0 8px}
+.aq-row {display:flex;gap:10px;align-items:center;background:#0e2638;border:1px solid #15344a;border-radius:9px;
+  padding:7px 10px;font-size:.82rem;color:#cfe6f3}
+.aq-row b {color:#ffffff;white-space:nowrap}
+.aq-row .aq-badge {margin:0 0 0 auto;white-space:nowrap}
+.aq-strip {display:flex;gap:3px;flex-wrap:wrap;margin:4px 0 2px}
+.aq-strip span {flex:1 0 20px;max-width:36px;height:22px;border-radius:4px;display:flex;align-items:center;
+  justify-content:center;font-size:.62rem;font-weight:700;color:#04121d;background:#5f86a0}
+.aq-strip span.ok {background:#3ddc84}
+.aq-strip span.warn {background:#f5b83d}
+.aq-strip span.alert {background:#ff5a5f}
+.aq-strip span.neutral {background:#5f86a0;color:#e9f3fa}
+.aq-strip span.current {outline:2px solid #ffffff;outline-offset:1px}
 </style>"""
+
+RISK_BADGE = {"ok": "ok", "warn": "warn", "alert": "alert", "neutral": "out"}
 
 
 def number(value, digits: int = 2) -> str:
@@ -124,6 +151,38 @@ def tiles(items: list[tuple[str, str, str, str]]) -> str:
     body = "".join(f'<div class="aq-tile {escape(kind)}"><span>{escape(label)}</span><b>{escape(value)}</b>'
                    f'<em>{escape(unit)}</em></div>' for label, value, unit, kind in items)
     return f'<div class="aq-tiles">{body}</div>'
+
+
+def instant(value: str | None, seconds: bool = False) -> str:
+    """Instante ISO em dd/mm/aaaa HH:MM (UTC indicado quando o deslocamento é zero)."""
+    if not value:
+        return "—"
+    moment = datetime.fromisoformat(value)
+    utc = moment.utcoffset() is not None and not moment.utcoffset()
+    return moment.strftime("%d/%m/%Y %H:%M" + (":%S" if seconds else "")) + (" UTC" if utc else "")
+
+
+def risk_band(kind: str, level_label: str, reason: str, recommendation: str, meta: str) -> str:
+    """Faixa do nível gravado; `kind` em ok/warn/alert/neutral (cor semântica de apresentação)."""
+    return (f'<div class="aq-risk {escape(kind)}"><div class="aq-risk-head"><span class="aq-risk-level">'
+            f'{escape(level_label)}</span><span class="aq-badge {RISK_BADGE.get(kind, "out")}">Avaliação agendada</span>'
+            f'</div><div class="aq-risk-reason">{escape(reason)}</div><div class="aq-risk-rec">{escape(recommendation)}'
+            f'</div><div class="aq-risk-meta">{escape(meta)}</div></div>')
+
+
+def risk_rows(rows: list[tuple[str, str, str, str]]) -> str:
+    """rows: (destaque, texto, badge, classe do badge)."""
+    body = "".join(f'<div class="aq-row"><b>{escape(lead)}</b><span>{escape(text)}</span>'
+                   f'<span class="aq-badge {escape(kind)}">{escape(badge)}</span></div>'
+                   for lead, text, badge, kind in rows)
+    return f'<div class="aq-rows">{body}</div>'
+
+
+def risk_strip(cells: list[tuple[str, str, str, bool]]) -> str:
+    """cells: (classe ok/warn/alert/neutral, rótulo curto, título acessível, é a avaliação exibida)."""
+    body = "".join(f'<span class="{escape(kind)}{" current" if current else ""}" title="{escape(title)}" '
+                   f'aria-label="{escape(title)}">{escape(label)}</span>' for kind, label, title, current in cells)
+    return f'<div class="aq-strip" role="list">{body}</div>'
 
 
 def card_head(kicker: str, title: str, subtitle: str) -> str:

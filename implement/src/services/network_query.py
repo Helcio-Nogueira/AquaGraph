@@ -6,6 +6,7 @@ ser da última amostra liberada ou de uma amostra liberada específica (DEC-029)
 """
 
 from copy import deepcopy
+from datetime import datetime
 from functools import lru_cache
 import hashlib
 from pathlib import Path
@@ -99,6 +100,68 @@ class NetworkQueryService:
         """Avaliações agendadas gravadas (DEC-029), somente de amostras liberadas."""
         return self.database.query(f"""(SELECT coalesce(jsonb_agg(to_jsonb(a) ORDER BY a.sample_index,a.model_id),'[]'::jsonb)
           FROM aq_operational.risk_assessments a WHERE a.replay_id={literal(replay_id)})""")
+
+    def run_status(self, replay_id: str) -> dict | None:
+        """Consulta leve para o acompanhamento ao vivo: estado/cursor e instante da última liberação.
+
+        Só lê views do leitor; não avança o relógio. `next_release_in_s` é estimativa
+        (última liberação + segundos por hora); o agendador pode atrasar cerca de 2 s.
+        """
+        replay = literal(replay_id)
+        found = self.database.query(f"""(SELECT jsonb_build_object('status',to_jsonb(r),'now',clock_timestamp(),
+          'latest_available_at',(SELECT available_at FROM aq_operational.samples WHERE replay_id={replay}
+           ORDER BY sample_index DESC LIMIT 1)) FROM aq_operational.runs r WHERE r.replay_id={replay})""")
+        if found is None:
+            return None
+        status = found["status"]
+        since = None
+        if found["latest_available_at"]:
+            since = (datetime.fromisoformat(found["now"]) - datetime.fromisoformat(found["latest_available_at"])).total_seconds()
+        waiting = status["state"] == "executando" and since is not None and status.get("seconds_per_hour")
+        return {**status, "latest_available_at": found["latest_available_at"],
+                "since_release_s": None if since is None else max(since, 0.0),
+                "next_release_in_s": max(status["seconds_per_hour"] - max(since, 0.0), 0.0) if waiting else None}
+
+    def pipe_history(self, replay_id: str, pipe_id: str, node_ids, through_sample: int, limit: int = 24) -> dict:
+        """Vazão do trecho e pressões dos nós nas últimas `limit` amostras liberadas até `through_sample`.
+
+        As views só expõem índices <= cursor: índice futuro não acrescenta amostra.
+        """
+        if type(through_sample) is not int or through_sample < 0 or type(limit) is not int or limit < 1:
+            raise ValueError("Amostra ou limite inválidos")
+        nodes = [literal(node) for node in node_ids]
+        replay, first = literal(replay_id), max(through_sample - limit + 1, 0)
+        window = f"replay_id={replay} AND sample_index BETWEEN {first} AND {through_sample}"
+        node_sql = ("(SELECT coalesce(jsonb_agg(jsonb_build_object('sample_index',sample_index,'node_id',node_id,"
+                    f"'pressure_mca',pressure_mca)),'[]'::jsonb) FROM aq_operational.nodes WHERE {window} "
+                    f"AND node_id IN ({','.join(nodes)}))") if nodes else "'[]'::jsonb"
+        found = self.database.query(f"""jsonb_build_object(
+          'samples',(SELECT coalesce(jsonb_agg(jsonb_build_object('sample_index',sample_index,'simulated_at',simulated_at)
+            ORDER BY sample_index),'[]'::jsonb) FROM aq_operational.samples WHERE {window}),
+          'links',(SELECT coalesce(jsonb_agg(jsonb_build_object('sample_index',sample_index,'flow_ls',flow_ls,
+            'velocity_ms',velocity_ms)),'[]'::jsonb) FROM aq_operational.links WHERE {window} AND link_id={literal(pipe_id)}),
+          'nodes',{node_sql})""")
+        links = {row["sample_index"]: row for row in found["links"]}
+        pressures = {}
+        for row in found["nodes"]:
+            pressures.setdefault(row["sample_index"], {})[row["node_id"]] = row["pressure_mca"]
+        points = [{"sample_index": item["sample_index"], "simulated_at": item["simulated_at"],
+                   "flow_ls": links.get(item["sample_index"], {}).get("flow_ls"),
+                   "velocity_ms": links.get(item["sample_index"], {}).get("velocity_ms"),
+                   "pressures": {node: pressures.get(item["sample_index"], {}).get(node) for node in node_ids}}
+                  for item in found["samples"]]
+        return {"pipe_id": pipe_id, "node_ids": list(node_ids), "through_sample": through_sample, "points": points}
+
+    def risk_overview(self, replay_id: str, model_id: str, through_sample: int, history: int = 24) -> dict:
+        """Avaliação gravada da amostra exibida (ou a mais recente até ela) e histórico compacto dos níveis."""
+        if type(through_sample) is not int or through_sample < 0 or type(history) is not int or history < 1:
+            raise ValueError("Amostra ou histórico inválidos")
+        scope = (f"replay_id={literal(replay_id)} AND model_id={literal(model_id)} AND sample_index<={through_sample}")
+        return self.database.query(f"""jsonb_build_object(
+          'current',(SELECT to_jsonb(a) FROM aq_operational.risk_assessments a WHERE {scope} ORDER BY sample_index DESC LIMIT 1),
+          'history',(SELECT coalesce(jsonb_agg(h ORDER BY h.sample_index),'[]'::jsonb) FROM (
+            SELECT sample_index,simulated_at,level,assessed_at,payload->>'level_label' AS level_label
+            FROM aq_operational.risk_assessments WHERE {scope} ORDER BY sample_index DESC LIMIT {history}) h))""")
 
     def datasets(self, replay_id: str) -> list[str]:
         found = self.database.query(f"(SELECT coalesce(jsonb_agg(dataset_id ORDER BY has_assets DESC,dataset_id),'[]'::jsonb) FROM (SELECT dataset_id,bool_or(kind='atributos') AS has_assets FROM aq_operational.complementary_records WHERE replay_id={literal(replay_id)} GROUP BY dataset_id) d)")
