@@ -293,8 +293,8 @@ def render_result(hypotheses: dict, evaluation: dict, layout: dict, nodes: dict)
     if summary["sensors"] and summary["sem_ganho"] == summary["sensors"]:
         st.markdown(theme.alert("Nenhum sensor selecionado distingue as hipóteses",
                                 "Todos os pontos selecionados ficam abaixo do limiar do instrumento: acrescentá-los "
-                                "não melhora a investigação. Veja as sugestões ponto a ponto.", "Sem ganho"),
-                    unsafe_allow_html=True)
+                                "não melhora a investigação. Veja as sugestões ponto a ponto.", "Sem ganho",
+                                kind="warn"), unsafe_allow_html=True)
     map_column, panel_column = st.columns([3, 1.3], gap="medium")
     with map_column:
         st.markdown(theme.section("Mapa de sensores virtuais", "cor pela classe de ganho · sugestões S1–S5 destacadas"),

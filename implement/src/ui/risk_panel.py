@@ -8,6 +8,7 @@ import streamlit as st
 
 from src.services.risk_monitor import truncated
 from src.ui import help_texts, theme
+from src.ui.maintenance_prioritizer import CATEGORY_LABEL
 
 # Mapeamento de apresentação (cor semântica por nível gravado), não regra de risco.
 LEVEL_STYLE = {"monitorar": "ok", "atencao": "warn", "acionar_equipe": "alert", "indisponivel": "neutral"}
@@ -19,7 +20,8 @@ def _style(level: str | None) -> str:
     return LEVEL_STYLE.get(level, "neutral")
 
 
-def _operational_rows(point: dict) -> list[tuple[str, str, str, str]]:
+def _operational_rows(point: dict, style: str = "neutral") -> list[tuple[str, str, str, str]]:
+    """`style` = classe do nível gravado: o badge "maior queda" usa a cor do nível, não um âmbar fixo."""
     if point.get("node_id") is None:
         return []
     drop = point.get("drop_mca")
@@ -28,7 +30,7 @@ def _operational_rows(point: dict) -> list[tuple[str, str, str, str]]:
              ("sem queda abaixo da média" if not drop else f"queda {theme.number(truncated(drop), 2)} mca") +
              f" · atual {theme.number(point.get('pressure_mca'), 1)} · "
              f"média {theme.number(point.get('mean_pressure_mca'), 1)} mca ({point.get('released_samples', '—')} amostras)",
-             "maior queda", "warn")]
+             "maior queda", theme.RISK_BADGE.get(style, "out"))]
     if point.get("search_km") is not None:
         rows.append(("Área", f"{theme.number(point['search_km'], 2)} km de busca em {theme.number(point.get('total_km'), 1)} km",
                      "nível B", "ok"))
@@ -36,16 +38,18 @@ def _operational_rows(point: dict) -> list[tuple[str, str, str, str]]:
 
 
 def _f07_rows(section: dict) -> list[tuple[str, str, str, str]]:
+    # Rótulo com acento e cor por categoria (tokens F07 do tema); a categoria vem gravada no payload.
     return [(f"{item['position']}º · {item['pipe_id']}",
              f"índice {theme.number(item['score'], 3)} · incerteza {item['uncertainty']}",
-             item["category"], "alert" if item["category"] in ("critica", "alta") else "warn")
+             CATEGORY_LABEL.get(item["category"], item["category"]), "f07-" + item["category"])
             for item in section.get("items", [])]
 
 
 def _rf_rows(section: dict) -> list[tuple[str, str, str, str]]:
+    # "Acima do corte" é informação da fila experimental, não alerta: badge ciano.
     return [(f"{item['position']}º · {item['pipe_id']}",
              f"escore RF {theme.number(item['raw_score'], 3)} · {item['action']}",
-             "acima do corte" if item["candidate"] else "abaixo do corte", "warn" if item["candidate"] else "out")
+             "acima do corte" if item["candidate"] else "abaixo do corte", "info" if item["candidate"] else "out")
             for item in section.get("items", [])]
 
 
@@ -104,7 +108,7 @@ def render(overview: dict | None, shown_sample: int, on_select):
         st.markdown("**Prioridade de ocorrência · atenção operacional agora**")
         st.caption(help_texts.RISK_OPERATIONAL)
         point = payload.get("pressure_point") or {}
-        rows = _operational_rows(point)
+        rows = _operational_rows(point, style)
         if rows:
             st.markdown(theme.risk_rows(rows), unsafe_allow_html=True)
         candidates = point.get("candidate_pipes") or []

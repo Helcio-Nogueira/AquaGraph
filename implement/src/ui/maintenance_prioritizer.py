@@ -68,7 +68,8 @@ def render(evaluations):
         badge = (f"{CATEGORY_LABEL[item.categoria]} · índice {theme.number(item.score_prioridade, 3)} · incerteza "
                  f"{item.incerteza_cadastral}")
         st.markdown(theme.alert("Trecho " + item.trecho_id, item.recomendacao, badge,
-                                neutral=item.incerteza_cadastral not in ELEVATED), unsafe_allow_html=True)
+                                kind="warn" if item.incerteza_cadastral in ELEVATED else "neutral"),
+                    unsafe_allow_html=True)
         st.button("Ver trecho " + item.trecho_id + " no mapa", key="priority-select", on_click=_select,
                   args=(item.trecho_id,), width="stretch")
         st.caption(f"Modelo {MODEL_ID} · dataset {item.dataset_id} · avaliado em {item.data_avaliacao:%d/%m/%Y %H:%M}. "

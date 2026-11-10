@@ -140,8 +140,8 @@ def render_attention(attention: dict):
         f"Maior queda de pressão em relação à média das {attention['released_samples']} amostras liberadas: "
         f"{theme.signed(attention['deviation_mca'])} mca (atual {theme.number(attention['pressure_mca'])} · média "
         f"{theme.number(attention['mean_pressure_mca'])} mca). Anomalia descritiva — não é vazamento confirmado nem "
-        "detecção F10; a série Net3 de referência não contém vazamento injetado.", "Heurística descritiva"),
-        unsafe_allow_html=True)
+        "detecção F10; a série Net3 de referência não contém vazamento injetado.", "Heurística descritiva",
+        kind="search"), unsafe_allow_html=True)  # laranja da área de busca; vermelho fica para "Acionar equipe"
     area = ("área não calculada" if attention["search_km"] is None else
             f"{theme.number(attention['search_km'], 2)} km de {theme.number(attention['total_km'], 1)} km")
     st.markdown(theme.levels([
