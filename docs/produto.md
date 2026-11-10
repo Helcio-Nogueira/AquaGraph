@@ -103,3 +103,27 @@ O produto contempla a inclusão de um **Assistente de IA Contextual executado lo
 
 - **Tela 1 — Monitoramento e Diagnóstico:** *"O que está acontecendo na rede e onde preciso prestar atenção?"* Concentra mapa georreferenciado, seleção sincronizada de setores, alertas operacionais, painel detalhado de tubulação, investigação de ocorrências e a fila de priorização preventiva integrada.
 - **Tela 2 — Simulação e Planejamento:** *"O que aconteceria se eu alterasse esta condição da rede?"* Permite criar cópias seguras de cenários, simular manobras e vazamentos, comparar deltas de pressão/vazão e posicionar sensores virtuais para avaliar ganhos reais de observabilidade.
+
+### 8.1 Recorte demonstrável em 2026-11-10
+
+A descrição acima é o objetivo do produto. O que a demonstração mostra hoje, na Net3
+simulada com cadastro mock (branch `feature/ui-explicacoes-visual`, aguardando integração
+pelo PO):
+
+- **Tela 1:** acompanha a reprodução ao vivo (1 hora simulada a cada 30 ou 60 s, consulta a
+  cada ~2 s, sem avançar o relógio). Mostra o nível da avaliação agendada (Monitorar,
+  Atenção do operador ou Acionar equipe técnica, por limiares heurísticos de 10 e 20 mca), o
+  mapa esquemático (sem fundo cartográfico), o ponto de atenção com trechos candidatos, a
+  ficha do trecho com a evolução nas amostras liberadas e as prioridades preventivas F07 e
+  RF em listas separadas. "Acionar equipe técnica" é uma recomendação na tela; nada é
+  enviado. Não há alertas de sensores nem investigação de ocorrências com hipóteses.
+- **Tela 2:** parte do instante fixado na Tela 1 e compara referência × alternativa para
+  manobra da bomba 10 ou vazamento hipotético, com horizonte de 0 a 24 h, ou avalia sensores
+  virtuais (limiar assumido de 0,5 mca e 1,0 L/s; abaixo dele, sem ganho). Nada é gravado e
+  nada alimenta o F07.
+- **Nas duas telas:** "Como ler esta tela", "Glossário" e ajudas junto de cada elemento
+  explicam termos como mca, ΔP, ΔQ, horizonte comparado e camada F07, e dizem o que é
+  sintético, simulado ou heurístico (regra 6 da seção 6).
+
+Estado e evidências: [README](../README.md), seção 4, e
+[plano do feedback de 10/11/2026](plano-feedback-po-2026-11-10.md).

@@ -133,19 +133,21 @@ do arquivo e da saída do WNTR, com registro da conversão.
 
 | Tela | Comportamento |
 |---|---|
-| **Tela 1 — Monitoramento Operacional** | Consulta a base de resultados pré-calculados e libera amostras conforme o relógio de demonstração. Não recalcula a hidráulica nem acessa amostras futuras. |
-| **Tela 2 — Simulação e Testes** | Cria snapshot identificado, altera condições suportadas e executa cenário sob solicitação. Não aplica o resultado à Tela 1. |
+| **Tela 1 — Monitoramento Operacional** | Consulta a base de resultados pré-calculados; o serviço da reprodução (worker) libera as amostras conforme o relógio de demonstração, a 30 ou 60 s por hora simulada (DEC-028). Com "Acompanhar ao vivo", a tela consulta o cursor a cada ~2 s e recarrega quando sai amostra nova. Mostra as avaliações de risco que o serviço grava a cada amostra liberada (DEC-029). Não recalcula a hidráulica, não acessa amostras futuras, não avança o relógio e não escreve no banco. |
+| **Tela 2 — Simulação e Testes** | Fixa o snapshot da Tela 1, aplica uma intervenção suportada (manobra da bomba 10, vazamento hipotético no trecho ou sensores virtuais, DEC-024/030) e executa duas simulações WNTR sob solicitação, com horizonte de 0 a 24 h. O resultado fica só na sessão: não é gravado, não altera a Tela 1 e não treina o F07. |
 
 ```mermaid
 flowchart LR
     N["Net3 .inp"] --> P["Importar, inspecionar e preparar EPS"]
     P --> R[("Base fixa de referência")]
-    R --> T["Relógio + consultas agendadas"]
-    T --> M["Tela 1: monitoramento simulado"]
+    R --> T["Relógio + serviço agendado (worker)"]
+    T --> M["Tela 1: monitoramento simulado ao vivo"]
+    T --> A["Avaliação agendada de riscos (gravada por amostra)"]
+    A --> M
     R --> S["Snapshot identificado"]
-    S --> X["Tela 2: cenário alterado"]
+    S --> X["Tela 2: cenário alterado ou sensores virtuais"]
     X --> W["WNTR sob solicitação"]
-    W --> O["Resultado isolado"]
+    W --> O["Resultado isolado, só na sessão"]
 ```
 
 ---
@@ -204,6 +206,7 @@ flowchart LR
 - **Saídas:** Lista de ocorrências, evidências estruturadas, hipóteses concorrentes e trechos candidatos.
 - **Limites e Regras:** Anomalia $\neq$ vazamento confirmado. Não fornece localização pontual exata. Se os dados forem insuficientes para discriminar hipóteses, aponta-as expressamente como **indistinguíveis** (**CA-007**).
 - **MVP vs Futuro:** No MVP, consome ocorrências com evidências mock estruturadas e regras de gradiente simples; futuramente integrará algoritmos de balanço hídrico de DMA e inteligência baseada em modelos.
+- **Implementado no recorte MVP (2026-11-10):** ponto de atenção descritivo (maior queda de pressão de junção em relação à média das amostras liberadas, exibido a partir de 1 mca, com trechos candidatos — DEC-023) e avaliação agendada `risco-operacional-limiar-v1` (DEC-029, heurística declarada): o serviço da reprodução grava, para cada amostra liberada, o nível Monitorar (< 10 mca), Atenção do operador (10 a 20 mca) ou Acionar equipe técnica (≥ 20 mca), com nó, queda e trechos candidatos. Não há detector nem localização F10, ocorrência F04 com hipóteses ou calibração dos limiares.
 - **Separação F10:** Detecção de possível vazamento atual, localização de candidatos e prognóstico F07 são capacidades distintas, com entradas, rótulos, horizontes e métricas próprios. Um score de detecção/localização não é probabilidade calibrada sem avaliação específica.
 
 #### Módulo B: Observabilidade (Planejamento de Sensores)
@@ -212,6 +215,7 @@ flowchart LR
 - **Saídas:** Mapeamento de zonas cegas, pontos recomendados de medição e cálculo de ganho de discriminação.
 - **Limites e Regras:** Cobertura espacial $\neq$ capacidade de distinguir hipóteses. Se o sensor virtual não melhorar a discriminação, emite parecer de **`sem_ganho = true`** (**CA-008**). Não simula acústica nativa no EPANET.
 - **MVP vs Futuro:** No MVP, avaliação baseada em deltas de pressão/vazão pré-calculados entre cenários alternativos nos mocks; futuramente integrará matrizes de sensibilidade hidráulica calculadas no WNTR.
+- **Implementado no recorte MVP (2026-11-10, F06, DEC-030 provisória):** os deltas não vêm de mocks: são calculados por duas hipóteses simuladas no WNTR a partir da origem da Tela 2 (detecção: sem evento × vazamento; discriminação: vazamento em dois trechos). Para cada sensor virtual, o maior |Δ| no horizonte é comparado ao limiar assumido do instrumento (0,5 mca e 1,0 L/s, piso 0,2 mca e 0,1 L/s); abaixo dele, `sem_ganho = true`. Sugestões ponto a ponto sobre todas as junções e tubulações, sem otimização combinatória (`src/services/sensor_evaluation.py`).
 
 #### Módulo C: Risco de Falhas (Priorização Preventiva de Manutenção)
 - **Responsabilidade:** Organizar a carteira de tubulações para inspeção preventiva antes da ocorrência de rompimentos catastróficos.
@@ -219,6 +223,7 @@ flowchart LR
 - **Saídas:** Lista ordenada de trechos (`AvaliacaoPrioridade`), fatores explicativos presentes e ausentes e índice de incerteza cadastral.
 - **Limites e Regras:** Pontuação de prioridade $\neq$ probabilidade calibrada de falha. Ausência de histórico $\neq$ ausência de risco. Cadastro incompleto **não** reduz a prioridade (**CA-009**).
 - **MVP vs Futuro:** No MVP, o motor preditivo de F07 é a abordagem aprovada pela **DEC-008**: Random Forest ou análise de sobrevivência, com horizonte de 12 meses, validação temporal estrita, explicabilidade por atributo e ajuste explícito de incerteza cadastral. Retreinamento automático e calibração contínua permanecem fora do MVP.
+- **Implementado no recorte MVP (2026-11-10):** ranking por heurística transparente v2 (DEC-025) e Random Forest treinada só em base sintética, como experimento (DEC-026/027). A avaliação agendada grava as 5 primeiras de cada lista junto com o nível de ocorrência, em listas separadas. A base elegível para o modelo da DEC-008 continua pendente (PND-011).
 
 #### Módulo D: Simulação (Cenários Hidráulicos)
 - **Responsabilidade:** Calcular o comportamento físico da rede sob condições de contorno alternativas (manobras, variações de demanda, vazamentos hipotéticos).
@@ -255,11 +260,13 @@ Ponto focal de interação com o profissional de saneamento, implementada como u
 - *Pergunta central:* "O que está acontecendo na rede e onde preciso prestar atenção?"
 - *Componentes:* Seletor de Setor com sincronização global (**CA-001**), Mapa temático vetorial, Resumo de Alertas (sensores mudos **CA-004**, leituras desatualizadas **CA-003**), Painel de Detalhes do Trecho com histórico e cadastro incompleto preservado (**CA-002**), Investigação de Ocorrências com hipóteses concorrentes (**CA-007**) e Ação rápida "Investigar no Simulador".
 - *Visualização de Prioridades:* A ordenação preventiva de manutenção (F07) é embutida contextualmente nesta tela, eliminando a criação de um terceiro módulo disperso no MVP.
+- *Recorte implementado (2026-11-10):* cabeçalho com selo ao vivo, pausado ou "serviço de reprodução parado?"; faixa "Situações mais críticas · avaliação agendada" com histórico dos níveis; mapa esquemático Net3 (sem CRS) com camada F07 opcional; área de busca com ponto de atenção e trechos candidatos; ficha rápida com evolução do trecho nas últimas 24 amostras liberadas; Top 5 F07 e RF gravados; consulta detalhada; "Como ler esta tela" e "Glossário". Alertas de sensores (CA-004), timeline SCADA (CA-003) e investigação com hipóteses (CA-007) não existem. Módulos: `src/ui/app.py`, `live_monitor.py`, `risk_panel.py`, `schematic_map.py`, `maintenance_prioritizer.py`, `priority_experiment_panel.py`, `help_texts.py`, `theme.py`.
 
 #### Tela 2 — Simulação e Planejamento
 - *Pergunta central:* "O que aconteceria se eu alterasse esta condição da rede?"
 - *Modo 1 (Cenários Operacionais):* Criação de clones de referência, aplicação de alterações e visualização de mapas diferenciais de pressão/vazão.
 - *Modo 2 (Planejamento de Sensores):* Posicionamento de sensor virtual sobre nós candidatos, avaliação de ganho discriminatório e alerta para sensores sem ganho (**CA-008**).
+- *Recorte implementado (2026-11-10):* a Tela 2 abre a partir de "Simular intervenção a partir deste instante" na ficha da Tela 1, com a origem fixada. O rádio "Tipo de intervenção" tem manobra de bomba, vazamento hipotético no trecho (modo 1) e "Sensores novos (virtuais)" (modo 2). Clonagem persistida de `Cenario`, demanda e válvula não existem. Módulos: `src/ui/scenario_entry.py`, `sensor_planner.py`, `schematic_map.py`.
 
 #### Painel Contextual do Assistente:
 Pode ser aberto sob demanda nas duas telas, auxiliando o operador a interpretar gráficos complexos ou resumos históricos sem intermediar as consultas transacionais normais da interface.
@@ -334,14 +341,18 @@ sequenceDiagram
 
 ## 7. Mapeamento de Maturidade (Mock vs. Cálculo Real vs. Futuro)
 
+A coluna "Etapa A" descreve o código de 2026-11-10 na branch `feature/ui-explicacoes-visual`
+(aguarda integração pelo PO), sobre a Net3 simulada e o cadastro mock. Heurística não é
+modelo treinado, e nada desta coluna foi validado em operação real.
+
 | Componente | Etapa A (MVP Atual) | Etapa B (Integração WNTR) | Etapa C (Produção e Validação) |
 |---|---|---|---|
 | **Fontes Camada 1** | `.inp` Net3 versionado + mock data complementar identificado | Conectores de banco de dados e APIs corporativas | Integrações corporativas contínuas |
-| **Integração Camada 2** | Preparação da Net3 e persistência/replay planejados | Ingestão contínua com histórico persistente | Governança operacional de múltiplas fontes |
+| **Integração Camada 2** | Preparação da Net3, mocks complementares e replay persistente no PostgreSQL local (migrações 001 a 005) | Ingestão contínua com histórico persistente | Governança operacional de múltiplas fontes |
 | **Modelo Camada 3** | Modelo Net3 normalizado e referência temporal imutável | Banco relacional/geoespacial com dados operacionais | Modelo federado de concessionária |
-| **Diagnóstico 4-A** | Regras aplicadas aos resultados liberados e evidências sintéticas identificadas | Regras com telemetria operacional | Modelos estatísticos validados |
-| **Observabilidade 4-B** | Comparação de cenários Net3 sob solicitação | Análise de sensibilidade com dados operacionais | Otimização combinatória com custos reais |
-| **Risco 4-C** | Fórmula ponderada transparente e ajuste de incerteza | Fórmula ponderada integrada ao histórico operacional | Modelos de aprendizado de máquina validados temporalmente |
+| **Diagnóstico 4-A** | Regras heurísticas sobre os resultados liberados: ponto de atenção (≥ 1 mca, DEC-023) e avaliação agendada gravada por amostra (10 e 20 mca, DEC-029); sem F10 | Regras com telemetria operacional | Modelos estatísticos validados |
+| **Observabilidade 4-B** | Sensores virtuais na Tela 2 (F06): duas hipóteses simuladas no WNTR, maior \|Δ\| contra limiar assumido, `sem_ganho` e sugestões ponto a ponto (DEC-030) | Análise de sensibilidade com dados operacionais | Otimização combinatória com custos reais |
+| **Risco 4-C** | Fórmula ponderada transparente e ajuste de incerteza (v2); Random Forest experimental só com dados sintéticos | Fórmula ponderada integrada ao histórico operacional | Modelos de aprendizado de máquina validados temporalmente |
 | **Simulação 4-D** | Preparação Net3/WNTR e cenários isolados sob solicitação | Calibração com telemetria operacional | Simulação automatizada calibrada |
 | **Assistente 5 (LLM)** | Especificado e planejado (arquitetura desacoplada) | Protótipo com LLM local para consultas básicas | Assistente integrado com orquestração de ferramentas |
-| **Interface Camada 6** | Duas telas conectadas (Web Python) | Duas telas com mapas interativos e gráficos dinâmicos | Interface operacional de suporte a centro de controle |
+| **Interface Camada 6** | Duas telas Streamlit conectadas: Tela 1 ao vivo por consulta, com mapa esquemático interativo, painel de riscos e evolução do trecho; Tela 2 com bomba, vazamento e sensores virtuais; explicações na tela e tema com tokens | Duas telas com mapas interativos e gráficos dinâmicos | Interface operacional de suporte a centro de controle |

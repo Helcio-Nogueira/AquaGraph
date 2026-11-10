@@ -2,8 +2,8 @@
 
 | Campo | Valor |
 |---|---|
-| Status | Backend, UI complementar e mapa esquemático integrados à main; implantação externa planejada |
-| Referência | DEC-013/017/018/019/020/021/022 na main |
+| Status | Backend, UI e Telas 1 e 2 integrados à main; Tela 1 ao vivo com avaliação agendada (migrações 004/005) na branch `feature/ui-explicacoes-visual`, aguardando integração pelo PO; implantação externa planejada |
+| Referência | DEC-013/017/018/019/020/021/022 na main; DEC-023 a DEC-027 provisórias na main; DEC-028/029/030 provisórias na branch |
 | Disponibilidade mínima planejada | 1 mês após disponibilização aos avaliadores |
 | Escopo | Operação local Windows existente e arquitetura externa futura, com estados distintos |
 
@@ -18,6 +18,8 @@ ausência desses artefatos na auditoria inicial são históricas.
 |---|---|
 | main, base bc7135c | Referência e séries Net3, domínio/DataStore e replay PostgreSQL local; migrações 001/002, papéis restritos, worker/agendador; 43 testes aprovados sem ignorados |
 | Feature aprovada ec52038 | PND-019 (242c79e), ingestão complementar, migração 003, serviços e UI Streamlit; 168 registros/117 tubulações; 59 testes com PostgreSQL/AppTest, zero ignorados |
+| main atual, `9e54a84` | Tela 1 com ponto de atenção e F07 (heurística v2 e RF sintética experimental), Tela 2 (F05); migrações 001 a 003; 118 testes aprovados |
+| Branch `feature/ui-explicacoes-visual` | Migrações 004 (30 ou 60 s por hora simulada) e 005 (avaliações agendadas), `risk_monitor`, lançador `tools/demo_ao_vivo.py`, Tela 1 ao vivo, sensores virtuais F06, explicações e revisão visual; schema 5; suíte completa de 203 testes aprovados sobre `a644030` |
 | Servidor externo | Não implantado; disponibilidade pública, TLS, Tailscale, backups e restauração não verificados |
 
 A main incorpora a integração complementar e a Tela 1, incluindo migração 003,
@@ -60,14 +62,18 @@ Em `implement`, para a instância já preparada:
 ..\.venv\Scripts\python.exe -B tools/replay_db.py import data/prepared/net3/reference-v1
 ```
 
-Na main, apply verifica/aplica 001/002; na feature ec52038 inclui 003. Migrações
-aplicadas são verificadas pelo hash normalizado e não são reescritas.
+`apply` aplica, em ordem, as migrações do código em uso: 001 a 003 na main; 001 a 005 em
+`feature/ui-explicacoes-visual` (schema 5). Migrações aplicadas são verificadas pelo hash
+normalizado e não são reescritas. O PostgreSQL de desenvolvimento compartilhado já está no
+schema 5. Uma worktree sem os arquivos 004/005 continua funcionando sobre ele (assinaturas e
+views anteriores preservadas; a Tela 1 só lê a view de avaliações se ela existir), mas
+`tools/verify_replay_postgres.py` dessa worktree acusa divergência na lista de migrações.
 Setup inicial, quando a instância ainda não existe, segue POSTGRES-DEV.md;
 não reexecutar inicialização para substituir um cluster existente.
 
-### 1.2 Consulta complementar disponível na feature aprovada
+### 1.2 Demonstração parada (consulta complementar)
 
-Os comandos desta seção requerem ec52038 (ou sua futura incorporação à main).
+Os comandos desta seção vêm de ec52038, já incorporado à main. A reprodução fica pausada; para a Tela 1 ao vivo, ver 1.3.
 Após os passos de schema/importação acima, em `implement`:
 
 ```powershell
@@ -80,7 +86,7 @@ Abrir `http://127.0.0.1:8501`; selecionar reprodução, dataset e trecho. A UI u
 somente o papel leitor: cadastro/histórico mock e hidráulica simulada com suas
 origens, desconhecidos explícitos e fatos visíveis até a amostra liberada.
 Atualização manual não importa, simula, inicia worker ou avança o cursor.
-AppTest validado; inspeção visual no navegador não verificada.
+AppTest validado; em 10/11/2026 os agentes conferiram as telas em Chrome headless, o que não é homologação visual pelo PO.
 
 Para avançar uma reprodução pausada, usar o controle explícito do CLI e executar
 serve; para congelar o tempo, usar pause antes de interromper o worker. Parar o
@@ -89,6 +95,38 @@ worker sozinho não pausa o relógio. Procedimento completo em
 Ao encerrar o uso local, parar o Streamlit com Ctrl+C no processo que o iniciou
 e o banco com `.\tools\postgres_dev.ps1 -Action Stop`, após pausar os replays
 ativos que precisem conservar o tempo. O guia não confirma processos em execução.
+
+### 1.3 Demonstração ao vivo com avaliação agendada (DEC-028/029, provisórias)
+
+Requer as migrações 004 e 005 (`tools/replay_db.py apply`). Dois terminais:
+
+```powershell
+# Terminal 1, em implement: importa preparação e mocks (idempotente), cria reprodução
+# nova net3-ao-vivo-<AAAAMMDD-HHMMSS> a 30 s/h, inicia e roda o serviço com avaliação até Ctrl+C.
+..\.venv\Scripts\python.exe -B tools/demo_ao_vivo.py
+# Terminal 2, na raiz do repositório:
+.\.venv\Scripts\python.exe -m streamlit run implement/src/ui/app.py --server.headless=true --server.address=127.0.0.1 --server.port=8501 --browser.gatherUsageStats=false
+```
+
+Em `http://127.0.0.1:8501` a Tela 1 abre na reprodução `executando` com atividade recente
+do worker (últimos 30 s), com "Acompanhar ao vivo" ligado. Ctrl+C no terminal 1 encerra o
+serviço e pausa a reprodução, também em erro inesperado; se a pausa falhar, o lançador
+imprime `tools/replay_db.py control <id> pause`. Para continuar a mesma reprodução:
+`tools/replay_db.py control <id> resume` e `tools/replay_db.py serve --replay-id <id>
+--avaliar-riscos`. Opções: `--segundos-por-hora 60`, `--sem-avaliacao`, `--replay-id`,
+`--iteracoes N` (verificação).
+
+- A 30 s/h, as 169 amostras terminam em 84 minutos; a 60 s/h, em 168 minutos.
+- O agendador pode atrasar a liberação em cerca de 2 s; nunca adianta. A avaliação roda no
+  mesmo laço do serviço: medidos 0,53 a 0,87 s por amostra e até 1,28 a 2 s sob carga, tempo
+  que pode atrasar a liberação seguinte.
+- A Tela 1 consulta o banco a cada ~2 s por sessão aberta (cerca de 0,1 a 0,4 s por
+  consulta no banco de desenvolvimento). Não houve teste de carga com várias sessões.
+- Em execução sem atividade do worker há mais de 15 s, a tela mostra "serviço de reprodução
+  parado?". Depois de pausa ou atraso maior que um período, ela não estima a próxima amostra.
+- Tudo é local, com dados simulados e mock: não é serviço instalado, telemetria real nem
+  validação operacional. Procedimento completo em
+  [REPLAY-POSTGRES.md](../implement/src/persistence/REPLAY-POSTGRES.md).
 
 ## 2. Implantação híbrida planejada — não executada
 
@@ -158,9 +196,11 @@ parte deste desenho sem necessidade comprovada.
 
 Implementado localmente: replay_jobs, transições com lock, cursor/liberações
 atômicos e worker/agendador explícitos, sem processo iniciado por consulta da
-UI. A fila analítica genérica, heartbeat, treinamento, backup e integração do
-assistente descritos abaixo continuam como planejamento; não são capacidades
-demonstradas pelo worker de replay.
+UI. Na branch `feature/ui-explicacoes-visual`, o mesmo serviço pode avaliar riscos depois
+de cada liberação (`serve --avaliar-riscos`, DEC-029): 1 amostra pendente por ciclo,
+gravação idempotente pela função do worker e falha contada sem travar a liberação. A fila
+analítica genérica, heartbeat, treinamento, backup e integração do assistente descritos
+abaixo continuam como planejamento; não são capacidades demonstradas pelo worker de replay.
 
 ```mermaid
 sequenceDiagram
@@ -187,7 +227,9 @@ A reivindicação deve ser atômica e breve; a simulação não mantém transaç
 
 No backend local, PostgreSQL armazena preparação hidráulica, amostras/resultados,
 replays, liberações, jobs e migrações. A feature aprovada adiciona datasets e
-registros complementares append-only, separados da hidráulica. Referência `.inp`,
+registros complementares append-only, separados da hidráulica. A migração 005 acrescenta
+as avaliações agendadas de risco, também append-only, com views do leitor limitadas às
+amostras liberadas. Referência `.inp`,
 séries e manifestos permanecem em arquivos identificados por hashes no projeto;
 cluster e segredos ficam fora dele. Não há containers nem modelos treinados
 verificados. Ativos/medições reais, alertas, previsões e recomendações completos
@@ -285,10 +327,11 @@ sequência; sementes usadas na preparação devem ser registradas.
 
 O agendador implementado identifica o lote devido e registra job idempotente;
 o worker publica amostras/liberações e atualiza o cursor na mesma transação.
-A interface da feature apenas consulta o estado já liberado. Abrir/fechar o
+A interface apenas consulta o estado já liberado. Abrir/fechar o
 navegador não altera a velocidade, reinicia o relógio ou duplica lotes.
-Verificação de janela mínima e execução de detecção/localização/priorização
-continuam pendentes e não são acionadas pelo replay atual.
+Com `--avaliar-riscos`, o serviço grava uma avaliação por amostra liberada (nível
+heurístico de 10 e 20 mca e as 5 primeiras prioridades F07 e RF, DEC-029) e preenche
+`analyzed_at`. Detecção e localização F10 continuam pendentes e não são acionadas.
 
 Pausa, retomada e reinício devem ser operações explícitas. Ao fim da série,
 marcar `concluida`; selecionar outro cenário ou iniciar nova reprodução exige
@@ -324,7 +367,8 @@ treinamento, calibração ou desempenho em rede real.
 
 ## 6. Rotinas e recuperação
 
-Valores iniciais propostos, não validados:
+Valores iniciais propostos, não validados. Já implementado localmente: avaliação de
+riscos a cada amostra liberada pelo serviço da reprodução (DEC-029, provisória).
 
 - ingestão conforme fonte, por exemplo 15 minutos;
 - detecção após lote válido e janela suficiente;
