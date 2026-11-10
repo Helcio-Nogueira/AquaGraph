@@ -7,7 +7,7 @@ de apresentação; nenhum limiar ou regra de risco é calculado na interface.
 import streamlit as st
 
 from src.services.risk_monitor import truncated
-from src.ui import theme
+from src.ui import help_texts, theme
 
 # Mapeamento de apresentação (cor semântica por nível gravado), não regra de risco.
 LEVEL_STYLE = {"monitorar": "ok", "atencao": "warn", "acionar_equipe": "alert", "indisponivel": "neutral"}
@@ -75,6 +75,7 @@ def render(overview: dict | None, shown_sample: int, on_select):
     st.markdown(theme.section("Situações mais críticas · avaliação agendada",
                               "gravada pelo serviço a cada amostra liberada · heurística declarada, não modelo treinado"),
                 unsafe_allow_html=True)
+    st.caption(help_texts.risk_panel())
     current = (overview or {}).get("current")
     if current is None:
         st.markdown(theme.alert("Sem avaliação agendada gravada para esta reprodução",
@@ -101,6 +102,7 @@ def render(overview: dict | None, shown_sample: int, on_select):
     operational, preventive = st.columns([1, 1.35], gap="medium")
     with operational:
         st.markdown("**Prioridade de ocorrência · atenção operacional agora**")
+        st.caption(help_texts.RISK_OPERATIONAL)
         point = payload.get("pressure_point") or {}
         rows = _operational_rows(point)
         if rows:
@@ -115,6 +117,7 @@ def render(overview: dict | None, shown_sample: int, on_select):
             st.caption("Sem ponto operacional nesta avaliação.")
     with preventive:
         st.markdown("**Prioridade preventiva · 12 meses (lista separada, não soma ao nível)**")
+        st.caption(help_texts.risk_preventive())
         _preventive("Top 5 · F07 heurística", payload.get("priorities_f07") or {}, _f07_rows)
         _preventive("Top 5 · fila RF experimental", payload.get("experiment_rf") or {}, _rf_rows)
     with st.expander("Limitações e método da avaliação agendada"):

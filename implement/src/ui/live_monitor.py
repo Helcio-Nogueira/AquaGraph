@@ -9,7 +9,7 @@ from datetime import datetime
 import plotly.graph_objects as go
 import streamlit as st
 
-from src.ui import theme
+from src.ui import help_texts, theme
 
 POLL_SECONDS = 2
 PREFERRED_REPLAY = "net3-integracao-mocks-v1"
@@ -47,9 +47,7 @@ def follow_toggle(replay: str, run: dict | None) -> bool:
     if st.session_state.get("live_follow_for") != replay:
         st.session_state[FOLLOW_KEY] = (run or {}).get("state") == "executando"
         st.session_state["live_follow_for"] = replay
-    return st.toggle("Acompanhar ao vivo", key=FOLLOW_KEY,
-                     help="Consulta o cursor da reprodução a cada ~2 s e carrega a amostra nova assim que é "
-                          "liberada. Não avança o relógio. Desligado, vale o botão “Atualizar consulta”.")
+    return st.toggle("Acompanhar ao vivo", key=FOLLOW_KEY, help=help_texts.follow(POLL_SECONDS))
 
 
 def _seconds(value: float | None) -> str:
@@ -133,4 +131,5 @@ def render_history(service, replay: str, pipe_id: str, node_ids: list[str], samp
         st.caption("A evolução aparece a partir da segunda amostra liberada.")
         return
     st.plotly_chart(history_figure(history), width="stretch", key="pipe-history", config={"displayModeBar": False})
+    st.caption(help_texts.HISTORY)
     st.caption("Somente amostras já liberadas até o instante exibido; nenhuma amostra futura é lida.")

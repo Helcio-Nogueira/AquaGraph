@@ -2,6 +2,7 @@
 import streamlit as st
 
 from src.services.priority_experiment_service import inspect_experiment, rank_experiment
+from src.ui import help_texts
 
 
 def select_ranked_pipe(pipe_id):
@@ -21,14 +22,17 @@ def render(snapshot, pipe_id, layout):
             return
         prediction = result["prediction"]
         st.markdown("**Fila experimental de inspeções — atenção por ausência, depois escore RF**")
+        st.caption(help_texts.RF_QUEUE)
         budget = st.select_slider("Limite ilustrativo de inspeções (K)", [5, 10, 20, 30, 50, 60],
-                                  value=st.session_state.get("rf_budget_saved", 30), key="rf_budget")
+                                  value=st.session_state.get("rf_budget_saved", 30), key="rf_budget",
+                                  help=help_texts.RF_BUDGET)
         st.session_state["rf_budget_saved"] = budget
         queue = ranked["rows"][:budget]
         st.dataframe([{"Posição": i, "Trecho": row["pipe_id"], "Escore RF": row["raw_score"],
                        "Atenção por ausência": row["priority_score"], "Acima do corte RF": row["candidate"],
                        "Fatores ausentes": ", ".join(row["missing"]) or "—", "Ação": row["action"]}
-                      for i, row in enumerate(queue, 1)], hide_index=True, width="stretch", key="rf-inspection-queue")
+                      for i, row in enumerate(queue, 1)], hide_index=True, width="stretch", key="rf-inspection-queue",
+                     column_config=help_texts.column_help(help_texts.RF_COLUMNS))
         ids = [row["pipe_id"] for row in queue]
         default = {} if "rf_pipe_choice" in st.session_state else {"index": ids.index(pipe_id) if pipe_id in ids else 0}
         choice = st.selectbox("Trecho da fila RF para inspecionar", ids, key="rf_pipe_choice", **default)

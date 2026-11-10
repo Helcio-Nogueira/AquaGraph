@@ -11,7 +11,8 @@ from src.services.attention_service import pressure_attention
 from src.services.network_query import NetworkQueryService, pipe_detail
 from src.services.priority_service import prioritize
 from src.services.risk_monitor import MODEL_ID as RISK_MODEL_ID
-from src.ui import live_monitor, maintenance_prioritizer, priority_experiment_panel, risk_panel, scenario_entry, theme
+from src.ui import (help_texts, live_monitor, maintenance_prioritizer, priority_experiment_panel, risk_panel,
+                    scenario_entry, theme)
 from src.ui.schematic_map import map_figure
 
 
@@ -111,13 +112,10 @@ def render_header(slot, status: dict | None, sample: dict | None, screen: str = 
 
 def render_kpis(summary: dict, sample: dict, status: dict):
     columns = st.columns(4, gap="small")
-    columns[0].metric("Total de tubulações", summary["pipes"], help="Tubulações (Pipes) do modelo Net3.")
-    columns[1].metric("Extensão monitorada", theme.number(summary["length_km"], 1) + " km",
-                      help="Soma das extensões do modelo Net3; não é cadastro real.")
-    columns[2].metric("Instante simulado", instant(sample["simulated_at"]),
-                      help="Instante da amostra exibida; o relógio de demonstração não é avançado pela consulta.")
-    columns[3].metric("Amostra liberada", sample["sample_index"],
-                      help=f"Cursor da reprodução: {status['cursor']} · estado {status['state']}.")
+    columns[0].metric("Total de tubulações", summary["pipes"], help=help_texts.KPI_PIPES)
+    columns[1].metric("Extensão monitorada", theme.number(summary["length_km"], 1) + " km", help=help_texts.KPI_LENGTH)
+    columns[2].metric("Instante simulado", instant(sample["simulated_at"]), help=help_texts.KPI_INSTANT)
+    columns[3].metric("Amostra liberada", sample["sample_index"], help=help_texts.kpi_sample(status))
 
 
 def render_attention(attention: dict):
@@ -126,6 +124,7 @@ def render_attention(attention: dict):
         st.markdown(theme.alert("Ponto de atenção investigativo indisponível", attention["reason"] +
                                 " A consulta não inicia nem avança o relógio.", "Heurística descritiva", neutral=True),
                     unsafe_allow_html=True)
+        st.caption(help_texts.attention())
         return
     if attention["status"] == "sem_desvio_relevante":
         st.markdown(theme.alert("Sem ponto de atenção no instante exibido",
@@ -133,6 +132,7 @@ def render_attention(attention: dict):
                                 f"{theme.number(attention['threshold_mca'], 1)} mca em relação à média das "
                                 f"{attention['released_samples']} amostras liberadas.", "Heurística descritiva",
                                 neutral=True), unsafe_allow_html=True)
+        st.caption(help_texts.attention())
         return
     candidates = attention["candidate_pipes"]
     st.markdown(theme.alert(
@@ -151,6 +151,7 @@ def render_attention(attention: dict):
          "Alcançado" if candidates else "Não sustentado", "ok" if candidates else "out"),
         ("C", "", "Nível C — ponto exato", "Ponto exato na tubulação.", "Fora do escopo", "out"),
     ]), unsafe_allow_html=True)
+    st.caption(help_texts.attention())
     if candidates:
         columns = st.columns(min(len(candidates), 6))
         for column, ident in zip(columns, candidates):
@@ -204,11 +205,12 @@ def render_quick_card(snapshot, selected, layout, assets, service=None, replay=N
         st.subheader("Ficha rápida · " + selected)
         st.markdown(theme.card_head("Tubulação selecionada · Net3", "", " · ".join(facts)), unsafe_allow_html=True)
         st.markdown(theme.tiles(card_tiles(detail)), unsafe_allow_html=True)
+        st.caption(help_texts.QUICK_CARD)
         st.caption("Cadastro: origem mock · Hidráulica: origem simulado")
-        st.button("Ver mais opções", key="open-detail", on_click=set_detail, args=(True,), width="stretch")
+        st.button("Ver mais opções", key="open-detail", on_click=set_detail, args=(True,), width="stretch",
+                  help=help_texts.OPEN_DETAIL)
         st.button("Simular intervenção a partir deste instante", key="open-scenario", type="primary",
-                  on_click=scenario_entry.open_scenario, width="stretch",
-                  help="Abre a Tela 2 com este trecho e esta amostra fixados; a Tela 1 não é alterada.")
+                  on_click=scenario_entry.open_scenario, width="stretch", help=help_texts.OPEN_SCENARIO)
         with st.expander("Valores da ficha em tabela"):
             st.dataframe(hydraulic_card(detail), hide_index=True, width="stretch")
         st.caption(f"Tubulações com cadastro visível: {len(assets)}")
@@ -244,6 +246,7 @@ def main():
     runs = service.replays()
     render_header(header_slot, None, None)
     st.info("Demonstração sintética. Os dados não representam operação real de concessionária.")
+    help_texts.render_screen_help("monitoramento")
     if not runs:
         st.warning("Nenhuma reprodução disponível. Prepare o replay pelo procedimento de integração.")
         return
@@ -255,7 +258,7 @@ def main():
         default = {} if "replay_choice" in st.session_state else {
             "index": choices.index(preferred) if preferred in choices else None}
         replay = st.selectbox("Reprodução", choices, key="replay_choice", placeholder="Selecione uma reprodução",
-                              **default)
+                              help=help_texts.REPLAY_CHOICE, **default)
         if replay is None:
             st.info("Selecione uma reprodução disponível para abrir o monitoramento.")
             return
@@ -263,8 +266,8 @@ def main():
         if not datasets:
             st.warning("Sem dataset visível: nenhuma amostra liberada ou cadastro ainda não importado.")
             return
-        dataset = st.selectbox("Dataset complementar", datasets, key="dataset_choice")
-        refresh = st.button("Atualizar consulta", key="refresh_snapshot")
+        dataset = st.selectbox("Dataset complementar", datasets, key="dataset_choice", help=help_texts.DATASET_CHOICE)
+        refresh = st.button("Atualizar consulta", key="refresh_snapshot", help=help_texts.REFRESH)
     follow_column, status_column = st.columns([1, 3], gap="small", vertical_alignment="center")
     with follow_column:
         follow = live_monitor.follow_toggle(replay, next((r for r in runs if r["replay_id"] == replay), None))
@@ -326,7 +329,7 @@ def main():
         st.markdown(theme.section("Mapa operacional", "Net3 · traçado esquemático de desenho · sem fundo cartográfico"),
                     unsafe_allow_html=True)
         priority_layer = st.toggle("Camada de prioridade preventiva (F07)", key="priority_layer",
-                                   help="Cores por categoria; tracejado = incerteza cadastral elevada.")
+                                   help=help_texts.PRIORITY_LAYER)
         if layout:
             st.plotly_chart(map_figure(layout, selected, nodes=nodes, candidates=attention.get("candidate_pipes", ()),
                                        attention_node=attention.get("node_id") if attention["status"] == "atencao" else None,
@@ -335,9 +338,7 @@ def main():
                             config={"displayModeBar": False})
         else:
             st.info("Sem coordenadas de desenho válidas. Consulta por lista disponível.")
-        st.caption("Clique na linha de uma tubulação para consultar sua ficha. Dourado: trecho selecionado · "
-                   "laranja: trechos candidatos do ponto de atenção · camada F07: vermelho crítica, laranja alta, "
-                   "lilás média, verde baixa; tracejado = incerteza elevada.")
+        st.caption(help_texts.MAP_LEGEND)
         st.session_state["pipe_choice"] = selected
         st.selectbox("Consulta alternativa por lista", pipe_ids, key="pipe_choice", on_change=select_from_list)
     with card_column:
