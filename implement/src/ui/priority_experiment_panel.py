@@ -2,6 +2,7 @@
 import streamlit as st
 
 from src.services.priority_experiment_service import inspect_experiment, rank_experiment
+from src.ui import ui_state
 
 
 def select_ranked_pipe(pipe_id):
@@ -10,7 +11,7 @@ def select_ranked_pipe(pipe_id):
 
 
 def render(snapshot, pipe_id, layout):
-    with st.expander("Modelo treinado F07 · experimento sintético"):
+    with ui_state.tracked_expander("Modelo treinado F07 · experimento sintético", "exp_rf_panel"):
         st.warning("Treinado exclusivamente em dados sintéticos. Não validado operacionalmente e não calibrado. "
                    "O ranking preventivo acima continua usando a heurística v2.")
         try:
@@ -31,7 +32,8 @@ def render(snapshot, pipe_id, layout):
                       for i, row in enumerate(queue, 1)], hide_index=True, width="stretch", key="rf-inspection-queue")
         ids = [row["pipe_id"] for row in queue]
         default = {} if "rf_pipe_choice" in st.session_state else {"index": ids.index(pipe_id) if pipe_id in ids else 0}
-        choice = st.selectbox("Trecho da fila RF para inspecionar", ids, key="rf_pipe_choice", **default)
+        choice = st.selectbox("Trecho da fila RF para inspecionar", ids, key="rf_pipe_choice", persist_state="page",
+                              **default)
         st.button("Inspecionar trecho da fila RF no mapa", key="rf-select", on_click=select_ranked_pipe, args=(choice,))
         st.caption("K é ilustrativo. Índice 1,0 por ausência mantém atenção conservadora e pode mudar a ordem versus "
                    "o escore bruto; completar cadastro não é previsão de falha. Selecionar sincroniza mapa/lista/ficha.")

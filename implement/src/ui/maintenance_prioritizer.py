@@ -31,7 +31,7 @@ def render(evaluations):
     columns[1].metric("Críticos ou altos", sum(item.categoria in ("critica", "alta") for item in evaluations))
     columns[2].metric("Incerteza elevada", len(elevated), help=ELEVATED_BADGE)
     columns[3].metric("Horizonte", "12 meses", help="Índice relativo; não é probabilidade calibrada (PND-011).")
-    only_elevated = st.toggle("Somente " + ELEVATED_BADGE.lower(), key="priority_only_elevated")
+    only_elevated = st.toggle("Somente " + ELEVATED_BADGE.lower(), key="priority_only_elevated", persist_state="page")
     rows = []
     for position, item in enumerate(evaluations, start=1):
         if only_elevated and item.incerteza_cadastral not in ELEVATED:
@@ -47,7 +47,7 @@ def render(evaluations):
                  column_config={"Índice heurístico": st.column_config.ProgressColumn(
                      "Índice heurístico", min_value=0.0, max_value=1.0, format="%.3f")})
     ids = [item.trecho_id for item in evaluations]
-    choice = st.selectbox("Detalhar avaliação do trecho", ids, key="priority_choice")
+    choice = st.selectbox("Detalhar avaliação do trecho", ids, key="priority_choice", persist_state="page")
     item = next(entry for entry in evaluations if entry.trecho_id == choice)
     left, right = st.columns([1.4, 1], gap="medium")
     with left:

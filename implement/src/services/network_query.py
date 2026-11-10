@@ -17,6 +17,9 @@ from src.services.integration_service import dataset_identifier
 
 
 REFERENCE_DIR = Path(__file__).resolve().parents[2] / "data" / "reference" / "net3"
+# Folga além de 1 hora simulada antes de indicar serviço parado: atraso do agendador
+# (~2 s) mais a avaliação agendada no mesmo laço (medida até ~2 s), com sobra.
+STALL_MARGIN_S = 15
 VERSIONED_DATASET = Path(__file__).resolve().parents[3] / "mocks" / "net3-complementar" / "v1"
 
 
@@ -101,26 +104,34 @@ class NetworkQueryService:
         return self.database.query(f"""(SELECT coalesce(jsonb_agg(to_jsonb(a) ORDER BY a.sample_index,a.model_id),'[]'::jsonb)
           FROM aq_operational.risk_assessments a WHERE a.replay_id={literal(replay_id)})""")
 
-    def run_status(self, replay_id: str) -> dict | None:
-        """Consulta leve para o acompanhamento ao vivo: estado/cursor e instante da última liberação.
+    def run_status(self, replay_id: str, model_id: str | None = None) -> dict | None:
+        """Consulta leve para o acompanhamento ao vivo: estado/cursor, última liberação e última avaliação.
 
         Só lê views do leitor; não avança o relógio. `next_release_in_s` é estimativa
         (última liberação + segundos por hora); o agendador pode atrasar cerca de 2 s.
+        `stalled`: em execução, mas sem amostra nova além do esperado (segundos por hora
+        + `STALL_MARGIN_S`) — p.ex. serviço `serve`/lançador interrompido sem pausar.
+        `latest_assessed`: maior amostra com avaliação gravada (do `model_id`, se dado).
         """
         replay = literal(replay_id)
+        model = "" if model_id is None else f" AND model_id={literal(model_id)}"
         found = self.database.query(f"""(SELECT jsonb_build_object('status',to_jsonb(r),'now',clock_timestamp(),
           'latest_available_at',(SELECT available_at FROM aq_operational.samples WHERE replay_id={replay}
-           ORDER BY sample_index DESC LIMIT 1)) FROM aq_operational.runs r WHERE r.replay_id={replay})""")
+           ORDER BY sample_index DESC LIMIT 1),
+          'latest_assessed',(SELECT max(sample_index) FROM aq_operational.risk_assessments WHERE replay_id={replay}{model}))
+          FROM aq_operational.runs r WHERE r.replay_id={replay})""")
         if found is None:
             return None
         status = found["status"]
         since = None
         if found["latest_available_at"]:
-            since = (datetime.fromisoformat(found["now"]) - datetime.fromisoformat(found["latest_available_at"])).total_seconds()
+            since = max((datetime.fromisoformat(found["now"]) -
+                         datetime.fromisoformat(found["latest_available_at"])).total_seconds(), 0.0)
         waiting = status["state"] == "executando" and since is not None and status.get("seconds_per_hour")
-        return {**status, "latest_available_at": found["latest_available_at"],
-                "since_release_s": None if since is None else max(since, 0.0),
-                "next_release_in_s": max(status["seconds_per_hour"] - max(since, 0.0), 0.0) if waiting else None}
+        return {**status, "latest_available_at": found["latest_available_at"], "latest_assessed": found["latest_assessed"],
+                "since_release_s": since,
+                "next_release_in_s": max(status["seconds_per_hour"] - since, 0.0) if waiting else None,
+                "stalled": bool(waiting and since > status["seconds_per_hour"] + STALL_MARGIN_S)}
 
     def pipe_history(self, replay_id: str, pipe_id: str, node_ids, through_sample: int, limit: int = 24) -> dict:
         """Vazão do trecho e pressões dos nós nas últimas `limit` amostras liberadas até `through_sample`.

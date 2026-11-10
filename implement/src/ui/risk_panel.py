@@ -7,7 +7,7 @@ de apresentação; nenhum limiar ou regra de risco é calculado na interface.
 import streamlit as st
 
 from src.services.risk_monitor import truncated
-from src.ui import theme
+from src.ui import theme, ui_state
 
 # Mapeamento de apresentação (cor semântica por nível gravado), não regra de risco.
 LEVEL_STYLE = {"monitorar": "ok", "atencao": "warn", "acionar_equipe": "alert", "indisponivel": "neutral"}
@@ -58,20 +58,34 @@ def _preventive(title: str, section: dict, rows):
     st.markdown(theme.risk_rows(rows(section)), unsafe_allow_html=True)
 
 
-def render_for(service, replay: str, model_id: str, shown_sample: int, on_select):
-    """Consulta as avaliações gravadas (papel leitor) e apresenta; falha degrada só o painel."""
+def load(service, replay: str, model_id: str, shown_sample: int) -> dict | None:
+    """Avaliações gravadas até a amostra exibida (papel leitor); None se a consulta falhar."""
     try:
-        overview = service.risk_overview(replay, model_id, shown_sample)
+        return service.risk_overview(replay, model_id, shown_sample)
     except (OSError, RuntimeError, ValueError):
+        return None
+
+
+def shown_assessment(overview: dict | None) -> int | None:
+    """Amostra da avaliação que o painel mostra (-1 sem avaliação; None se a consulta falhou)."""
+    if overview is None:
+        return None
+    current = overview.get("current")
+    return -1 if current is None else current["sample_index"]
+
+
+def render(overview: dict | None, shown_sample: int, on_select):
+    """Apresenta; `overview` None (consulta falhou) degrada só o painel."""
+    if overview is None:
         st.markdown(theme.section("Situações mais críticas · avaliação agendada", "consulta indisponível"),
                     unsafe_allow_html=True)
         st.info("Avaliações agendadas indisponíveis nesta consulta. Conferir o PostgreSQL e a migração 005 "
                 "(tools/replay_db.py apply). O restante da Tela 1 segue funcionando.")
         return
-    render(overview, shown_sample, on_select)
+    _render(overview, shown_sample, on_select)
 
 
-def render(overview: dict | None, shown_sample: int, on_select):
+def _render(overview: dict, shown_sample: int, on_select):
     st.markdown(theme.section("Situações mais críticas · avaliação agendada",
                               "gravada pelo serviço a cada amostra liberada · heurística declarada, não modelo treinado"),
                 unsafe_allow_html=True)
@@ -117,7 +131,8 @@ def render(overview: dict | None, shown_sample: int, on_select):
         st.markdown("**Prioridade preventiva · 12 meses (lista separada, não soma ao nível)**")
         _preventive("Top 5 · F07 heurística", payload.get("priorities_f07") or {}, _f07_rows)
         _preventive("Top 5 · fila RF experimental", payload.get("experiment_rf") or {}, _rf_rows)
-    with st.expander("Limitações e método da avaliação agendada"):
+    # Estado aberto/fechado guardado no servidor: não fecha na recarga ao vivo.
+    with ui_state.tracked_expander("Limitações e método da avaliação agendada", "exp_risk_limits"):
         thresholds = payload.get("thresholds_mca") or {}
         st.markdown(f"Método `{payload.get('method')}` · classificação `{payload.get('classification')}` · limiares "
                     f"declarados: atenção ≥ {theme.number(thresholds.get('atencao'), 0)} mca, acionar equipe ≥ "
