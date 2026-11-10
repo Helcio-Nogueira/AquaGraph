@@ -1,0 +1,95 @@
+"""TAV-04 (DEC-028/DEC-029): demonstração da Tela 1 ao vivo em um comando, só no PostgreSQL local.
+
+Importa a preparação Net3 e os mocks complementares (idempotente), cria uma reprodução
+nova, inicia o relógio e roda o serviço agendado (liberação + avaliação de riscos) até
+Ctrl+C. Ao sair, pausa a reprodução criada para congelar o relógio. Hidráulica simulada
+e cadastro mock: não é telemetria real nem validação operacional.
+"""
+import argparse
+from datetime import datetime
+import json
+from pathlib import Path
+import sys
+import threading
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from src.replay.importer import import_preparation
+from src.replay.postgres import ReplayReader, ReplayWorker
+from src.replay.service import serve
+from src.services.integration_service import import_complementary, prepare_complementary
+from src.services.network_query import NetworkQueryService
+from src.services.risk_monitor import RiskMonitor
+
+PREPARED = ROOT / "data/prepared/net3/reference-v1"
+UI_COMMAND = (r".\.venv\Scripts\python.exe -m streamlit run implement/src/ui/app.py --server.headless=true "
+              "--server.address=127.0.0.1 --server.port=8501 --browser.gatherUsageStats=false")
+
+
+def default_replay_id(now: datetime | None = None) -> str:
+    """ID novo por execução, no horário local: net3-ao-vivo-AAAAMMDD-HHMMSS."""
+    return "net3-ao-vivo-" + (now or datetime.now()).strftime("%Y%m%d-%H%M%S")
+
+
+def print_assessment(payload: dict, _result: dict) -> None:
+    point = payload["pressure_point"]
+    where = f" · nó {point['node_id']} · queda {point['drop_mca']:.1f} mca" if point.get("drop_mca") is not None else ""
+    print(f"[avaliação] amostra {payload['sample_index']} · {payload['simulated_at']} · {payload['level_label']}{where}",
+          flush=True)
+
+
+def main(argv=None) -> dict:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--replay-id", help="ID novo; padrão net3-ao-vivo-<AAAAMMDD-HHMMSS> (horário local)")
+    parser.add_argument("--segundos-por-hora", type=int, choices=(30, 60), default=30, dest="seconds_per_hour",
+                        help="Segundos reais por hora simulada (padrão 30; 60 = DEC-017)")
+    parser.add_argument("--sem-avaliacao", action="store_true", dest="no_assessment",
+                        help="Somente libera amostras, sem avaliação agendada de riscos")
+    parser.add_argument("--iteracoes", type=int, dest="iterations",
+                        help="Encerra após N ciclos de 1 s (verificação); padrão: até Ctrl+C")
+    args = parser.parse_args(argv)
+    replay_id = args.replay_id or default_replay_id()
+    preparation = import_preparation(PREPARED)
+    dataset = import_complementary(prepare_complementary(ROOT.parent / "mocks/net3-complementar/v1",
+                                                         ROOT / "data/reference/net3", preparation["id"]))
+    manifest = json.loads((PREPARED / "manifest.json").read_text(encoding="utf-8"))
+    monitor = None
+    if not args.no_assessment:
+        query = NetworkQueryService()
+        # Carrega o traçado antes do início: a primeira avaliação não atrasa a cadência de 1 s.
+        query.schematic_layout(manifest["network_sha256"])
+        query.network_summary(manifest["network_sha256"])
+        monitor = RiskMonitor(replay_id, dataset["id"], query=query, on_recorded=print_assessment)
+    worker = ReplayWorker()
+    try:
+        worker.create(replay_id, preparation["id"], args.seconds_per_hour)
+    except RuntimeError as error:
+        raise SystemExit("Não foi possível criar a reprodução (ID já usado ou migração 004 ausente; "
+                         "executar tools/replay_db.py apply): " + str(error).splitlines()[0]) from None
+    worker.transition(replay_id, "start")
+    print(f"Reprodução {replay_id} executando: 1 hora simulada a cada {args.seconds_per_hour} s reais.", flush=True)
+    print("Avaliação agendada de riscos: " + ("desligada (--sem-avaliacao)." if monitor is None else
+          "ligada, heurística declarada; não é vazamento confirmado."), flush=True)
+    print("Para abrir a Tela 1, em outro terminal na raiz do repositório:\n  " + UI_COMMAND, flush=True)
+    print(f"Em http://127.0.0.1:8501, abrir 'Opções técnicas da demonstração', escolher {replay_id} e usar "
+          "'Atualizar consulta' para carregar a amostra mais recente. Ctrl+C encerra e pausa a reprodução.", flush=True)
+    stop = threading.Event()
+    stats = None
+    try:
+        stats = serve(stop=stop, iterations=args.iterations, replay_id=replay_id, risk_monitor=monitor)
+    except KeyboardInterrupt:
+        stop.set()
+    try:
+        final = worker.transition(replay_id, "pause")
+    except RuntimeError:
+        final = ReplayReader().status(replay_id)  # concluída ou já parada: estado persistido
+    result = {"replay_id": replay_id, "dataset_id": dataset["id"], "seconds_per_hour": args.seconds_per_hour,
+              "risk_assessment": monitor is not None, "service_stats": stats, "final_state": final,
+              "resume": f"tools/replay_db.py control {replay_id} resume; tools/replay_db.py serve --replay-id "
+                        f"{replay_id}" + ("" if monitor is None else " --avaliar-riscos")}
+    print(json.dumps(result, ensure_ascii=False, indent=2), flush=True)
+    return result
+
+
+if __name__ == "__main__":
+    main()
