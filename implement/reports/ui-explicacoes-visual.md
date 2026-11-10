@@ -199,6 +199,8 @@ anel `#ff7a59` 6,80; extremos de ΔP 6,25 e 6,65.
 
 ### Ficou para a parte B (depois do merge da correção ao vivo)
 
+Feito na seção "TUI-02 — parte B", exceto a altura do mapa no celular (segue em aberto).
+
 - **P1.1** inteira: nova ordem da Tela 1 (nível e mapa na primeira dobra), mover KPIs
   estáticos para o subtítulo, mover a legenda técnica (ISO cru) para "Opções técnicas",
   juntar banner F04 e "Prioridade de ocorrência" num bloco `search`, remover o par
@@ -267,3 +269,165 @@ script `visual-review\cap_after.py`; saída em `visual-review\depois-A\` (págin
   curvas ainda aparecem sobrepostos e, a 1440 px, a linha da sugestão ainda fica ~9 px
   abaixo do botão.
 - Streamlit e lançador encerrados ao fim; porta 8516 livre.
+
+## Integração (10/11/2026)
+
+Base `853b6f6` (parte A). Dois merges `--no-ff`, sem push:
+
+- **`d38fd54` — `merge(tela1-ao-vivo)`** (`c5c25f2`, `d75cd59`, `63395e7`: correções da
+  revisão da TAV-05). Conflitos em `app.py`, `live_monitor.py`, `maintenance_prioritizer.py`,
+  `priority_experiment_panel.py` e `risk_panel.py`, todos do tipo "ajuda da TUI-01 ×
+  `persist_state`/`tracked_expander`". Ficaram os dois: `help=` de `help_texts` e
+  `persist_state="page"` nos widgets da Tela 1 (reprodução, dataset, chave ao vivo, camada
+  F07, filtro e seletor F07, seletor RF); expanders com `ui_state.tracked_expander`;
+  formatação pt-BR, `aq-kpis-f07` e `CATEGORY_LABEL` da parte A. A branch ao vivo não
+  acrescentou CSS: o selo âmbar usa `.aq-pill.paused`, já em tokens. Ajustes da integração:
+  "Como ler esta tela", "Glossário" e "O que significa?" (expanders da TUI-01, também na
+  Tela 1) passaram a `tracked_expander`, como os demais, para não fecharem na recarga ao vivo
+  (`tracked_expander` repassa `icon`); `REPLAY_CHOICE` descreve o padrão novo (serviço ativo).
+  Testes focados: `Ran 72 tests in 332.504s — OK`.
+- **`0dd7529` — `merge(f06-sensores-virtuais)`** (`dac1c71`, `bf72b6a`). Conflito em
+  `sensor_planner.py`: `min_value` com o piso (0,2 mca / 0,1 L/s) da F06 e `help=` da TUI-01;
+  o texto do piso foi para `help_texts.threshold`, lido de `MIN_*_THRESHOLD_*`. Verificações
+  em chips (parte A) com os textos novos da F06 (`verification["plan"]`, "simuladas sem
+  sensores, só ao executar"). Glossário e `SENSOR_REVIEW` alinhados. No
+  `test_ui_explicacoes`, o patch do limiar padrão passou de 0,2 para 0,3 mca, porque o texto
+  do piso (0,2 mca) deixaria a verificação vazia; o piso ganhou verificação própria.
+  Testes focados: `Ran 76 tests in 453.647s — OK`.
+
+## TUI-02 — parte B (10/11/2026)
+
+Commits: `db58021` (parte B), `7e5c783` (cabeçalho e cache, revisão r2 itens 1 e 3),
+`73d652d` (serviço parado, revisão r2 item 2) e este relatório. Só apresentação, exceto
+`run_status.stalled` (item 2 da revisão r2, abaixo). Nenhum aviso de dado sintético, mock,
+heurística ou limitação removido; `persist_state`, `tracked_expander` e chaves de sessão
+mantidos; nenhuma dependência nova.
+
+### O que mudou
+
+| Item | Onde | O que mudou |
+|---|---|---|
+| P1.1 ordem | `app.main`, `render_map`, `render_search` | Cabeçalho → nota sintética → linha de controles (Acompanhar ao vivo · Opções técnicas · Como ler · Glossário) → linha curta "Instante exibido dd/mm/aaaa HH:MM UTC · amostra N · mapa, ficha e detalhes usam este instante" + texto do acompanhamento → faixa do nível e histórico → linha do mapa `[2.3, 1.7]` (mapa \| Área de busca, ficha, evolução) → expander "Prioridade preventiva gravada nesta avaliação · Top 5 F07 e RF" → seção F07 → expander RF → "Limitações e método da avaliação agendada" → "Registros sem vínculo" (também na consulta detalhada). |
+| P1.1 painel | `risk_panel.py` | `render` dividido em `render_band` (faixa, histórico, "amostra ainda não avaliada"), `operational` (prioridade de ocorrência gravada, para o bloco de busca), `render_lists` (Top 5 F07/RF) e `render_limits`. Payload intacto. |
+| P1.1 área de busca | `app.render_search`, `theme.alert(extra=)` | Banner F04 + níveis A/B/C em chips + "Prioridade de ocorrência · avaliação agendada da amostra N" num só `alert(kind="search")`; o texto "Anomalia descritiva — não é vazamento confirmado nem detecção F10…" integral. Um só conjunto de botões "Inspecionar trecho X" (`candidate-<id>`, `width="content"`, F04 + gravados sem repetir); o par "Ver no mapa · trecho" saiu. |
+| P1.1 KPIs | `render_header` | "117 tubulações · 65,7 km (modelo Net3, não cadastro real)" no subtítulo, com `title=` = `KPI_PIPES` + `KPI_LENGTH`; a fileira de 4 métricas saiu. Instante e amostra: pílula + linha curta com `help=` (`help_texts.instant_line` = `KPI_INSTANT` + `kpi_sample`). |
+| P1.1 legenda técnica | `technical_caption` | Origem hidráulica, estado com acento e "Disponibilizada em" (dd/mm/aaaa HH:MM:SS UTC) dentro de "Opções técnicas". |
+| P2.2 | `theme.note` | Nota sintética compacta (32 px a 1440) no lugar do `st.info` (56 px). |
+| P2.5 Tela 1 | `theme.py`, `live_monitor.status_pill` | Selo único (já da correção ao vivo) com as cores do relatório: `live` `#9ff0c0`/`#0d2a22` (11,45:1), `paused` `#f5d68b`/`#2b2410` (10,92:1) e `stalled` com borda âmbar tracejada e ponto vazado (pista sem cor). A marca encolhe e o subtítulo quebra em 2 linhas para as 3 pílulas caberem na linha do título (cabeçalho de 117 para 90 px). |
+| Revisão TAV-05 item 9 | `theme.F07_LABEL`, badges | Rótulo acentuado único (painel, tabela F07, legenda); badge F07 com ponto na cor exata da camada do mapa (ponto ≥ 3:1 sobre o badge, texto 7,05–7,98:1). |
+| Item 10 | `theme.CHART`, `history_figure` | `separators=",."` em todos os gráficos (eixos "40,1", "20,2"); hover "dd/mm/aaaa HH:MM"; `uirevision="pipe-history:<nós>"` estável (já da parte A, agora testado). |
+| Item 11 | `theme.py` | Célula neutra da faixa `#04121d` sobre `#5f86a0` = 4,87:1 (parte A); verificado em teste com o cálculo WCAG. |
+| P3 legenda | `schematic_map.legend_items`, `theme.legend` | Chips só do modo ativo: sem F07 (selecionado, demais, área de busca); com F07 (selecionado, 5 categorias, tracejado, halo). `MAP_HINT` curto no lugar de `MAP_LEGEND`. |
+| P3 horizonte | `maintenance_prioritizer` | "horizonte 12 meses · propensão relativa, não probabilidade calibrada (PND-011)" na nota da seção; métrica fixa "Horizonte" removida (3 métricas). |
+| P3 halo | `map_figure` | Camada F07 ligada: halo `rgba(255,122,89,0.35)` de 9 px sob cada candidato (menos o selecionado), sem hover/clique (`hoverinfo="skip"`, sem `customdata`). |
+| Mapa | `render_map` | Título "Mapa operacional · Net3 · esquemático, sem fundo cartográfico" e a chave F07 na mesma linha (`st.container(horizontal=True)`). |
+
+### Revisão r2 da `feature/tela1-ao-vivo` (pedido do coordenador)
+
+1. **Cabeçalho sumindo a cada recarga ao vivo (importante)** — `7e5c783`. O último
+   cabeçalho (por tela, `session_state`) é reposto logo depois do `st.empty()` e substituído
+   depois do snapshot; a linha de status é criada só depois das consultas; a legenda técnica
+   também é reposta. Medido no navegador (`visual-review\measure_b.py`, 1440×900, a cada
+   0,1 s por 70 s com 3 recargas ao vivo; quadro "faltando" = sem `.aq-pill` ou sem título):
+
+   | | Quadros sem cabeçalho | Duração por recarga | Topo da nota / do mapa |
+   |---|---|---|---|
+   | Antes | 23 de 665 | 0,74 · 0,85 · 0,86 s | 173 e **74** px / 711 e **611** px |
+   | Depois | **0 de 645** | — | sempre 173 px / sempre 711 px |
+
+2. **Falso "serviço parado?" depois de pausar e retomar (menor)** — `73d652d`.
+   `run_status.stalled` = `executando` e `worker_idle_s` (idade de `last_real_at`) > 15 s
+   (`STALL_IDLE_S`); `worker_idle_s` é campo novo e aditivo. Contrato
+   (`contracts/replay-temporal.md`) e `docs/decisoes.md` atualizados. Prova com o lançador
+   rodando (`visual-review\pause_resume_check.py`): pausa de 60 s e retomada → 40 leituras em
+   40 s, nenhuma `stalled`, última liberação até 88,7 s (a regra antiga acusaria), worker no
+   máximo 1,9 s sem atividade. Serviço morto de fato (lançador encerrado à força, sem pausar):
+   selo "stalled" em 17,3 s (`w1440-t1-stalled-first-fold.png`).
+3. **Abrir/fechar expander com estado recarrega a página inteira (menor)** — custo
+   documentado e reduzido em `7e5c783`. Leituras de uma execução sem amostra nova
+   (`scratchpad\timing_rerun.py`, medianas de 3): `replays()` 0,136 s (941 reproduções,
+   324 KiB), `datasets()` 0,224 s, `run_status()` 0,107 s, `risk_overview()` 0,105 s,
+   `pipe_history()` 0,111 s, RF `inspect`+`rank` 0,37 s, F07 0,058 s; traçado e resumo em cache
+   (≤ 0,002 s); soma ≈ 1,1 s, mais o desenho do Streamlit/Plotly. `replays()` e `datasets()`
+   passaram a um cache curto **por sessão** (5 s; sessão nova sempre lê do banco): ~0,36 s a
+   menos por execução. Nada que dependa da amostra exibida é cacheado. No navegador, clique
+   em "Valores da ficha em tabela" até a execução terminar: antes mediana 2,17 s (6 cliques);
+   depois 1,79 s (10 cliques, 1,39–2,10 s), com outra sessão rodando testes e navegador na
+   máquina (medida ruidosa: uma série intermediária deu 2,96 s). O resto do custo é a recarga
+   completa do Streamlit (mapa, tabelas, RF); evitar a recarga exigiria expander sem estado,
+   que voltaria a fechar na recarga ao vivo.
+
+### Verificação no navegador
+
+Playwright 1.65.0 (venv `scratchpad\pw`, fora do repositório), um Chrome headless por vez,
+`locale="pt-BR"`, Streamlit em `127.0.0.1:8520`. Reproduções novas com
+`implement\tools\demo_ao_vivo.py` (30 s/h): `tui02b-ao-vivo-20261110` (terminou sozinha e
+pausou no cursor 53) e `tui02b-ao-vivo-b2-20261110` (lançador encerrado à força para a prova
+do serviço parado e depois pausado com `tools/replay_db.py control … pause`, cursor 33).
+Streamlit encerrado ao fim; porta 8520 livre. Capturas no scratchpad da sessão,
+`visual-review\depois-B\` (páginas inteiras e recortes em `tiles\`, medidas em
+`*-measures.json`), script `visual-review\cap_after_b.py`:
+
+- 1440 px: `t1-first-fold`, `t1-f07-first-fold`, `t1-overview`, `t1-priority-rf`,
+  `t1-detail`, `t1-roundtrip-after`, `t1-stalled-first-fold`, `t2-form`,
+  `t2-result-pump`, `t2-result-leak`, `t2-sensors-form`, `t2-sensors-result`.
+- 390 px: as mesmas da Tela 1 (sem ida e volta e serviço parado) e da Tela 2.
+- **Mapa na primeira dobra a 1440×900:** topo do mapa em y = 726 px (antes da parte B,
+  1854 px), com faixa do nível (y 448), histórico (596) e o começo do bloco "Área de busca"
+  (721) na mesma dobra; a ficha começa em 1357 px, logo abaixo, na coluna da direita. A
+  390 px o mapa começa em 1472 px (antes 4056).
+- **Sem rolagem horizontal:** `scrollWidth` = 390 em todas as capturas a 390 px (Tela 1,
+  F07 + RF, consulta detalhada, Tela 2 formulário, bomba, vazamento, sensores) e nenhum
+  elemento do tema além da borda (tabelas e gráficos fora da varredura); idem a 1440.
+- **Regressão do bloqueante (ida e volta da Tela 2):** ao vivo e camada F07 ligados e
+  "Opções técnicas" aberto; 3 idas e voltas à Tela 2 com reprodução, chave ao vivo, camada
+  F07 e expander corretos logo ao voltar e de novo 6 s depois (3/3), enquanto as amostras
+  avançavam de 6 para 7 (`w1440-roundtrip-measures.json`).
+- Estilos medidos: selo `stalled` com borda `dashed rgb(245,184,61)`, fundo
+  `rgb(43,36,16)`, texto `rgb(245,214,139)`.
+- As capturas da Tela 2 a 1440 px foram feitas antes de `7e5c783`/`73d652d` (o cabeçalho
+  e o selo mudam só durante recargas e no estado parado; o layout é o mesmo). As de 390 px
+  são anteriores aos dois últimos ajustes de CSS (4 px sob a nota sintética e alinhamento do
+  título do mapa com a chave F07); as de 1440 px da Tela 1 já os incluem.
+
+### Testes (reais)
+
+PowerShell na raiz da worktree, PostgreSQL de desenvolvimento compartilhado:
+- Sem banco (`test_schematic_map`, `test_tela1_ao_vivo_ui`, `test_ui_explicacoes`):
+  `Ran 29 tests in 8.155s — OK (skipped=13)`.
+- Focados com banco, árvore final (= `73d652d`):
+  `$env:PYTHONPATH="implement;implement/tests"; $env:AQUAGRAPH_POSTGRES_TESTS="1";
+  .\.venv\Scripts\python.exe -B -m unittest -v test_tela1_ao_vivo_ui test_mock_integration
+  test_scenario_from_monitoring test_sensor_planner_app test_ui_explicacoes test_sensor_no_gain
+  test_virtual_sensor_invariance test_schematic_map` → `Ran 81 tests in 249.646s — OK`
+  (log em `ui-explicacoes-visual-tui02b-tests.log`). Rodada anterior, antes das correções
+  r2: `Ran 80 tests in 441.811s — OK`.
+- Testes novos ou ajustados (sem enfraquecer): ordem da primeira dobra
+  (`assert_first_fold_order`); cabeçalho com "117 tubulações · 65,7 km" e ausência das
+  métricas antigas; linha curta com `help=` = `instant_line`; `title=` do subtítulo; legenda
+  por modo; botão único `candidate-<id>` (e nenhum `risk-pipe-*`); badge F07 acentuado com a
+  classe da categoria; contraste do selo, da faixa e CSS dos badges; `operational()` sem
+  recalcular; halo e legenda (`test_schematic_map`); `separators`/`uirevision`; piso do
+  limiar seguindo as constantes; `test_pausar_e_retomar_com_servico_ativo_nao_e_servico_parado`.
+- **Commits intermediários:** `db58021` e `7e5c783` foram montados a partir da árvore
+  testada, retirando as mudanças dos commits seguintes; só a árvore final foi testada com
+  banco (a intermediária `db58021` passou nos testes sem banco).
+- **Suíte completa: não executada**, por orientação (memória da máquina); o coordenador
+  vai rodá-la.
+
+### Limitações
+
+- A 1440×900 o mapa aparece na primeira dobra com ~175 px de altura (o restante abaixo); a
+  ficha fica logo abaixo da dobra, na coluna da direita. A legenda das regras de nível (2
+  linhas) e a linha de status ao vivo foram mantidas visíveis, por serem explicações da
+  TUI-01 e da correção ao vivo.
+- Os chips A/B/C ocupam 3 linhas na coluna de 528 px (o "B" é longo); o texto dos níveis
+  foi mantido.
+- A coluna do mapa fica mais curta que a da direita (área de busca + ficha + evolução);
+  sobra espaço sob a lista de trechos a 1440. Foi mantida a ordem pedida.
+- A estimativa "próxima em ~N s" logo depois de retomar uma pausa conta a partir da última
+  liberação (antes da pausa) e mostra "a qualquer instante" até a amostra seguinte.
+- Tabela F07 (`ProgressColumn` "%.3f") ainda mostra ponto decimal (canvas do
+  `st.dataframe`); fora do escopo desta parte.
+- Altura do mapa no celular sem detectar o viewport: em aberto, como no relatório do
+  revisor.
