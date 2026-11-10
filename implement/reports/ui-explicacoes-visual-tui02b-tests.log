@@ -1,0 +1,223 @@
+# TUI-02 parte B — testes focados de UI, árvore final da parte B (= 73d652d)
+# PowerShell na raiz da worktree, PostgreSQL de desenvolvimento:
+# $env:PYTHONPATH="implement;implement/tests"; $env:AQUAGRAPH_POSTGRES_TESTS="1";
+# .\.venv\Scripts\python.exe -B -m unittest -v test_tela1_ao_vivo_ui test_mock_integration test_scenario_from_monitoring test_sensor_planner_app test_ui_explicacoes test_sensor_no_gain test_virtual_sensor_invariance test_schematic_map
+# Avisos "missing ScriptRunContext" do AppTest removidos do log.
+﻿.\.venv\Scripts\python.exe : test_area_de_busca_usa_a_avaliacao_gravada_sem_recalcular 
+(test_tela1_ao_vivo_ui.LiveHelpersTests.test_area_de_busca_usa_a_avaliacao_gravada_sem_recalcular) ... ok
+No linha:1 caractere:665
++ ... final.log"; .\.venv\Scripts\python.exe -B -m unittest -v test_tela1_a ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (test_area_de_bu...alcular) ... ok:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+test_decisao_do_fragmento (test_tela1_ao_vivo_ui.LiveHelpersTests.test_decisao_do_fragmento) ... ok
+test_desatualizado_por_amostra_estado_avaliacao_ou_parada 
+(test_tela1_ao_vivo_ui.LiveHelpersTests.test_desatualizado_por_amostra_estado_avaliacao_ou_parada) ... ok
+test_estilo_do_selo_faixa_e_badges_f07 (test_tela1_ao_vivo_ui.LiveHelpersTests.test_estilo_do_selo_faixa_e_badges_f07)
+TUI-02 parte B: cores do selo, contraste da célula neutra da faixa e cor F07 igual à do mapa. ... ok
+test_reproducao_padrao_prefere_atividade_recente 
+(test_tela1_ao_vivo_ui.LiveHelpersTests.test_reproducao_padrao_prefere_atividade_recente) ... ok
+test_selo_unico_coerente_com_o_estado (test_tela1_ao_vivo_ui.LiveHelpersTests.test_selo_unico_coerente_com_o_estado) 
+... ok
+test_textos_por_estado_e_servico_parado 
+(test_tela1_ao_vivo_ui.LiveHelpersTests.test_textos_por_estado_e_servico_parado) ... ok
+test_caminho_do_fragmento_recarrega_a_pagina 
+(test_tela1_ao_vivo_ui.LiveScreenTests.test_caminho_do_fragmento_recarrega_a_pagina) ... 2026-11-10 15:18:19.024 
+ok
+test_evolucao_do_trecho_sem_amostra_futura 
+(test_tela1_ao_vivo_ui.LiveScreenTests.test_evolucao_do_trecho_sem_amostra_futura) ... 2026-11-10 15:18:31.403 Thread 
+'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+ok
+test_expander_aberto_continua_aberto_na_recarga_ao_vivo 
+(test_tela1_ao_vivo_ui.LiveScreenTests.test_expander_aberto_continua_aberto_na_recarga_ao_vivo) ... 2026-11-10 
+15:18:38.436 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+ok
+test_falha_nas_consultas_ao_vivo_degrada_so_o_painel 
+(test_tela1_ao_vivo_ui.LiveScreenTests.test_falha_nas_consultas_ao_vivo_degrada_so_o_painel) ... 2026-11-10 
+15:18:47.669 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+ok
+test_ida_e_volta_da_tela2_mantem_origem_fixa 
+(test_tela1_ao_vivo_ui.LiveScreenTests.test_ida_e_volta_da_tela2_mantem_origem_fixa) ... 2026-11-10 15:18:55.807 
+Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+ok
+test_nova_amostra_aparece_sem_clicar_so_com_ao_vivo_ligado 
+(test_tela1_ao_vivo_ui.LiveScreenTests.test_nova_amostra_aparece_sem_clicar_so_com_ao_vivo_ligado) ... 2026-11-10 
+15:19:05.898 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+ok
+test_painel_mostra_nivel_gravado_e_ver_no_mapa_seleciona_trecho 
+(test_tela1_ao_vivo_ui.LiveScreenTests.test_painel_mostra_nivel_gravado_e_ver_no_mapa_seleciona_trecho) ... 2026-11-10 
+15:19:27.424 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+ok
+test_pausa_interrompe_o_acompanhamento (test_tela1_ao_vivo_ui.LiveScreenTests.test_pausa_interrompe_o_acompanhamento) 
+ok
+test_pausar_e_retomar_com_servico_ativo_nao_e_servico_parado 
+(test_tela1_ao_vivo_ui.LiveScreenTests.test_pausar_e_retomar_com_servico_ativo_nao_e_servico_parado)
+Revisão r2: o tempo desde a última liberação inclui a pausa; o critério é a atividade do worker. ... 2026-11-10 
+15:19:43.434 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+ok
+test_reproducao_executando_vira_padrao_com_ao_vivo_ligado 
+(test_tela1_ao_vivo_ui.LiveScreenTests.test_reproducao_executando_vira_padrao_com_ao_vivo_ligado) ... 2026-11-10 
+15:19:49.785 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+ok
+test_sem_avaliacao_gravada_explica_como_iniciar 
+(test_tela1_ao_vivo_ui.LiveScreenTests.test_sem_avaliacao_gravada_explica_como_iniciar) ... 2026-11-10 15:19:52.131 
+Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+ok
+test_servico_parado_vira_aviso_e_nao_e_padrao 
+(test_tela1_ao_vivo_ui.LiveScreenTests.test_servico_parado_vira_aviso_e_nao_e_padrao) ... 2026-11-10 15:19:57.039 
+Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+ok
+test_carga_completa_unidades_proveniencia_e_idempotencia_do_payload 
+(test_mock_integration.ComplementaryAdapterTests.test_carga_completa_unidades_proveniencia_e_idempotencia_do_payload) 
+... ok
+test_cronologia_invalida_retida_e_timezone_normalizado 
+(test_mock_integration.ComplementaryAdapterTests.test_cronologia_invalida_retida_e_timezone_normalizado) ... ok
+test_hash_invalido_recusado (test_mock_integration.ComplementaryAdapterTests.test_hash_invalido_recusado) ... ok
+test_invalidos_conflitos_e_orfaos_preservados 
+(test_mock_integration.ComplementaryAdapterTests.test_invalidos_conflitos_e_orfaos_preservados) ... ok
+test_cabecalho_kpis_e_ponto_de_atencao_nivel_b_sem_avancar 
+(test_mock_integration.ComplementaryPostgresTests.test_cabecalho_kpis_e_ponto_de_atencao_nivel_b_sem_avancar) ... 
+ok
+test_dataset_versionado_e_o_padrao_do_seletor 
+(test_mock_integration.ComplementaryPostgresTests.test_dataset_versionado_e_o_padrao_do_seletor) ... 2026-11-10 
+15:20:13.065 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+ok
+test_fatos_futuros_ocultos_ate_amostra_liberada 
+(test_mock_integration.ComplementaryPostgresTests.test_fatos_futuros_ocultos_ate_amostra_liberada) ... ok
+test_fila_rf_selecao_mapa_ficha_detalhe_no_mesmo_instante 
+(test_mock_integration.ComplementaryPostgresTests.test_fila_rf_selecao_mapa_ficha_detalhe_no_mesmo_instante) ... 
+ok
+test_importacao_idempotente_e_snapshot_sem_mutacao 
+(test_mock_integration.ComplementaryPostgresTests.test_importacao_idempotente_e_snapshot_sem_mutacao) ... ok
+test_instante_fica_fixo_na_navegacao_e_so_atualiza_por_acao 
+(test_mock_integration.ComplementaryPostgresTests.test_instante_fica_fixo_na_navegacao_e_so_atualiza_por_acao) ... 
+ok
+test_mapa_lista_ficha_detalhe_e_retorno_usam_mesmo_trecho 
+(test_mock_integration.ComplementaryPostgresTests.test_mapa_lista_ficha_detalhe_e_retorno_usam_mesmo_trecho) ... 
+ok
+test_painel_modelo_treinado_sintetico_consulta_sem_alterar_replay 
+(test_mock_integration.ComplementaryPostgresTests.test_painel_modelo_treinado_sintetico_consulta_sem_alterar_replay) 
+ok
+test_papeis_restritos_e_referencia_imutavel 
+(test_mock_integration.ComplementaryPostgresTests.test_papeis_restritos_e_referencia_imutavel) ... ok
+test_ranking_f07_v2_preserva_prioridade_ao_omitir_material_na_interface (test_mock_integration.ComplementaryPostgresTes
+ts.test_ranking_f07_v2_preserva_prioridade_ao_omitir_material_na_interface) ... 2026-11-10 15:21:00.432 Thread 
+'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+ok
+test_ranking_preventivo_f07_na_tela1_sem_rebaixar_incompletos 
+(test_mock_integration.ComplementaryPostgresTests.test_ranking_preventivo_f07_na_tela1_sem_rebaixar_incompletos) ... 
+ok
+test_rollback_real_e_rede_divergente_recusada 
+(test_mock_integration.ComplementaryPostgresTests.test_rollback_real_e_rede_divergente_recusada) ... ok
+test_streamlit_real_desconhecidos_historico_e_rerun_sem_avancar 
+(test_mock_integration.ComplementaryPostgresTests.test_streamlit_real_desconhecidos_historico_e_rerun_sem_avancar) ... 
+ok
+test_ui_sem_leitura_fixture_incompleto_preserva_selecao_e_geometria 
+(test_mock_integration.ComplementaryPostgresTests.test_ui_sem_leitura_fixture_incompleto_preserva_selecao_e_geometria) 
+ok
+test_entrada_execucao_e_retorno_preservam_monitoramento 
+(test_scenario_from_monitoring.ScenarioFromMonitoringAppTests.test_entrada_execucao_e_retorno_preservam_monitoramento) 
+ok
+test_amostra_divergente_bloqueia_reconstituicao 
+(test_scenario_from_monitoring.ScenarioServiceTests.test_amostra_divergente_bloqueia_reconstituicao) ... ok
+test_bomba_10_desligada_reconstitui_amostra_e_calcula_deltas 
+(test_scenario_from_monitoring.ScenarioServiceTests.test_bomba_10_desligada_reconstitui_amostra_e_calcula_deltas) ... 
+ok
+test_deltas_exigem_mesmo_horizonte 
+(test_scenario_from_monitoring.ScenarioServiceTests.test_deltas_exigem_mesmo_horizonte) ... ok
+test_horizonte_da_referencia_coincide_com_serie_preparada 
+(test_scenario_from_monitoring.ScenarioServiceTests.test_horizonte_da_referencia_coincide_com_serie_preparada) ... ok
+test_horizonte_limitado_a_duracao_do_modelo_e_estado_registrado 
+(test_scenario_from_monitoring.ScenarioServiceTests.test_horizonte_limitado_a_duracao_do_modelo_e_estado_registrado) 
+... ok
+test_intervencoes_invalidas_ou_nao_demonstraveis_bloqueiam_sem_resultado (test_scenario_from_monitoring.ScenarioService
+Tests.test_intervencoes_invalidas_ou_nao_demonstraveis_bloqueiam_sem_resultado) ... ok
+test_manter_bomba_desligada_suspende_reabertura_programada 
+(test_scenario_from_monitoring.ScenarioServiceTests.test_manter_bomba_desligada_suspende_reabertura_programada) ... ok
+test_origem_e_copia_imutavel_do_snapshot_liberado 
+(test_scenario_from_monitoring.ScenarioServiceTests.test_origem_e_copia_imutavel_do_snapshot_liberado) ... ok
+test_snapshot_incompleto_fica_pendente_com_motivo 
+(test_scenario_from_monitoring.ScenarioServiceTests.test_snapshot_incompleto_fica_pendente_com_motivo) ... ok
+test_vazamento_no_ponto_medio_do_trecho 
+(test_scenario_from_monitoring.ScenarioServiceTests.test_vazamento_no_ponto_medio_do_trecho) ... ok
+test_vazamento_recusado_em_trecho_operado_por_controle 
+(test_scenario_from_monitoring.ScenarioServiceTests.test_vazamento_recusado_em_trecho_operado_por_controle) ... ok
+test_vazamento_tardio_aceita_ruido_de_convergencia_pre_origem 
+(test_scenario_from_monitoring.ScenarioServiceTests.test_vazamento_tardio_aceita_ruido_de_convergencia_pre_origem) ... 
+ok
+test_discriminacao_e_volta_a_pendente_ao_mudar_hipoteses 
+(test_sensor_planner_app.SensorPlannerAppTests.test_discriminacao_e_volta_a_pendente_ao_mudar_hipoteses) ... 
+ok
+test_sensores_virtuais_pendente_execucao_resultado_e_retorno 
+(test_sensor_planner_app.SensorPlannerAppTests.test_sensores_virtuais_pendente_execucao_resultado_e_retorno) ... 
+ok
+test_como_ler_diz_para_que_serve_o_fluxo_e_o_que_nao_e 
+(test_ui_explicacoes.HelpTextsTests.test_como_ler_diz_para_que_serve_o_fluxo_e_o_que_nao_e) ... ok
+test_glossario_cobre_os_termos_pedidos (test_ui_explicacoes.HelpTextsTests.test_glossario_cobre_os_termos_pedidos) ... 
+ok
+test_limiares_citados_vem_das_constantes_dos_servicos 
+(test_ui_explicacoes.HelpTextsTests.test_limiares_citados_vem_das_constantes_dos_servicos) ... ok
+test_topo_das_duas_telas_tem_como_ler_e_glossario_fechados 
+(test_ui_explicacoes.HelpTextsTests.test_topo_das_duas_telas_tem_como_ler_e_glossario_fechados) ... 2026-11-10 
+15:22:02.157 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+ok
+test_explicacoes_visiveis_na_tela1_na_tela2_e_nos_sensores 
+(test_ui_explicacoes.ScreenExplanationAppTests.test_explicacoes_visiveis_na_tela1_na_tela2_e_nos_sensores) ... 
+ok
+test_sem_ganho_opcional_e_invariantes 
+(test_sensor_no_gain.RecomendacaoSensorContractTests.test_sem_ganho_opcional_e_invariantes) ... ok
+test_ca008_pressao_em_no_isolado_por_reservatorio_sem_ganho 
+(test_sensor_no_gain.SensorNoGainTests.test_ca008_pressao_em_no_isolado_por_reservatorio_sem_ganho) ... ok
+test_ca008_vazao_em_ramal_fora_do_caminho_sem_ganho 
+(test_sensor_no_gain.SensorNoGainTests.test_ca008_vazao_em_ramal_fora_do_caminho_sem_ganho) ... ok
+test_contexto_de_tanque_nao_e_carga_fixa 
+(test_sensor_no_gain.SensorNoGainTests.test_contexto_de_tanque_nao_e_carga_fixa) ... ok
+test_controles_que_divergem_entre_hipoteses_sao_sinalizados 
+(test_sensor_no_gain.SensorNoGainTests.test_controles_que_divergem_entre_hipoteses_sao_sinalizados) ... ok
+test_discriminacao_entre_vazamentos_em_dois_trechos 
+(test_sensor_no_gain.SensorNoGainTests.test_discriminacao_entre_vazamentos_em_dois_trechos) ... ok
+test_limiar_abaixo_do_piso_e_recusado (test_sensor_no_gain.SensorNoGainTests.test_limiar_abaixo_do_piso_e_recusado) 
+... ok
+test_limiar_configuravel_muda_so_a_classificacao 
+(test_sensor_no_gain.SensorNoGainTests.test_limiar_configuravel_muda_so_a_classificacao) ... ok
+test_modalidade_discriminacao_exige_outro_trecho_aceito 
+(test_sensor_no_gain.SensorNoGainTests.test_modalidade_discriminacao_exige_outro_trecho_aceito) ... ok
+test_ponto_sensivel_de_pressao_com_vazamento_maior 
+(test_sensor_no_gain.SensorNoGainTests.test_ponto_sensivel_de_pressao_com_vazamento_maior) ... ok
+test_ponto_sensivel_vazao_no_trecho_do_vazamento 
+(test_sensor_no_gain.SensorNoGainTests.test_ponto_sensivel_vazao_no_trecho_do_vazamento) ... ok
+test_regra_do_ganho_nos_limites (test_sensor_no_gain.SensorNoGainTests.test_regra_do_ganho_nos_limites) ... ok
+test_sugestoes_ponto_a_ponto_sobre_toda_a_rede 
+(test_sensor_no_gain.SensorNoGainTests.test_sugestoes_ponto_a_ponto_sobre_toda_a_rede) ... ok
+test_transparencia_lista_limitacoes_e_ausencias 
+(test_sensor_no_gain.SensorNoGainTests.test_transparencia_lista_limitacoes_e_ausencias) ... ok
+test_avaliacao_e_funcao_pura_sobre_as_hipoteses 
+(test_virtual_sensor_invariance.VirtualSensorInvarianceTests.test_avaliacao_e_funcao_pura_sobre_as_hipoteses) ... ok
+test_elemento_inexistente_ou_nao_candidato_recusado 
+(test_virtual_sensor_invariance.VirtualSensorInvarianceTests.test_elemento_inexistente_ou_nao_candidato_recusado) ... 
+ok
+test_listas_de_sensores_diferentes_produzem_hidraulica_identica (test_virtual_sensor_invariance.VirtualSensorInvariance
+Tests.test_listas_de_sensores_diferentes_produzem_hidraulica_identica) ... ok
+test_sensor_virtual_nao_entra_no_modelo 
+(test_virtual_sensor_invariance.VirtualSensorInvarianceTests.test_sensor_virtual_nao_entra_no_modelo) ... ok
+test_series_sao_as_de_run_scenario_sem_sensores 
+(test_virtual_sensor_invariance.VirtualSensorInvarianceTests.test_series_sao_as_de_run_scenario_sem_sensores)
+As séries avaliadas são exatamente as da execução F05 direta, que não conhece sensores. ... ok
+test_halo_da_area_de_busca_so_com_camada_f07_e_sem_clique 
+(test_schematic_map.SchematicMapTests.test_halo_da_area_de_busca_so_com_camada_f07_e_sem_clique) ... ok
+test_layout_real_somente_pipes_sem_mutar_referencia 
+(test_schematic_map.SchematicMapTests.test_layout_real_somente_pipes_sem_mutar_referencia) ... ok
+test_legenda_em_chips_so_do_modo_ativo (test_schematic_map.SchematicMapTests.test_legenda_em_chips_so_do_modo_ativo) 
+... ok
+test_polilinha_selecionavel_no_interior_sem_cortar_vertice 
+(test_schematic_map.SchematicMapTests.test_polilinha_selecionavel_no_interior_sem_cortar_vertice) ... ok
+test_vertices_do_inp_preservados_em_fixture_geometrico 
+(test_schematic_map.SchematicMapTests.test_vertices_do_inp_preservados_em_fixture_geometrico) ... ok
+
+----------------------------------------------------------------------
+Ran 81 tests in 249.646s
+
+OK
+RF_REVIEW_E2E {"pipe_id": "329", "sample_index": 5, "simulated_at": "2026-11-01T05:00:00+00:00", "score": 0.5103125725594643, "attention": 1.0, "candidate": true, "threshold": 0.25, "card": {"Identificador": "329", "Material": "PEAD", "Vazão (L/s)": "489.0233278274536 L/s", "Velocidade (m/s)": "1.072333574295044 m/s", "Pressão no nó 61 (mca)": "65.79822540283203 mca", "Pressão no nó 123 (mca)": "46.77544403076172 mca"}, "model_id": "f07-random-forest-sintetico-v1-3d3a6e47a512", "features": {"material": "PEAD", "idade_anos": 13, "diametro_mm": 762.0, "extensao_m": 13868.400000000001, "falhas_anteriores": null, "pressao_media_mca": 68.29730383555095}, "pressure_evidence": {"node_ids": ["61", "123"], "samples_by_node": {"61": 6, "123": 6}, "through_sample": 5, "aggregation": "Média das pressões médias já liberadas nos dois nós; não é a leitura instantânea da ficha"}}
+exit=0
