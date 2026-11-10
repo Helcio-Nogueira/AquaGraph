@@ -11,7 +11,7 @@ import streamlit as st
 from src.services import attention_service, priority_service, risk_monitor, scenario_diff, scenario_service
 from src.services import sensor_evaluation as sensors
 from src.simulation import scenario_runner
-from src.ui import theme
+from src.ui import theme, ui_state
 
 GUIDE_LABEL = "Como ler esta tela"
 GLOSSARY_LABEL = "Glossário"
@@ -148,19 +148,22 @@ def glossary_markdown() -> str:
 
 
 def render_screen_help(screen: str) -> None:
-    """Topo das telas: “Como ler esta tela” e “Glossário”, fechados por padrão."""
+    """Topo das telas: “Como ler esta tela” e “Glossário”, fechados por padrão.
+
+    Expanders com estado no servidor (`ui_state`): abertos, não fecham na recarga ao vivo da Tela 1.
+    """
     guide, terms = st.columns(2, gap="small")
     with guide:
-        with st.expander(GUIDE_LABEL, expanded=False, icon=":material/help:"):
+        with ui_state.tracked_expander(GUIDE_LABEL, "exp_guide_" + screen, icon=":material/help:"):
             st.markdown(monitoring_guide() if screen == "monitoramento" else simulation_guide())
     with terms:
-        with st.expander(GLOSSARY_LABEL, expanded=False, icon=":material/menu_book:"):
+        with ui_state.tracked_expander(GLOSSARY_LABEL, "exp_glossary_" + screen, icon=":material/menu_book:"):
             st.markdown(glossary_markdown())
 
 
-def render_explainer(topic: str, body: str) -> None:
+def render_explainer(topic: str, body: str, key: str = "exp_explainer_f07") -> None:
     """“O que significa?” só para textos longos; o curto vai em help= ou st.caption."""
-    with st.expander(EXPLAINER_PREFIX + topic, expanded=False):
+    with ui_state.tracked_expander(EXPLAINER_PREFIX + topic, key):
         st.markdown(body)
 
 
@@ -176,7 +179,7 @@ KPI_LENGTH = "Soma das extensões do modelo Net3; não é cadastro real."
 KPI_INSTANT = ("Data e hora simuladas da amostra exibida, não o relógio real. A consulta não avança o relógio "
                "da demonstração.")
 REPLAY_CHOICE = ("Reprodução (replay): a série simulada da Net3 entregue uma hora por vez. Padrão: a reprodução "
-                 "em execução iniciada por último.")
+                 "em execução com o serviço de reprodução ativo, a iniciada por último.")
 DATASET_CHOICE = "Cadastro mock complementar (material, ano, histórico) ligado aos trechos da Net3."
 REFRESH = "Carrega a última amostra liberada. Não avança o relógio."
 OPEN_DETAIL = "Abre o cadastro completo, o modelo hidráulico e o histórico deste trecho."

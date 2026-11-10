@@ -457,9 +457,17 @@ separadas. A implementação passa a `f07-heuristica-transparente-v2`:
   nas últimas 24 amostras liberadas até o instante exibido. Painel "Situações mais críticas"
   lido das avaliações gravadas (DEC-029).
 - **Ajuste da DEC-022 (navegação):** com o acompanhamento ligado, o snapshot deixa de ficar
-  fixo até "Atualizar consulta" e segue o cursor; o trecho selecionado, a camada F07 e a
-  origem fixada da Tela 2 são preservados. Com a chave desligada, vale o comportamento
-  anterior. Ao pausar ou concluir, as consultas automáticas param e a tela diz isso.
+  fixo até "Atualizar consulta" e segue o cursor. A origem fixada da Tela 2 não muda.
+  Widgets da Tela 1 usam `persist_state="page"` e os expanders têm estado no servidor,
+  então trecho, camada F07, chave, reprodução e expanders abertos sobrevivem à ida e
+  volta da Tela 2 e às recargas ao vivo. A primeira versão afirmava isso sem cumprir no
+  navegador; a correção foi provada com Playwright em 6 idas e voltas. Com a chave
+  desligada, vale o comportamento anterior. Ao pausar, concluir ou falhar, as consultas
+  automáticas param e a tela diz o que fazer em cada estado.
+- **Reprodução padrão e serviço parado:** padrão é a `executando` com atividade recente do
+  worker (`last_real_at` nos últimos 30 s). Sem amostra nova além de segundos por hora +
+  15 s, o selo fica âmbar ("serviço de reprodução parado?"). A avaliação gravada mais nova
+  também recarrega a página, então o painel não fica uma amostra atrás.
 - **Limites:** PostgreSQL local de desenvolvimento; sem serviço instalado, implantação
   externa ou telemetria real. A tela consulta, nunca avança o relógio nem escreve.
 - **Sem nova dependência.**

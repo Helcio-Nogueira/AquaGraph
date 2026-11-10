@@ -13,7 +13,7 @@ from src.services.network_query import NetworkQueryService, pipe_detail
 from src.services.priority_service import prioritize
 from src.services.risk_monitor import MODEL_ID as RISK_MODEL_ID
 from src.ui import (help_texts, live_monitor, maintenance_prioritizer, priority_experiment_panel, risk_panel,
-                    scenario_entry, theme)
+                    scenario_entry, theme, ui_state)
 from src.ui.schematic_map import map_figure
 
 
@@ -86,13 +86,6 @@ def card_tiles(detail):
     return items
 
 
-def preserve_widgets(*keys):
-    """Widgets não desenhados nesta execução perdem o valor; reatribuir mantém a escolha do usuário."""
-    for key in keys:
-        if key in st.session_state:
-            st.session_state[key] = st.session_state[key]
-
-
 def set_detail(opened):
     st.session_state["detail_open"] = opened
 
@@ -117,7 +110,7 @@ def select_from_map():
             return
 
 
-def render_header(slot, status: dict | None, sample: dict | None, screen: str = "monitoramento", live=None):
+def render_header(slot, status: dict | None, sample: dict | None, screen: str = "monitoramento", pill=None):
     if screen == "simulacao":
         origin = st.session_state.get("scenario_origin") or {}
         # O título já diz qual é a tela; "paused" (âmbar) fica só para reprodução pausada.
@@ -127,12 +120,8 @@ def render_header(slot, status: dict | None, sample: dict | None, screen: str = 
                                    "Comparação referência × alternativa · WNTR/EPANET sob demanda", pills),
                       unsafe_allow_html=True)
         return
-    state = (status or {}).get("state")
-    if state == "executando":
-        pill = ("live", "Monitoramento Operacional ao Vivo")
-    else:
-        pill = ("paused", "Monitoramento Operacional · reprodução " + (state or "indisponível"))
-    pills = [pill] + ([live] if live else [])
+    # Selo único de estado (ao vivo, chave desligada, serviço parado ou estado da reprodução).
+    pills = [pill or live_monitor.status_pill(status, follow=False)]
     if sample is not None:
         pills.append(("", f"Snapshot exibido · amostra {sample['sample_index']}"))
     pills.append(("synthetic", "Dados sintéticos Net3 — não é telemetria real"))
@@ -247,7 +236,8 @@ def render_quick_card(snapshot, selected, layout, assets, service=None, replay=N
                   help=help_texts.OPEN_DETAIL)
         st.button("Simular intervenção a partir deste instante", key="open-scenario", type="primary",
                   on_click=scenario_entry.open_scenario, width="stretch", help=help_texts.OPEN_SCENARIO)
-        with st.expander("Valores da ficha em tabela"):
+        # Expanders com estado no servidor: não fecham quando a página recarrega ao vivo.
+        with ui_state.tracked_expander("Valores da ficha em tabela", "exp_card_table"):
             st.dataframe(hydraulic_card(detail), hide_index=True, width="stretch")
         st.caption(f"Tubulações com cadastro visível: {len(assets)}")
         if service is not None and detail["node_ids"]:
@@ -274,35 +264,40 @@ def main():
     # Cabeçalho reservado no topo e preenchido após a consulta do snapshot desta execução.
     header_slot = st.empty()
     if st.session_state.get("screen") == "simulacao":
-        # Widgets da Tela 1 não são desenhados aqui; reatribuir preserva seus valores no retorno.
-        preserve_widgets("replay_choice", "dataset_choice", "pipe_choice", live_monitor.FOLLOW_KEY, "priority_layer")
+        # Widgets da Tela 1 não são desenhados aqui; persist_state="page" conserva seus valores no retorno.
         render_header(header_slot, None, None, "simulacao")
         render_scenario(service)
         return
     runs = service.replays()
-    render_header(header_slot, None, None)
+    # O cabeçalho só é redesenhado depois do snapshot (sem piscar "indisponível" a cada recarga).
     st.info("Demonstração sintética. Os dados não representam operação real de concessionária.")
     help_texts.render_screen_help("monitoramento")
     if not runs:
+        render_header(header_slot, None, None)
         st.warning("Nenhuma reprodução disponível. Prepare o replay pelo procedimento de integração.")
         return
-    with st.expander("Opções técnicas da demonstração"):
+    with ui_state.tracked_expander("Opções técnicas da demonstração", "exp_options"):
         choices = [r["replay_id"] for r in runs]
         # Padrão: reprodução em execução mais recente; senão a de integração. Valor já presente na
         # sessão (inclusive ao voltar da Tela 2) prevalece sobre o padrão.
         preferred = live_monitor.default_replay(runs)
         default = {} if "replay_choice" in st.session_state else {
             "index": choices.index(preferred) if preferred in choices else None}
+        # persist_state="page": a escolha sobrevive à Tela 2 e à consulta detalhada (widget não desenhado);
+        # sem isso o navegador recriava o widget no padrão e a recarga ao vivo trocava a reprodução.
         replay = st.selectbox("Reprodução", choices, key="replay_choice", placeholder="Selecione uma reprodução",
-                              help=help_texts.REPLAY_CHOICE, **default)
+                              help=help_texts.REPLAY_CHOICE, persist_state="page", **default)
         if replay is None:
+            render_header(header_slot, None, None)
             st.info("Selecione uma reprodução disponível para abrir o monitoramento.")
             return
         datasets = service.datasets(replay)
         if not datasets:
+            render_header(header_slot, None, None)
             st.warning("Sem dataset visível: nenhuma amostra liberada ou cadastro ainda não importado.")
             return
-        dataset = st.selectbox("Dataset complementar", datasets, key="dataset_choice", help=help_texts.DATASET_CHOICE)
+        dataset = st.selectbox("Dataset complementar", datasets, key="dataset_choice", help=help_texts.DATASET_CHOICE,
+                               persist_state="page")
         refresh = st.button("Atualizar consulta", key="refresh_snapshot", help=help_texts.REFRESH)
     follow_column, status_column = st.columns([1, 3], gap="small", vertical_alignment="center")
     with follow_column:
@@ -310,8 +305,9 @@ def main():
     context = (replay, dataset)
     changed = st.session_state.get("monitoring_context") != context
     # Ao vivo: amostra nova (ou mudança de estado) recarrega; consulta leve, sem avançar o relógio.
+    status = live_monitor.read_status(service, replay, RISK_MODEL_ID) if follow else None
     live = st.session_state.pop("live_reload", False) or (
-        follow and not changed and live_monitor.reload_due(service, replay, st.session_state.get("monitoring_snapshot")))
+        follow and not changed and live_monitor.is_stale(status, live_monitor.shown_view(st.session_state.get("monitoring_snapshot"))))
     if changed or refresh or live or "monitoring_snapshot" not in st.session_state:
         st.session_state["monitoring_snapshot"] = service.snapshot(replay, dataset)
         st.session_state["monitoring_context"] = context
@@ -320,9 +316,14 @@ def main():
         st.session_state["detail_open"] = False
     snapshot = st.session_state["monitoring_snapshot"]
     sample = snapshot["sample"]
-    render_header(header_slot, snapshot["status"], sample, live=live_monitor.live_pill(snapshot["status"], follow))
+    # Avaliação mostrada pelo painel: o fragmento recarrega quando sai uma avaliação mais nova.
+    overview = risk_panel.load(service, replay, RISK_MODEL_ID, sample["sample_index"]) if sample else None
+    stalled = None if status is None else bool(status.get("stalled"))
+    view = live_monitor.shown_view(snapshot, risk_panel.shown_assessment(overview) if sample else None, stalled)
+    render_header(header_slot, snapshot["status"], sample,
+                  pill=live_monitor.status_pill(snapshot["status"], follow, bool(stalled)))
     with status_column:
-        live_monitor.render_status(service, replay, snapshot, follow)
+        live_monitor.render_status(service, replay, view, follow, RISK_MODEL_ID)
     if sample is None:
         st.warning("Nenhuma amostra liberada. A consulta não inicia nem avança o relógio.")
         return
@@ -332,7 +333,7 @@ def main():
     st.session_state.setdefault("detail_open", False)
     problems = [r for r in snapshot["records"] if r["sem_vinculo"] or r["conflito"]]
     if problems:
-        with st.expander("Registros sem vínculo ou com conflito"):
+        with ui_state.tracked_expander("Registros sem vínculo ou com conflito", "exp_problems"):
             st.json(problems)
     assets = [r for r in snapshot["records"] if r["kind"] == "atributos" and not r["sem_vinculo"] and not r["conflito"]]
     layout, nodes, summary = {}, {}, None
@@ -351,11 +352,10 @@ def main():
     if st.session_state.get("selected_pipe") not in pipe_ids:
         st.session_state["selected_pipe"] = pipe_ids[0]
     if st.session_state.get("detail_open"):
-        preserve_widgets("priority_layer")
         st.button("Voltar ao mapa", key="back-map", on_click=set_detail, args=(False,))
         render_full_detail(snapshot, st.session_state["selected_pipe"], layout)
         return
-    risk_panel.render_for(service, replay, RISK_MODEL_ID, sample["sample_index"], select_pipe)
+    risk_panel.render(overview, sample["sample_index"], select_pipe)
     attention = pressure_attention(snapshot, layout, (summary or {}).get("lengths_m"))
     render_attention(attention)
     evaluations = prioritize(snapshot, layout, dataset)
@@ -364,7 +364,7 @@ def main():
     with map_column:
         st.markdown(theme.section("Mapa operacional", "Net3 · traçado esquemático de desenho · sem fundo cartográfico"),
                     unsafe_allow_html=True)
-        priority_layer = st.toggle("Camada de prioridade preventiva (F07)", key="priority_layer",
+        priority_layer = st.toggle("Camada de prioridade preventiva (F07)", key="priority_layer", persist_state="page",
                                    help=help_texts.PRIORITY_LAYER)
         if layout:
             st.plotly_chart(map_figure(layout, selected, nodes=nodes, candidates=attention.get("candidate_pipes", ()),
@@ -376,7 +376,8 @@ def main():
             st.info("Sem coordenadas de desenho válidas. Consulta por lista disponível.")
         st.caption(help_texts.MAP_LEGEND)
         st.session_state["pipe_choice"] = selected
-        st.selectbox("Consulta alternativa por lista", pipe_ids, key="pipe_choice", on_change=select_from_list)
+        st.selectbox("Consulta alternativa por lista", pipe_ids, key="pipe_choice", on_change=select_from_list,
+                     persist_state="page")
     with card_column:
         render_quick_card(snapshot, selected, layout, assets, service, replay)
     maintenance_prioritizer.render(evaluations)

@@ -78,12 +78,17 @@ vazão/velocidade. Ausência de grandeza é informada por campo, nunca zero fict
 
 Seleção por mapa e lista escreve o mesmo selected_pipe. Ficha e detalhes usam
 o mesmo snapshot local capturado por replay_id/dataset_id/sample_index e
-simulated_at. Interações e “Voltar ao mapa” não recarregam a última amostra;
-somente troca de replay/dataset ou “Atualizar consulta” pede snapshot novo.
+simulated_at. Com "Acompanhar ao vivo" desligado, interações e “Voltar ao mapa”
+não recarregam a última amostra; somente troca de replay/dataset ou “Atualizar
+consulta” pede snapshot novo. Com a chave ligada (padrão para reprodução
+`executando`, DEC-028, provisória), o snapshot segue o cursor: quando sai amostra
+nova, a página inteira recarrega com a última amostra liberada (mapa, ficha,
+detalhes e painéis no mesmo instante), sem avançar o relógio.
 A seleção permanece na atualização se o trecho continuar disponível. Mudança
 de contexto reinicia a ficha e fecha o detalhe, evitando misturar reproduções.
-O serviço snapshot mantém o contrato de consulta da última amostra liberada;
-fixação durante navegação é responsabilidade do estado da UI.
+O serviço snapshot mantém o contrato de consulta da última amostra liberada
+(ou de uma amostra liberada indicada); fixação durante navegação, quando a chave
+está desligada, é responsabilidade do estado da UI.
 
 Mapa dominante e ficha lateral seguem docs/design/frontend-reference.png;
 indicadores de risco/clima/alertas daquela imagem não são fabricados. Plotly

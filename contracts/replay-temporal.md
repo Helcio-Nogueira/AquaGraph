@@ -215,7 +215,9 @@ hashes das migrações 001–003 inalterados; `004_replay_speed.sql` e
   views acima pelo papel leitor.
 - Serviço: `serve(..., risk_monitor=None)` preserva o comportamento anterior; com
   `RiskMonitor`, depois da liberação, cada ciclo avalia 1 amostra pendente (lote
-  configurável; cada avaliação leva cerca de 0,5 a 1 s no banco de desenvolvimento).
+  configurável). Medido no banco de desenvolvimento: 0,53 a 0,87 s por avaliação nesta
+  branch e até 1,28 a 2 s sob carga, na revisão. Esse tempo entra no ciclo de 1 s e pode
+  atrasar a liberação seguinte nessa medida; nunca a adianta.
   Falha de avaliação é contada em `stats["assessment_errors"]` e registrada em log,
   sem interromper liberações. `serve(..., stats=dict)` preenche o dicionário recebido,
   que o chamador conserva se Ctrl+C interromper o laço. CLI:
@@ -237,16 +239,21 @@ hashes das migrações 001–003 inalterados; `004_replay_speed.sql` e
 
 ### Consultas da Tela 1 ao vivo (TAV-05)
 Métodos de `NetworkQueryService`, só pelo papel leitor e só sobre views `aq_operational`:
-- `run_status(replay)`: linha de `runs`, `latest_available_at`, `since_release_s` (relógio
-  do servidor) e `next_release_in_s`, uma estimativa (última liberação + segundos por hora)
-  que não é garantia, porque o agendador pode atrasar cerca de 2 s. Não avança o relógio.
+- `run_status(replay, model_id=None)`: linha de `runs`, `latest_available_at`,
+  `since_release_s` (relógio do servidor), `next_release_in_s` (estimativa: última
+  liberação + segundos por hora; o agendador pode atrasar cerca de 2 s),
+  `latest_assessed` (maior amostra avaliada, do modelo indicado) e `stalled`
+  (`executando` sem amostra nova por mais que segundos por hora + 15 s: serviço
+  provavelmente parado). Não avança o relógio.
 - `pipe_history(replay, trecho, nós, through_sample, limit=24)`: vazão/velocidade do trecho
   e pressões dos nós nas últimas amostras liberadas até `through_sample`. Índice futuro
   não acrescenta amostra, porque as views limitam ao cursor.
 - `risk_overview(replay, model_id, through_sample, history=24)`: avaliação gravada da
   amostra exibida ou a mais recente até ela, mais o histórico compacto dos níveis.
-A interface consulta o estado a cada ~2 s com o acompanhamento ligado e recarrega o
-snapshot quando o cursor ou o estado mudam. Nunca escreve nem avança o relógio.
+A interface consulta o estado a cada ~2 s com o acompanhamento ligado. Recarrega a
+página quando mudam o cursor, o estado, a avaliação mais nova ou o indício de serviço
+parado. Nunca escreve nem avança o relógio. Reprodução padrão: `executando` com
+`last_real_at` nos últimos 30 s.
 
 ### Lançador (TAV-04)
 `tools/demo_ao_vivo.py` importa preparação e mocks (idempotente), cria reprodução

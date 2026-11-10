@@ -34,7 +34,7 @@ def render(evaluations):
                           help=help_texts.priority_metric("high"))
         columns[2].metric("Incerteza elevada", len(elevated), help=help_texts.priority_metric("elevated"))
         columns[3].metric("Horizonte", "12 meses", help=help_texts.priority_metric("horizon"))
-    only_elevated = st.toggle("Somente " + ELEVATED_BADGE.lower(), key="priority_only_elevated",
+    only_elevated = st.toggle("Somente " + ELEVATED_BADGE.lower(), key="priority_only_elevated", persist_state="page",
                               help=help_texts.priority_metric("only_elevated"))
     help_texts.render_explainer(help_texts.PRIORITY_EXPLAINER_TOPIC, help_texts.priority_explainer())
     rows = []
@@ -54,7 +54,7 @@ def render(evaluations):
                      "Índice heurístico", help=helps["Índice heurístico"], min_value=0.0, max_value=1.0,
                      format="%.3f")})
     ids = [item.trecho_id for item in evaluations]
-    choice = st.selectbox("Detalhar avaliação do trecho", ids, key="priority_choice",
+    choice = st.selectbox("Detalhar avaliação do trecho", ids, key="priority_choice", persist_state="page",
                           help=help_texts.priority_metric("detail"))
     item = next(entry for entry in evaluations if entry.trecho_id == choice)
     left, right = st.columns([1.4, 1], gap="medium")

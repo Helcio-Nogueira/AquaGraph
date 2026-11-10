@@ -2,8 +2,11 @@
 
 AppTest executa a página sem navegador: cada `run()` é uma execução completa do script,
 como a que o fragmento de acompanhamento dispara a cada ~2 s. IDs exclusivos
-`tav-ui-<uuid>`; o relógio injetado do worker (API de teste) avança as amostras, e a
-reprodução começa num instante futuro sintético para ser a "execução mais recente".
+`tav-ui-<uuid>`; a reprodução começa no instante atual e o relógio injetado do worker
+(API de teste) avança as amostras poucos segundos à frente. Nada fica com instante
+futuro distante: um teste interrompido não vira a reprodução padrão (atividade recente).
+O tearDown encerra a reprodução. A persistência dos widgets no navegador é provada à parte
+(Playwright), pois o AppTest não reproduz o estado do frontend.
 """
 from datetime import datetime, timedelta, timezone
 import json
@@ -12,37 +15,88 @@ from pathlib import Path
 import unittest
 import uuid
 
-from src.ui.live_monitor import default_replay, is_stale, live_pill
+from unittest.mock import Mock
+
+from src.ui.live_monitor import (default_replay, is_stale, poll_decision, shown_view, status_pill, stopped_text,
+                                 timing_text)
 
 ROOT = Path(__file__).resolve().parents[1]
 DATASET = ROOT.parent / "mocks/net3-complementar/v1"
 NET = ROOT / "data/reference/net3"
 
 
+NOW = datetime(2026, 11, 10, 12, 0, tzinfo=timezone.utc)
+
+
+def run(ident, state, started, last):
+    return {"replay_id": ident, "state": state, "started_at": (NOW + started).isoformat(),
+            "last_real_at": (NOW + last).isoformat()}
+
+
 class LiveHelpersTests(unittest.TestCase):
-    def test_reproducao_padrao(self):
-        runs = [{"replay_id": "net3-integracao-mocks-v1", "state": "pausada", "started_at": "2026-11-08T00:00:00+00:00"},
-                {"replay_id": "a", "state": "executando", "started_at": "2026-11-10T10:00:00+00:00"},
-                {"replay_id": "b", "state": "executando", "started_at": "2026-11-10T11:00:00+00:00"},
-                {"replay_id": "c", "state": "pausada", "started_at": "2026-11-10T12:00:00+00:00"}]
-        self.assertEqual(default_replay(runs), "b")
-        self.assertEqual(default_replay([r for r in runs if r["state"] != "executando"]), "net3-integracao-mocks-v1")
-        self.assertIsNone(default_replay([runs[3]]))
-        self.assertIsNone(default_replay([]))
+    def test_reproducao_padrao_prefere_atividade_recente(self):
+        runs = [run("net3-integracao-mocks-v1", "pausada", timedelta(days=-2), timedelta(days=-2)),
+                run("a", "executando", timedelta(minutes=-30), timedelta(seconds=-2)),
+                run("b", "executando", timedelta(minutes=-10), timedelta(seconds=-1)),
+                run("parada", "executando", timedelta(minutes=-1), timedelta(seconds=-900)),  # serve interrompido
+                run("futura", "executando", timedelta(days=1), timedelta(days=1)),  # relógio de teste à frente
+                run("c", "pausada", timedelta(minutes=-1), timedelta(seconds=-1))]
+        self.assertEqual(default_replay(runs, NOW), "b")
+        self.assertEqual(default_replay([r for r in runs if r["replay_id"] not in ("a", "b")], NOW),
+                         "net3-integracao-mocks-v1")
+        self.assertIsNone(default_replay([runs[3], runs[5]], NOW))
+        self.assertIsNone(default_replay([], NOW))
 
-    def test_amostra_nova_ou_mudanca_de_estado(self):
+    def test_desatualizado_por_amostra_estado_avaliacao_ou_parada(self):
         snapshot = {"status": {"state": "executando"}, "sample": {"sample_index": 3}}
-        self.assertFalse(is_stale({"state": "executando", "cursor": 3}, snapshot))
-        self.assertTrue(is_stale({"state": "executando", "cursor": 4}, snapshot))
-        self.assertTrue(is_stale({"state": "pausada", "cursor": 3}, snapshot))
-        self.assertTrue(is_stale({"state": "executando", "cursor": 0}, {"status": {"state": "executando"}, "sample": None}))
-        self.assertFalse(is_stale(None, snapshot))
+        base = {"state": "executando", "cursor": 3, "latest_assessed": 3, "stalled": False}
+        view = shown_view(snapshot, assessed=3, stalled=False)
+        self.assertFalse(is_stale(base, view))
+        self.assertTrue(is_stale({**base, "cursor": 4}, view))
+        self.assertTrue(is_stale({**base, "state": "pausada"}, view))
+        lagging = shown_view(snapshot, assessed=2, stalled=False)  # amostra 3 ainda sem avaliação na tela
+        self.assertTrue(is_stale(base, lagging))
+        self.assertFalse(is_stale({**base, "latest_assessed": 2}, lagging))
+        self.assertTrue(is_stale({**base, "stalled": True}, view))
+        self.assertFalse(is_stale({**base, "latest_assessed": None}, shown_view(snapshot, assessed=-1, stalled=False)))
+        self.assertFalse(is_stale({**base, "stalled": True}, shown_view(snapshot)))  # sem consulta prévia, sem laço
+        self.assertTrue(is_stale({**base, "cursor": 0}, shown_view({"status": {"state": "executando"}, "sample": None})))
+        self.assertFalse(is_stale(None, view))
 
-    def test_selo_ao_vivo(self):
+    def test_selo_unico_coerente_com_o_estado(self):
         running = {"state": "executando", "seconds_per_hour": 30}
-        self.assertEqual(live_pill(running, True), ("live", "Ao vivo · 1 h simulada a cada 30 s"))
-        self.assertIsNone(live_pill(running, False))
-        self.assertIsNone(live_pill({"state": "pausada", "seconds_per_hour": 30}, True))
+        self.assertEqual(status_pill(running, True), ("live", "Ao vivo · 1 h simulada a cada 30 s"))
+        self.assertEqual(status_pill(running, False), ("paused", "Reprodução em execução · acompanhamento ao vivo desligado"))
+        self.assertEqual(status_pill(running, True, stalled=True)[0], "paused")
+        self.assertIn("serviço de reprodução parado?", status_pill(running, True, stalled=True)[1])
+        self.assertEqual(status_pill({"state": "concluida"}, True), ("paused", "Monitoramento Operacional · reprodução concluída"))
+        self.assertEqual(status_pill(None, False), ("paused", "Monitoramento Operacional · reprodução indisponível"))
+
+    def test_textos_por_estado_e_servico_parado(self):
+        self.assertIn("control r1 resume", stopped_text("pausada", "r1"))
+        self.assertIn("concluída", stopped_text("concluida", "r1"))
+        self.assertIn("criar outra com tools/demo_ao_vivo.py", stopped_text("falhou", "r1"))
+        self.assertNotIn("Retomar", stopped_text("falhou", "r1"))
+        self.assertIn("control r1 start", stopped_text("pendente", "r1"))
+        stalled = timing_text({"stalled": True, "since_release_s": 900.4, "seconds_per_hour": 30})
+        self.assertIn("Sem amostra nova há 900 s (esperada a cada 30 s)", stalled)
+        self.assertNotIn("próxima", stalled)
+
+    def test_decisao_do_fragmento(self):
+        snapshot = {"status": {"state": "executando"}, "sample": {"sample_index": 3}}
+        view = shown_view(snapshot, assessed=3, stalled=False)
+        status = {"state": "executando", "cursor": 3, "latest_assessed": 3, "stalled": False, "since_release_s": 4.0,
+                  "next_release_in_s": 26.0, "seconds_per_hour": 30}
+        service = Mock()
+        service.run_status.return_value = status
+        self.assertEqual(poll_decision(service, "r1", view, "modelo"), ("show", timing_text(status)))
+        service.run_status.assert_called_with("r1", "modelo")
+        service.run_status.return_value = {**status, "cursor": 4}
+        self.assertEqual(poll_decision(service, "r1", view, "modelo"), ("reload", ""))
+        service.run_status.side_effect = RuntimeError("banco fora (fixture)")
+        action, text = poll_decision(service, "r1", view, "modelo")
+        self.assertEqual(action, "show")
+        self.assertIn("banco temporariamente indisponível", text)
 
 
 @unittest.skipUnless(os.environ.get("AQUAGRAPH_POSTGRES_TESTS") == "1", "PostgreSQL/AppTest real requer opt-in")
@@ -62,8 +116,9 @@ class LiveScreenTests(unittest.TestCase):
         self.worker, self.reader, self.query = ReplayWorker(), ReplayReader(), NetworkQueryService()
         self.replay_id = "tav-ui-" + uuid.uuid4().hex
         self.worker.create(self.replay_id, self.preparation_id, 30)
-        # Instante futuro sintético: esta reprodução é a "executando" iniciada mais recentemente.
-        self.t = datetime.now(timezone.utc).replace(microsecond=0) + timedelta(days=1)
+        # Instante atual: a reprodução iniciada aqui tem atividade recente e vira a padrão; os ticks
+        # injetados ficam no máximo alguns minutos à frente (nada de reprodução "futura" esquecida).
+        self.t = datetime.now(timezone.utc)
 
     def tearDown(self):
         status = self.reader.status(self.replay_id)
@@ -198,6 +253,51 @@ class LiveScreenTests(unittest.TestCase):
         self.assertTrue(app.get("plotly_chart"))
         app.run()
         self.assertEqual(self.shown(app), 1)
+
+    def test_servico_parado_vira_aviso_e_nao_e_padrao(self):
+        from src.ui.live_monitor import default_replay as choose
+        self.t = datetime.now(timezone.utc) - timedelta(seconds=120)  # liberou a amostra 0 há 2 min e parou
+        self.tick(0, "start")
+        status = self.query.run_status(self.replay_id)
+        self.assertTrue(status["stalled"])
+        self.assertNotEqual(choose(self.query.replays()), self.replay_id)
+        app = self.app()
+        self.assertIn("Ao vivo · sem amostra nova — serviço de reprodução parado?", self.text(app))
+        self.assertNotIn("Ao vivo · 1 h simulada a cada", self.text(app))
+        self.assertTrue(any("Sem amostra nova há" in c.value and "pode estar parado" in c.value for c in app.caption))
+
+    def test_caminho_do_fragmento_recarrega_a_pagina(self):
+        from unittest.mock import patch
+        from src.ui import live_monitor
+        self.tick(0, "start")
+        app = self.app()
+        self.tick(30)
+        real = live_monitor.read_status
+        calls = []
+
+        def first_check_blind(service, replay, model_id=None):
+            calls.append(replay)
+            # 1ª chamada = verificação da execução completa: devolve None (não recarrega ali);
+            # a do fragmento vê a amostra nova e precisa disparar st.rerun da página.
+            return None if len(calls) == 1 else real(service, replay, model_id)
+
+        with patch.object(live_monitor, "read_status", side_effect=first_check_blind):
+            app.run()
+        self.assertFalse(app.exception)
+        self.assertGreaterEqual(len(calls), 3)  # verificação + fragmento + verificação após o st.rerun
+        self.assertEqual(self.shown(app), 1)
+        self.assertNotIn("live_reload", app.session_state)
+
+    def test_expander_aberto_continua_aberto_na_recarga_ao_vivo(self):
+        self.tick(0, "start")
+        app = self.app()
+        app.session_state["exp_card_table"] = True  # equivale a abrir "Valores da ficha em tabela"
+        app.run()
+        self.tick(30)
+        app.run()
+        self.assertEqual(self.shown(app), 1)
+        self.assertTrue(app.session_state["exp_card_table"])
+        self.assertTrue(any(e.label == "Valores da ficha em tabela" for e in app.expander))
 
     def test_ida_e_volta_da_tela2_mantem_origem_fixa(self):
         self.tick(0, "start")
