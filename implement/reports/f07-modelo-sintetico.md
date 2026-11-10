@@ -1,5 +1,11 @@
 # F07 — Modelo treinado em experimento sintético
 
+> **Estado vigente:** revisão DEC-027 em
+> [f07-revisao-preditiva.md](f07-revisao-preditiva.md). Modelo preservado;
+> corte em uso 0,25 escolhido na validação, com 25 TP/9 FN/41 FP no teste
+> original e ranking bruto inalterado. Este documento preserva a entrega
+> histórica de treino no corte 0,50; a candidata revisada foi rejeitada.
+
 ## Tarefas Concluídas
 
 Checkpoints de treinamento e integração, 2026-11-09, branch

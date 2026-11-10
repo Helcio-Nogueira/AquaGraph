@@ -132,6 +132,16 @@ isolada: **96 OK, zero ignorados**. Veja
 
 ### Experimento de modelo treinado — branch `feature/f07-modelo-treinado-sintetico`
 
+**Estado vigente após revisão de 2026-11-09:** árvores originais preservadas;
+política `review-v2`, corte experimental **0,25**, escolhido na validação.
+Teste congelado: 5/34 → **25/34 positivos recuperados**, com FP **1 → 41**;
+**nenhuma melhora de ranking** (14 positivos no top-30 bruto em ambas as versões).
+A candidata balanceada foi rejeitada por piorar top-30. A fila RF experimental
+agora permite escolher K ilustrativo e **“Inspecionar trecho da fila RF no mapa”**,
+sincronizando mapa/ficha/detalhe no mesmo instante. A atenção por ausência é
+separada do escore bruto e pode alterar a ordem; a fila heurística v2 permanece.
+Estado completo e roteiro: [revisão preditiva](implement/reports/f07-revisao-preditiva.md).
+
 Random Forest treinada exclusivamente em base temporal **sintética**, com 585
 exemplos de treino e 117 de teste posterior, exportação JSON e avaliação contra
 baseline constante. Não validada operacionalmente; PND-011 real permanece aberta.

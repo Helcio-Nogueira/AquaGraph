@@ -330,6 +330,19 @@ Os demais itens abaixo continuam planejados, sem execução de aceite operaciona
 
 ## 4. Limites das Evidências no MVP
 
+### Revisão F07 de 2026-11-09 — DEC-027
+
+Teste 2023 reproduzido: TP/FN/FP/TN 5/29/1/82 no corte 0,50. Candidata que
+piorou top-30 rejeitada; RF original preservada, corte 0,25 obtido em validação:
+25/9/41/42. Ranking bruto top-30 permanece 14/34; fila protegida por ausência
+tem 13/34 e custo distinto. Não alegar melhora de ranking por mudar o corte.
+118 testes passaram com PostgreSQL real isolado/AppTest; seleção de Pipe 329
+na amostra 5 confirma escore, destaque e hidráulica. Roteiro, partições e
+catálogo de 13 cenários em `implement/reports/f07-revisao-preditiva.md`.
+Pressão escalar do treino antigo não é EPANET; 9 vazamentos de estresse não
+são 111.033 eventos anuais. PND-011 operacional permanece aberta. Inspeção
+física não executada: browser access host indisponível.
+
 - **Resultados ilustrativos e mocks:** Validam somente comportamentos efetivamente ensaiados; não comprovam física hidráulica, calibração ou ciclo operacional completo.
 - **Priorização F07:** A implementação deverá comprovar pipeline preditivo, divisão temporal e explicabilidade; mocks podem demonstrar fluxo, mas **não atestam calibração preditiva sobre redes reais**.
 - **Net3:** INP, proveniência, licença, preparação e validação computacional local existem em implement/data. Convergência numérica não equivale a aceitabilidade operacional; coordenadas sem CRS comprovado e pressões negativas são limitações registradas.

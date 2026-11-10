@@ -43,18 +43,22 @@ Este registro mapeia formalmente todas as incertezas, decisões dependentes de a
 
 ## 3. Detalhamento e Histórico de Resolução das Pendências
 
-### Estado da revisão F07 — em execução em 2026-11-09
+### Estado da revisão F07 — concluída no recorte experimental em 2026-11-09
 
 Branch `feature/f07-modelo-treinado-sintetico`, base `e652661`, sem alterações
 locais ao iniciar. Reproduzido 5 TP/29 FN/1 FP/82 TN (0,50). Candidata escolhida
 na validação foi rejeitada: top-30 bruto de teste caiu de 14 para 11. Árvores
 originais preservadas; política `review-v2` adota corte 0,25 calculado na
-validação: 25 TP/9 FN/41 FP/42 TN, ranking inalterado. Sete testes da revisão
-aprovados. Criado catálogo EPANET com 13 cenários, 9 vazamentos independentes
-e 111.033 observações de Pipes; não são rótulos anuais adicionais. Integração
-da fila está em validação; PND-011 operacional aberta. Estado detalhado:
-`implement/reports/f07-revisao-preditiva.md`. Próximo passo: E2E de seleção
-ranking → mapa → dados do mesmo instante em banco descartável.
+validação: 25 TP/9 FN/41 FP/42 TN, ranking inalterado. 29 regressões unitárias
+e 118 testes completos passaram. Catálogo EPANET: 13 cenários, 9 perturbações
+separadas e 111.033 observações correlacionadas; não são rótulos anuais novos.
+Fila integrada por AppTest/PostgreSQL isolado: Pipe 329, amostra 5, score
+0,510313; mapa/ficha/detalhe e janela de pressão conferidos sem mutar replay.
+Navegador físico pendente: host indisponível. Checkpoint de análise `d5dd423`;
+integração no checkpoint seguinte. PND-011 operacional aberta. Estado detalhado:
+`implement/reports/f07-revisao-preditiva.md`. Próxima tarefa: base prognóstica
+anual coerente, com acompanhamento e variáveis hidráulicas na origem, teste
+externo reservado e definição de K/custo FP/FN pelo PO; não retunar o teste divulgado.
 
 ### PND-011 — experimento sintético autorizado em 2026-11-09
 

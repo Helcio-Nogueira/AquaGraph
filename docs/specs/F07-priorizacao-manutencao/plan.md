@@ -77,3 +77,18 @@ identificada por trecho/amostra, ausência com proteção, explicação, preserv
 do replay e continuidade quando o artefato falha. Resultados não encerram
 PND-011 operacional; ver `implement/reports/f07-modelo-sintetico.md`.
 
+## 6. Revisão por capacidade e validação (DEC-027)
+
+`analysis/priority_review.py` compara modelos/limiares na validação, preserva
+teste original e verifica 2024 sem tuning. Candidata que piora top-30 rejeitada:
+política ativa `review-v2`, mesmas árvores e corte 0,25. Catálogo hidráulico em
+`simulation/priority_hydraulic_catalog.py`, sem alimentar prognóstico com
+janela pós-vazamento. Relatório/hashes identificam pressão escalar artificial
+do benchmark e limites de extrapolação.
+
+Serviço `rank_experiment` calcula fila e semântica de corte/atenção no snapshot;
+UI só apresenta e sincroniza seleção. `pressure_evidence` explicita nós e
+quantidade de amostras usadas pela RF. AppTest seleciona o primeiro item,
+confere destaque, score, Q/V e pressões, abre detalhe e retorna no mesmo instante.
+118 testes completos passaram; retreino reproduz todas as árvores e métricas.
+

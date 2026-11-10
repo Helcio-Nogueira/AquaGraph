@@ -32,6 +32,24 @@ trecho/amostra e preserva o ranking v2. Artefato inválido degrada apenas esse
 painel. Suíte completa com PostgreSQL real descartável e AppTest: **108 OK,
 zero ignorados**, `implement/reports/f07-modelo-integracao-final.txt`.
 
+## Revisão de 2026-11-09 (DEC-027) — estado vigente
+
+- **T07-01/T07-08:** retreino exato reproduz árvore/métricas; candidata balanceada
+  escolhida em validação foi rejeitada por perder top-30 nos testes de 2023/2024.
+  Modelo v1 preservado, corte de validação 0,25: TP/FN/FP 25/9/41 versus 5/29/1.
+  Nenhuma melhora de ranking alegada. Artefatos `review-v2`; original intacto.
+- **T07-04/T07-05:** fila RF experimental por capacidade K, botão de seleção
+  sincronizada no mapa e ficha; pressão usada pela RF é média da janela liberada,
+  distinta da leitura instantânea. Fila heurística v2 continua independente.
+- **T07-07:** proteção por ausência mantém atenção 1,0 e é reportada separada
+  do escore/corte; avaliar top-K bruto e protegido, sem vender incompletude como risco.
+- **Dados/PND-011:** ampliado catálogo de estresse EPANET, 13 cenários e 9
+  perturbações de vazamento, 111.033 observações correlacionadas. Não são novos
+  rótulos anuais nem validação operacional. Próxima tarefa é base anual coerente
+  com cobertura e features hidráulicas disponíveis na origem, não mais tuning
+  dos 34 positivos divulgados. **118 testes completos passaram**, sem ignorados;
+  evidência e limitações em `implement/reports/f07-revisao-preditiva.md`.
+
 Atualização 2026-11-08 (branch `feature/f07-priorizacao-preventiva`, DEC-025): ranking
 preventivo por **heurística transparente** (pesos declarados), não pelo modelo
 treinado da DEC-008 — que permanece pendente (T07-01/T07-08, PND-011).
