@@ -1,108 +1,275 @@
-"""Tema visual do Centro Operacional (docs/design): apenas apresentação, sem regras de negócio."""
+"""Tema visual do Centro Operacional (docs/design): apenas apresentação, sem regras de negócio.
+
+Tokens (TUI-02): todas as cores, tamanhos e raios saem dos dicionários abaixo. O CSS é
+gerado a partir deles (`:root{--aq-…}` + regras) e os gráficos Plotly e `schematic_map.py`
+usam as mesmas constantes, para que uma cor signifique a mesma coisa em todo lugar.
+
+Regras de cor (uma cor, um significado):
+- dourado (`select`) = seleção ou intervenção; nunca categoria de dado;
+- vermelho (`alert`) = só "Acionar equipe técnica" e erros;
+- laranja (`search`) = área de busca do ponto de atenção (F04), no banner e no mapa;
+- lilás (`hypothesis`) = sugestão ou hipótese (sensores S1–S5).
+"""
 from datetime import datetime
 from html import escape
 
-BACKGROUND = "#071522"
-MAP_BACKGROUND = "#071b2c"
-PIPE = "#27c7e8"
-SELECTED = "#f5b83d"
-ALERT = "#ff5a5f"
-CANDIDATE = "#ff7a59"
+# Neutros (viés azul ~205°), texto, marca/foco e níveis de risco (só nos painéis).
+TOKENS = {
+    "bg": "#071522", "surface": "#0b2030", "surface-2": "#0e2638", "surface-3": "#12304a", "map": "#071b2c",
+    "border-subtle": "#15344a", "border": "#1d4a63", "border-input": "#4f7d98", "toggle-off": "#52748a",
+    "text-strong": "#ffffff", "text": "#e9f3fa", "text-soft": "#cfe6f3", "text-2": "#b9d3e3", "label": "#a9c6d8",
+    "text-muted": "#8fb3c9",
+    "brand": "#27c7e8", "brand-strong": "#1aa6c4", "brand-soft": "#7fd4ff", "brand-tint": "#0f2f44",
+    "on-brand": "#04121d", "select": "#f5b83d",
+    "ok": "#3ddc84", "ok-tint": "#14432c", "ok-deep": "#0d2a22", "ok-border": "#2f8f5b", "ok-strong": "#2ecc71",
+    "warn": "#f5b83d", "warn-text": "#f5d68b", "warn-tint": "#2b2410", "warn-border": "#5b4a1d", "warn-icon": "#3d2f12",
+    "alert": "#ff5a5f", "alert-text": "#ff7a7f", "alert-soft": "#ffb3b5", "alert-tint": "#3a1a20", "alert-bg": "#2a1418",
+    "alert-border": "#4a2228",
+    "neutral": "#5f86a0", "out": "#9aaab8", "out-tint": "#1b2733",
+    "search": "#ff7a59", "search-text": "#ff9a7f", "search-tint": "#2a1a14", "search-border": "#4a2e22",
+    "search-icon": "#3a2218",
+    "hypothesis": "#c39bff",
+}
 
-CSS = """<style>
-.stApp {background:#071522;color:#e9f3fa}
-.stMainBlockContainer {padding-top:3.6rem;max-width:1700px}
-[data-testid="stHeader"] {background:#071522;border-bottom:1px solid #0f2a3d}
-.stButton button, .stFormSubmitButton button {background:#0e2638;border:1px solid #1d4a63;color:#e9f3fa;border-radius:9px}
-.stButton button:hover {border-color:#27c7e8;color:#ffffff}
-.stButton button[kind="primary"] {background:#1aa6c4;border-color:#27c7e8;color:#04121d;font-weight:700}
-.stButton button[kind="primary"]:hover {background:#27c7e8;color:#04121d}
-[data-testid="stExpander"] details {background:#0b2030;border:1px solid #15344a;border-radius:10px}
-[data-baseweb="select"] > div {background:#0e2638;border-color:#1d4a63}
-[data-testid="stVerticalBlockBorderWrapper"] {background:#0b2030;border-radius:12px}
-[data-testid="stMetric"] {background:#0b2030;border:1px solid #15344a;border-radius:12px;padding:12px 16px}
-[data-testid="stMetricLabel"] p {text-transform:uppercase;letter-spacing:.08em;font-size:.72rem;color:#8fb3c9}
-[data-testid="stMetricValue"] {font-size:1.7rem;color:#ffffff}
-.aq-header {display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;
-  border-bottom:1px solid #15344a;padding:4px 0 14px;margin-bottom:10px}
-.aq-brand {display:flex;align-items:center;gap:14px}
-.aq-logo {width:42px;height:42px;border-radius:12px;background:#0e2a3d;border:1px solid #1d4a63;color:#27c7e8;
-  display:flex;align-items:center;justify-content:center;font-size:1.35rem}
-.aq-title {font-size:1.55rem;font-weight:700;color:#ffffff;line-height:1.2}
-.aq-sub {font-size:.82rem;color:#8fb3c9}
-.aq-pills {display:flex;gap:8px;flex-wrap:wrap}
-.aq-pill {display:inline-flex;align-items:center;gap:7px;border:1px solid #1d4a63;background:#0b2030;color:#cfe6f3;
-  border-radius:999px;padding:5px 12px;font-size:.78rem;white-space:nowrap}
-.aq-pill i {width:8px;height:8px;border-radius:50%;background:#8fb3c9;display:inline-block}
-.aq-pill.live i {background:#3ddc84;box-shadow:0 0 0 3px rgba(61,220,132,.18)}
-.aq-pill.paused i {background:#f5b83d}
-.aq-pill.synthetic {border-color:#5b4a1d;color:#f5d68b}
-.aq-alert {display:flex;gap:14px;align-items:flex-start;background:linear-gradient(90deg,#2a1418,#0b2030 60%);
-  border:1px solid #4a2228;border-left:4px solid #ff5a5f;border-radius:12px;padding:14px 18px;margin:6px 0 10px}
-.aq-alert.neutral {background:#0b2030;border-color:#15344a;border-left-color:#5f86a0}
-.aq-alert-icon {width:36px;height:36px;border-radius:10px;background:#3a1a20;color:#ff7a7f;display:flex;
-  align-items:center;justify-content:center;font-size:1.1rem;flex:none}
-.aq-alert.neutral .aq-alert-icon {background:#12304a;color:#8fb3c9}
-.aq-alert-title {font-weight:700;color:#ffffff;font-size:1.02rem}
-.aq-alert-text {color:#b9d3e3;font-size:.86rem;margin-top:2px}
-.aq-tag {margin-left:auto;align-self:center;border:1px solid #1d4a63;color:#7fd4ff;border-radius:6px;padding:3px 8px;
-  font-size:.7rem;text-transform:uppercase;letter-spacing:.06em;white-space:nowrap}
-.aq-levels {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:10px}
-.aq-level {display:flex;gap:12px;align-items:flex-start;background:#0b2030;border:1px solid #15344a;border-radius:12px;padding:12px 14px}
-.aq-level b.letter {width:30px;height:30px;border-radius:8px;display:flex;align-items:center;justify-content:center;
-  background:#12304a;color:#8fb3c9;flex:none}
-.aq-level.done b.letter {background:#14432c;color:#3ddc84}
-.aq-level.active {border-color:#2f8f5b;background:linear-gradient(180deg,#0d2a22,#0b2030)}
-.aq-level.active b.letter {background:#2ecc71;color:#06231a}
-.aq-level .name {color:#ffffff;font-weight:600;font-size:.92rem}
-.aq-level .desc {color:#8fb3c9;font-size:.8rem}
-.aq-badge {display:inline-block;margin-top:6px;border-radius:5px;padding:2px 7px;font-size:.68rem;font-weight:700;
-  letter-spacing:.06em;text-transform:uppercase;background:#12304a;color:#8fb3c9}
-.aq-badge.ok {background:#14432c;color:#3ddc84}
-.aq-badge.out {background:#1b2733;color:#9aaab8}
-.aq-badge.warn {background:#3d2f12;color:#f5b83d}
-.aq-badge.alert {background:#3a1a20;color:#ff7a7f}
-.aq-section {display:flex;align-items:center;gap:10px;color:#ffffff;font-weight:700;letter-spacing:.08em;
-  text-transform:uppercase;font-size:.82rem;margin:4px 0 6px}
-.aq-section span {color:#8fb3c9;font-weight:400;text-transform:none;letter-spacing:0}
-.aq-kicker {text-transform:uppercase;letter-spacing:.08em;font-size:.7rem;color:#8fb3c9}
-.aq-card-title {font-size:1.45rem;font-weight:700;color:#ffffff}
-.aq-card-sub {font-size:.8rem;color:#b9d3e3;margin-bottom:8px}
-.aq-tiles {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:6px 0 10px}
-.aq-tile {background:#0e2638;border:1px solid #15344a;border-radius:10px;padding:9px 11px}
-.aq-tile span {display:block;font-size:.68rem;text-transform:uppercase;letter-spacing:.06em;color:#8fb3c9}
-.aq-tile b {font-size:1.25rem;color:#ffffff}
-.aq-tile em {font-style:normal;font-size:.75rem;color:#8fb3c9;margin-left:4px}
-.aq-tile.missing b {font-size:.85rem;color:#f5b83d}
-.aq-tile.neg b {color:#ff7a7f}
-.aq-tile.pos b {color:#3ddc84}
-.aq-risk {background:#0b2030;border:1px solid #15344a;border-left:6px solid #5f86a0;border-radius:12px;
-  padding:12px 16px;margin:4px 0 8px}
-.aq-risk.ok {border-left-color:#3ddc84;background:linear-gradient(90deg,#0d2a22,#0b2030 55%)}
-.aq-risk.warn {border-left-color:#f5b83d;background:linear-gradient(90deg,#2b2410,#0b2030 55%)}
-.aq-risk.alert {border-left-color:#ff5a5f;background:linear-gradient(90deg,#2a1418,#0b2030 55%)}
-.aq-risk-head {display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.aq-risk-head .aq-badge {margin-top:0}
-.aq-risk-level {font-weight:800;font-size:1.1rem;color:#ffffff}
-.aq-risk-reason {color:#e9f3fa;font-size:.9rem;margin-top:4px}
-.aq-risk-rec {color:#b9d3e3;font-size:.85rem;margin-top:4px}
-.aq-risk-meta {color:#8fb3c9;font-size:.74rem;margin-top:6px}
-.aq-rows {display:flex;flex-direction:column;gap:6px;margin:4px 0 8px}
-.aq-row {display:flex;gap:10px;align-items:center;background:#0e2638;border:1px solid #15344a;border-radius:9px;
-  padding:7px 10px;font-size:.82rem;color:#cfe6f3}
-.aq-row b {color:#ffffff;white-space:nowrap}
-.aq-row .aq-badge {margin:0 0 0 auto;white-space:nowrap}
-.aq-strip {display:flex;gap:3px;flex-wrap:wrap;margin:4px 0 2px}
-.aq-strip span {flex:1 0 20px;max-width:36px;height:22px;border-radius:4px;display:flex;align-items:center;
-  justify-content:center;font-size:.62rem;font-weight:700;color:#04121d;background:#5f86a0}
-.aq-strip span.ok {background:#3ddc84}
-.aq-strip span.warn {background:#f5b83d}
-.aq-strip span.alert {background:#ff5a5f}
-.aq-strip span.neutral {background:#5f86a0;color:#e9f3fa}
-.aq-strip span.current {outline:2px solid #ffffff;outline-offset:1px}
-</style>"""
+# Codificações de dados (nunca reaproveitam o dourado de seleção).
+F07 = {"critica": "#ff4d6d", "alta": "#ff8c42", "media": "#9b8cff", "baixa": "#6fa8c7", "insignificante": "#5a7488"}
+F07_BADGE = {"critica": ("#ff8fa3", "#3a1a26"), "alta": ("#ffad7a", "#3a2414"), "media": ("#b9adff", "#241f45"),
+             "baixa": ("#9cc8e0", "#12304a"), "insignificante": ("#9fb3c8", "#1b2733")}
+SENSOR_GAIN = {"alta": "#3ddc84", "media": "#8ee0c0", "baixa": "#7fa38f", "sem_ganho": "#8fa3b3"}
+SENSOR_GAIN_BADGE = {"alta": ("#3ddc84", "#14432c"), "media": ("#8ee0c0", "#123a33"), "baixa": ("#a9c4b4", "#1f2d27"),
+                     "sem_ganho": ("#9aaab8", "#1b2733")}
+DELTA_P = {"negative": "#ff6b5e", "zero": "#5a7186", "positive": "#4da3ff"}
+# Séries de gráfico: 1ª cheia em ciano; 2ª pontilhada clara; 3ª tracejada cinza.
+SERIES = ({"color": "#27c7e8", "dash": "solid"}, {"color": "#e9f3fa", "dash": "dot"}, {"color": "#9fb3c8", "dash": "dash"})
+
+# Escala tipográfica (base 16 px, Source Sans), espaçamentos e raios.
+TYPE = {"title": "1.5rem", "card-title": "1.25rem", "section": ".8125rem", "body": "1rem", "small": ".875rem",
+        "label": ".75rem", "badge": ".6875rem", "kpi": "1.75rem", "tile": "1.25rem"}
+MIN_FONT_PX = 11  # mínimo absoluto em HTML e gráficos
+SPACE = {"1": "4px", "2": "8px", "3": "12px", "4": "16px", "5": "24px", "6": "32px"}
+RADIUS = {"badge": "6px", "control": "9px", "card": "12px", "pill": "999px"}
+
+BACKGROUND = TOKENS["bg"]
+MAP_BACKGROUND = TOKENS["map"]
+PIPE = TOKENS["brand"]
+SELECTED = TOKENS["select"]
+ALERT = TOKENS["alert"]
+CANDIDATE = TOKENS["search"]
+SUGGESTION = TOKENS["hypothesis"]
+PIPE_BASE = "rgba(39,199,232,0.6)"  # traçado de fundo da Tela 2 (ciano a 60%, ≥ 3:1 contra o mapa)
+
+
+def _root() -> str:
+    names = {**TOKENS, **{"fs-" + k: v for k, v in TYPE.items()}, **{"space-" + k: v for k, v in SPACE.items()},
+             **{"radius-" + k: v for k, v in RADIUS.items()}}
+    return ":root{" + ";".join(f"--aq-{name}:{value}" for name, value in names.items()) + "}"
+
+
+RULES = """
+.stApp{background:var(--aq-bg);color:var(--aq-text)}
+.stMainBlockContainer{padding-top:3.6rem;max-width:1700px}
+[data-testid="stHeader"]{background:var(--aq-bg);border-bottom:1px solid var(--aq-border-subtle)}
+.stButton button,.stFormSubmitButton button{background:var(--aq-surface-2);border:1px solid var(--aq-border);
+  color:var(--aq-text);border-radius:var(--aq-radius-control)}
+.stButton button:hover{border-color:var(--aq-brand);color:var(--aq-text-strong)}
+.stButton button[kind="primary"]{background:var(--aq-brand-strong);border-color:var(--aq-brand);color:var(--aq-on-brand);
+  font-weight:700}
+.stButton button[kind="primary"]:hover{background:var(--aq-brand);color:var(--aq-on-brand)}
+[data-testid="stExpander"] details{background:var(--aq-surface);border:1px solid var(--aq-border-subtle);border-radius:10px}
+[data-testid="stHeading"] h3{font-size:var(--aq-fs-card-title);font-weight:700;color:var(--aq-text-strong)}
+/* Campos (Streamlit 1.67, react-aria): borda >= 3:1 contra fundo e cartão; foco volta à marca. */
+[data-testid="stSelectbox"] .react-aria-ComboBox>[role="group"],
+[data-testid="stMultiSelect"] .react-aria-ComboBox>[role="group"],
+[data-testid="stNumberInput"] [data-testid="stNumberInputContainer"]{border-color:var(--aq-border-input)}
+[data-testid="stSelectbox"] .react-aria-ComboBox>[role="group"]:focus-within,
+[data-testid="stMultiSelect"] .react-aria-ComboBox>[role="group"]:focus-within,
+[data-testid="stNumberInput"] [data-testid="stNumberInputContainer"]:focus-within{border-color:var(--aq-brand)}
+[data-testid="stMultiSelectTagsContainer"] [data-tag]{background:var(--aq-surface-3)!important;color:var(--aq-text)!important;
+  border:1px solid var(--aq-brand)}
+[data-testid="stCheckbox"] label:has(input[role="switch"]:not(:checked))>div:first-of-type{
+  background-color:var(--aq-toggle-off)!important}
+/* Contêineres com borda: a chave aq-card-* dá o fundo de cartão (1.67 não tem mais o BorderWrapper). */
+[class*="st-key-aq-card"]{background:var(--aq-surface);border-color:var(--aq-border-subtle)!important;
+  border-radius:var(--aq-radius-card)!important}
+.st-key-aq-card-ref,.st-key-aq-card-h1{border-left:3px solid var(--aq-brand)!important}
+.st-key-aq-card-alt,.st-key-aq-card-h2{border-left:3px solid var(--aq-select)!important}
+.st-key-aq-transparency [data-testid="stMarkdownContainer"] :is(p,li){font-size:var(--aq-fs-small);line-height:1.45}
+.st-key-aq-transparency [data-testid="stMarkdownContainer"] li{margin-bottom:2px}
+/* Métricas: rótulo sem caixa alta (preserva "L/s" e "mca"), valor tabular. */
+[data-testid="stMetric"]{background:var(--aq-surface);border:1px solid var(--aq-border-subtle);
+  border-radius:var(--aq-radius-card);padding:12px 16px}
+[data-testid="stMetricLabel"] p{text-transform:none;letter-spacing:.01em;font-size:.8125rem;font-weight:600;
+  color:var(--aq-label)}
+[data-testid="stMetricValue"]{font-size:var(--aq-fs-kpi);font-weight:600;line-height:1.15;
+  font-variant-numeric:tabular-nums;color:var(--aq-text-strong)}
+[data-testid="stCaptionContainer"],[data-testid="stCaptionContainer"] p{opacity:1!important;color:var(--aq-text-muted)!important}
+/* Alertas padrão do Streamlit no tema. */
+.stAlertContainer[data-testid="stAlertContainer"]{background:var(--aq-surface);border:1px solid var(--aq-border-subtle);
+  border-left:4px solid var(--aq-brand);border-radius:var(--aq-radius-card);font-size:.9rem;color:var(--aq-text-soft)}
+.stAlertContainer[data-testid="stAlertContainer"]:has([data-testid="stAlertContentWarning"]){background:var(--aq-warn-tint);
+  border-color:var(--aq-warn-border);border-left-color:var(--aq-warn)}
+.stAlertContainer[data-testid="stAlertContainer"]:has([data-testid="stAlertContentError"]){background:var(--aq-alert-bg);
+  border-color:var(--aq-alert-border);border-left-color:var(--aq-alert)}
+[data-testid="stAlertContentInfo"],[data-testid="stAlertContentInfo"] p{color:var(--aq-text-soft)}
+[data-testid="stAlertContentWarning"],[data-testid="stAlertContentWarning"] p{color:var(--aq-warn-text)}
+[data-testid="stAlertContentError"],[data-testid="stAlertContentError"] p{color:var(--aq-alert-soft)}
+.aq-note{border:1px solid var(--aq-warn-border);background:var(--aq-warn-tint);color:var(--aq-warn-text);
+  border-radius:var(--aq-radius-control);padding:6px 12px;font-size:.8125rem;line-height:1.4}
+/* Cabeçalho e pílulas. */
+.aq-header{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;
+  border-bottom:1px solid var(--aq-border-subtle);padding:4px 0 14px;margin-bottom:10px}
+.aq-brand{display:flex;align-items:center;gap:14px;min-width:0}
+.aq-logo{width:42px;height:42px;border-radius:var(--aq-radius-card);background:#0e2a3d;border:1px solid var(--aq-border);
+  color:var(--aq-brand);display:flex;align-items:center;justify-content:center;font-size:1.35rem;flex:none}
+.aq-title{font-size:var(--aq-fs-title);font-weight:700;color:var(--aq-text-strong);line-height:1.2}
+.aq-sub{font-size:.82rem;color:var(--aq-text-muted)}
+.aq-pills{display:flex;gap:8px;flex-wrap:wrap}
+.aq-pill{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--aq-border);background:var(--aq-surface);
+  color:var(--aq-text-soft);border-radius:var(--aq-radius-pill);padding:5px 12px;font-size:.78rem;white-space:nowrap}
+.aq-pill i{width:8px;height:8px;border-radius:50%;background:var(--aq-text-muted);display:inline-block;flex:none}
+.aq-pill.live i{background:var(--aq-ok);box-shadow:0 0 0 3px rgba(61,220,132,.18)}
+.aq-pill.paused i{background:var(--aq-warn)}
+.aq-pill.synthetic{border-color:var(--aq-warn-border);color:var(--aq-warn-text)}
+/* Alertas do tema: kind alert (vermelho), warn (âmbar), search (área de busca), info (ciano), neutral. */
+.aq-alert{display:flex;gap:14px;align-items:flex-start;background:linear-gradient(90deg,var(--aq-alert-bg),var(--aq-surface) 60%);
+  border:1px solid var(--aq-alert-border);border-left:4px solid var(--aq-alert);border-radius:var(--aq-radius-card);
+  padding:14px 18px;margin:6px 0 10px}
+.aq-alert-icon{width:36px;height:36px;border-radius:10px;background:var(--aq-alert-tint);color:var(--aq-alert-text);
+  display:flex;align-items:center;justify-content:center;font-size:1.05rem;font-weight:800;flex:none}
+.aq-alert-body{flex:1;min-width:0}
+.aq-alert-head{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
+.aq-alert-title{font-weight:700;color:var(--aq-text-strong);font-size:1.02rem}
+.aq-alert-text{color:var(--aq-text-2);font-size:var(--aq-fs-small);margin-top:4px;font-variant-numeric:tabular-nums}
+.aq-tag{margin-left:auto;border:1px solid var(--aq-border);color:var(--aq-brand-soft);border-radius:var(--aq-radius-badge);
+  padding:3px 8px;font-size:.7rem;text-transform:uppercase;letter-spacing:.06em;max-width:100%}
+.aq-alert.neutral{background:var(--aq-surface);border-color:var(--aq-border-subtle);border-left-color:var(--aq-neutral)}
+.aq-alert.neutral .aq-alert-icon{background:var(--aq-surface-3);color:var(--aq-text-muted)}
+.aq-alert.info{background:var(--aq-surface);border-color:var(--aq-border-subtle);border-left-color:var(--aq-brand)}
+.aq-alert.info .aq-alert-icon{background:var(--aq-surface-3);color:var(--aq-brand-soft)}
+.aq-alert.warn{background:linear-gradient(90deg,var(--aq-warn-tint),var(--aq-surface) 60%);border-color:var(--aq-warn-border);
+  border-left-color:var(--aq-warn)}
+.aq-alert.warn .aq-alert-icon{background:var(--aq-warn-icon);color:var(--aq-warn)}
+.aq-alert.search{background:linear-gradient(90deg,var(--aq-search-tint),var(--aq-surface) 60%);
+  border-color:var(--aq-search-border);border-left-color:var(--aq-search)}
+.aq-alert.search .aq-alert-icon{background:var(--aq-search-icon);color:var(--aq-search-text)}
+/* Níveis de localização e verificações. */
+.aq-levels{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-bottom:10px}
+.aq-level{display:flex;gap:12px;align-items:flex-start;background:var(--aq-surface);border:1px solid var(--aq-border-subtle);
+  border-radius:var(--aq-radius-card);padding:12px 14px;min-width:0}
+.aq-level>div{min-width:0}
+.aq-level b.letter{width:30px;height:30px;border-radius:8px;display:flex;align-items:center;justify-content:center;
+  background:var(--aq-surface-3);color:var(--aq-text-muted);flex:none}
+.aq-level.done b.letter{background:var(--aq-ok-tint);color:var(--aq-ok)}
+.aq-level.active{border-color:var(--aq-ok-border);background:linear-gradient(180deg,var(--aq-ok-deep),var(--aq-surface))}
+.aq-level.active b.letter{background:var(--aq-ok-strong);color:#06231a}
+.aq-level .name{color:var(--aq-text-strong);font-weight:600;font-size:.92rem}
+.aq-level .desc{color:var(--aq-text-muted);font-size:.8125rem}
+.aq-chips{display:flex;flex-wrap:wrap;gap:6px 8px;margin:4px 0 8px}
+.aq-chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--aq-border-subtle);background:var(--aq-surface);
+  color:var(--aq-text-soft);border-radius:var(--aq-radius-pill);padding:4px 12px;font-size:.8125rem}
+.aq-chip b{font-weight:800;color:var(--aq-text-muted)}
+.aq-chip.ok{border-color:var(--aq-ok-border)}
+.aq-chip.ok b{color:var(--aq-ok)}
+/* Badges: níveis, categorias F07 (com acento) e classes de ganho de sensor. */
+.aq-badge{display:inline-block;margin-top:6px;border-radius:var(--aq-radius-badge);padding:2px 7px;font-size:var(--aq-fs-badge);
+  font-weight:700;letter-spacing:.06em;text-transform:uppercase;background:var(--aq-surface-3);color:var(--aq-text-muted)}
+.aq-badge.ok{background:var(--aq-ok-tint);color:var(--aq-ok)}
+.aq-badge.out{background:var(--aq-out-tint);color:var(--aq-out)}
+.aq-badge.warn{background:var(--aq-warn-icon);color:var(--aq-warn)}
+.aq-badge.alert{background:var(--aq-alert-tint);color:var(--aq-alert-text)}
+.aq-badge.info{background:var(--aq-brand-tint);color:var(--aq-brand-soft)}
+/* Seções, cartões e tiles. */
+.aq-section{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px;color:var(--aq-text-strong);font-weight:700;
+  letter-spacing:.08em;text-transform:uppercase;font-size:var(--aq-fs-section);margin:var(--aq-space-5) 0 var(--aq-space-2)}
+.aq-section span{color:var(--aq-text-muted);font-weight:400;text-transform:none;letter-spacing:0}
+.aq-kicker{text-transform:uppercase;letter-spacing:.08em;font-size:var(--aq-fs-label);color:var(--aq-text-muted)}
+.aq-card-title{font-size:var(--aq-fs-card-title);font-weight:700;color:var(--aq-text-strong);line-height:1.25}
+.aq-card-sub{font-size:.8125rem;color:var(--aq-text-2);margin-bottom:8px}
+.aq-tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:6px 0 10px}
+.aq-tiles.cols-3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.aq-tile{background:var(--aq-surface-2);border:1px solid var(--aq-border-subtle);border-radius:var(--aq-radius-control);
+  padding:9px 11px;min-width:0}
+.aq-tile span{display:block;font-size:var(--aq-fs-label);text-transform:uppercase;letter-spacing:.06em;color:var(--aq-text-muted)}
+.aq-tile b{font-size:var(--aq-fs-tile);font-weight:600;color:var(--aq-text-strong);font-variant-numeric:tabular-nums}
+.aq-tile em{font-style:normal;font-size:.75rem;color:var(--aq-text-muted);margin-left:4px}
+.aq-tile.missing b{font-size:.85rem;color:var(--aq-warn)}
+.aq-tile.neg b{color:var(--aq-alert-text)}
+.aq-tile.pos b{color:var(--aq-ok)}
+/* Faixa do nível gravado, linhas e faixa de histórico. */
+.aq-risk{background:var(--aq-surface);border:1px solid var(--aq-border-subtle);border-left:6px solid var(--aq-neutral);
+  border-radius:var(--aq-radius-card);padding:12px 16px;margin:4px 0 8px}
+.aq-risk.ok{border-left-color:var(--aq-ok);background:linear-gradient(90deg,var(--aq-ok-deep),var(--aq-surface) 55%)}
+.aq-risk.warn{border-left-color:var(--aq-warn);background:linear-gradient(90deg,var(--aq-warn-tint),var(--aq-surface) 55%)}
+.aq-risk.alert{border-left-color:var(--aq-alert);background:linear-gradient(90deg,var(--aq-alert-bg),var(--aq-surface) 55%)}
+.aq-risk-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.aq-risk-head .aq-badge{margin-top:0}
+.aq-risk-level{font-weight:800;font-size:var(--aq-fs-card-title);color:var(--aq-text-strong)}
+.aq-risk-reason{color:var(--aq-text);font-size:.9rem;margin-top:4px;font-variant-numeric:tabular-nums}
+.aq-risk-rec{color:var(--aq-text-2);font-size:.85rem;margin-top:4px}
+.aq-risk-meta{color:var(--aq-text-muted);font-size:var(--aq-fs-label);margin-top:6px}
+.aq-rows{display:flex;flex-direction:column;gap:6px;margin:4px 0 8px}
+.aq-row{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;background:var(--aq-surface-2);
+  border:1px solid var(--aq-border-subtle);border-radius:var(--aq-radius-control);padding:7px 10px;font-size:.8125rem;
+  color:var(--aq-text-soft);font-variant-numeric:tabular-nums}
+.aq-row>span{min-width:0}
+.aq-row b{color:var(--aq-text-strong);white-space:nowrap}
+.aq-row .aq-badge{margin:0 0 0 auto;white-space:nowrap}
+.aq-strip{display:flex;gap:3px;flex-wrap:wrap;margin:4px 0 2px}
+.aq-strip span{flex:1 0 28px;max-width:44px;height:26px;border-radius:4px;display:flex;align-items:center;
+  justify-content:center;font-size:var(--aq-fs-badge);font-weight:700;font-variant-numeric:tabular-nums;
+  color:var(--aq-on-brand);background:var(--aq-neutral)}
+.aq-strip span.ok{background:var(--aq-ok)}
+.aq-strip span.warn{background:var(--aq-warn)}
+.aq-strip span.alert{background:var(--aq-alert)}
+.aq-strip span.neutral{background:var(--aq-neutral);color:var(--aq-on-brand)}
+.aq-strip span.warn::after{content:"!";margin-left:1px}
+.aq-strip span.alert::after{content:"!!";margin-left:1px}
+.aq-strip span.current{outline:2px solid var(--aq-text-strong);outline-offset:1px}
+/* Celular (390 px): componentes do tema sem rolagem horizontal; métricas em 2 colunas. */
+@media (max-width:640px){
+  .aq-title{font-size:1.2rem}.aq-sub{font-size:.75rem}.aq-logo{display:none}
+  .aq-pill{font-size:.72rem;padding:4px 10px;white-space:normal}
+  .aq-alert{padding:12px}.aq-alert-icon{display:none}
+  .aq-tiles.cols-3{grid-template-columns:repeat(2,minmax(0,1fr))}
+  [class*="st-key-aq-kpis"] [data-testid="stColumn"]{flex:1 1 calc(50% - .5rem)!important;min-width:calc(50% - .5rem)!important}
+  [class*="st-key-aq-kpis"] [data-testid="stMetricValue"]{font-size:1.35rem}
+}
+"""
+
+
+def _badge_rules() -> str:
+    rules = [f".aq-badge.f07-{key}{{color:{fg};background:{bg}}}" for key, (fg, bg) in F07_BADGE.items()]
+    rules += [f".aq-badge.gain-{key}{{color:{fg};background:{bg}}}" for key, (fg, bg) in SENSOR_GAIN_BADGE.items()]
+    return "\n".join(rules)
+
+
+CSS = "<style>\n" + _root() + RULES + _badge_rules() + "\n</style>"
 
 RISK_BADGE = {"ok": "ok", "warn": "warn", "alert": "alert", "neutral": "out"}
+ALERT_KINDS = ("alert", "warn", "search", "info", "neutral")
+_ALERT_ICON = {"alert": "!!", "warn": "!", "search": "&#9678;", "info": "i", "neutral": "i"}
+
+# Plotly: mesmo fundo, fonte mínima de 11 px, rótulo flutuante e grades do tema.
+CHART = {"paper_bgcolor": MAP_BACKGROUND, "plot_bgcolor": MAP_BACKGROUND,
+         "font": {"color": TOKENS["text-soft"], "size": 12},
+         "hoverlabel": {"bgcolor": TOKENS["surface"], "bordercolor": TOKENS["brand"],
+                        "font": {"color": TOKENS["text"], "size": 12}},
+         "legend": {"font": {"size": MIN_FONT_PX, "color": TOKENS["text-soft"]}, "bgcolor": "rgba(0,0,0,0)"}}
+AXIS = {"gridcolor": TOKENS["border-subtle"], "zerolinecolor": TOKENS["border"], "linecolor": TOKENS["border"],
+        "tickfont": {"size": MIN_FONT_PX, "color": TOKENS["text-2"]},
+        "title": {"font": {"size": 12, "color": TOKENS["text-2"]}}}
+
+
+def chart_layout(figure, height: int, *, axes: bool = True, **extra):
+    """Layout Plotly único do tema; `extra` acrescenta ou sobrepõe chaves (dicionários são mesclados)."""
+    layout = {key: dict(value) if isinstance(value, dict) else value for key, value in CHART.items()}
+    for key, value in extra.items():
+        layout[key] = {**layout[key], **value} if isinstance(value, dict) and isinstance(layout.get(key), dict) else value
+    figure.update_layout(height=height, **layout)
+    if axes:
+        figure.update_xaxes(**AXIS)
+        figure.update_yaxes(**AXIS)
+    return figure
 
 
 def number(value, digits: int = 2) -> str:
@@ -130,10 +297,22 @@ def section(title: str, note: str = "") -> str:
     return f'<div class="aq-section">{escape(title)}<span>{escape(note)}</span></div>'
 
 
-def alert(title: str, text: str, tag: str, neutral: bool = False) -> str:
-    return (f'<div class="aq-alert{" neutral" if neutral else ""}"><div class="aq-alert-icon">&#9678;</div>'
-            f'<div><div class="aq-alert-title">{escape(title)}</div><div class="aq-alert-text">{escape(text)}</div></div>'
-            f'<span class="aq-tag">{escape(tag)}</span></div>')
+def note(text: str) -> str:
+    """Nota compacta (aviso de dado sintético); o texto é mantido integral."""
+    return f'<div class="aq-note" role="note">{escape(text)}</div>'
+
+
+def alert(title: str, text: str, tag: str, neutral: bool = False, kind: str | None = None) -> str:
+    """kind: alert (vermelho, só acionar equipe/erro), warn, search (área de busca), info ou neutral.
+
+    Sem `kind`, `neutral=True` vira "neutral" e o padrão continua "alert" (assinatura compatível).
+    """
+    kind = kind or ("neutral" if neutral else "alert")
+    if kind not in ALERT_KINDS:
+        raise ValueError("kind de alerta desconhecido: " + kind)
+    return (f'<div class="aq-alert {kind}"><div class="aq-alert-icon" aria-hidden="true">{_ALERT_ICON[kind]}</div>'
+            f'<div class="aq-alert-body"><div class="aq-alert-head"><span class="aq-alert-title">{escape(title)}</span>'
+            f'<span class="aq-tag">{escape(tag)}</span></div><div class="aq-alert-text">{escape(text)}</div></div></div>')
 
 
 def levels(items: list[tuple[str, str, str, str, str, str]]) -> str:
@@ -146,11 +325,18 @@ def levels(items: list[tuple[str, str, str, str, str, str]]) -> str:
     return f'<div class="aq-levels">{cards}</div>'
 
 
-def tiles(items: list[tuple[str, str, str, str]]) -> str:
-    """items: (rótulo, valor formatado, unidade, classe css extra)."""
+def chips(items: list[tuple[str, str, str, str]]) -> str:
+    """Linha de chips: (símbolo, texto, classe ok/out, detalhe acessível em title)."""
+    body = "".join(f'<span class="aq-chip {escape(kind)}" title="{escape(detail)}"><b aria-hidden="true">'
+                   f'{escape(symbol)}</b>{escape(text)}</span>' for symbol, text, kind, detail in items)
+    return f'<div class="aq-chips" role="list">{body}</div>'
+
+
+def tiles(items: list[tuple[str, str, str, str]], cols: int = 2) -> str:
+    """items: (rótulo, valor formatado, unidade, classe css extra); cols 2 ou 3 (3 vira 2 no celular)."""
     body = "".join(f'<div class="aq-tile {escape(kind)}"><span>{escape(label)}</span><b>{escape(value)}</b>'
                    f'<em>{escape(unit)}</em></div>' for label, value, unit, kind in items)
-    return f'<div class="aq-tiles">{body}</div>'
+    return f'<div class="aq-tiles{" cols-3" if cols == 3 else ""}">{body}</div>'
 
 
 def instant(value: str | None, seconds: bool = False) -> str:
