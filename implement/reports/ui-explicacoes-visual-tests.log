@@ -1,0 +1,32 @@
+........................................2026-11-10 12:49:16.142 WARNING streamlit.runtime.scriptrunner_utils.script_run_context: Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+.2026-11-10 12:49:38.260 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+..2026-11-10 12:49:45.898 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+..2026-11-10 12:50:12.488 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+.2026-11-10 12:50:31.832 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+.2026-11-10 12:50:46.831 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+..2026-11-10 12:50:58.752 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+2026-11-10 12:51:06.468 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+.2026-11-10 12:51:10.445 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+..2026-11-10 12:51:24.109 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+.2026-11-10 12:51:37.562 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+2026-11-10 12:51:46.460 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+.............................................................................2026-11-10 12:53:06.257 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+............................2026-11-10 12:53:29.633 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+...........2026-11-10 12:56:06.993 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+.2026-11-10 12:56:21.652 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+.2026-11-10 12:56:35.022 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+.2026-11-10 12:56:47.148 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+.2026-11-10 12:57:09.527 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+.2026-11-10 12:57:17.269 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+.2026-11-10 12:57:25.247 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+.2026-11-10 12:57:28.529 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+....2026-11-10 12:57:34.977 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+2026-11-10 12:57:35.629 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+.2026-11-10 12:57:37.467 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+.....
+----------------------------------------------------------------------
+Ran 186 tests in 553.836s
+
+OK
+RF_REVIEW_E2E {"pipe_id": "329", "sample_index": 5, "simulated_at": "2026-11-01T05:00:00+00:00", "score": 0.5103125725594643, "attention": 1.0, "candidate": true, "threshold": 0.25, "card": {"Identificador": "329", "Material": "PEAD", "Vazão (L/s)": "489.0233278274536 L/s", "Velocidade (m/s)": "1.072333574295044 m/s", "Pressão no nó 61 (mca)": "65.79822540283203 mca", "Pressão no nó 123 (mca)": "46.77544403076172 mca"}, "model_id": "f07-random-forest-sintetico-v1-3d3a6e47a512", "features": {"material": "PEAD", "idade_anos": 13, "diametro_mm": 762.0, "extensao_m": 13868.400000000001, "falhas_anteriores": null, "pressao_media_mca": 68.29730383555095}, "pressure_evidence": {"node_ids": ["61", "123"], "samples_by_node": {"61": 6, "123": 6}, "through_sample": 5, "aggregation": "Média das pressões médias já liberadas nos dois nós; não é a leitura instantânea da ficha"}}
+TAV03_NET3_LEVELS {"levels": {"indisponivel": 1, "monitorar": 90, "acionar_equipe": 5, "atencao": 73}, "evaluated": 168, "max_drop_mca": 23.80835334584117, "top_samples": [[23.80835334584117, 15, "10"], [22.470422334530774, 16, "10"], [22.452381134033203, 5, "61"], [21.316763324870003, 17, "10"], [20.17995339004617, 18, "10"]]}
