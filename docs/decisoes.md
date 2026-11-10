@@ -378,3 +378,31 @@ separadas. A implementação passa a `f07-heuristica-transparente-v2`:
   índices mais conservadores e possíveis empates/saturação em ativos incompletos.
 - A correção não ratifica automaticamente o recorte provisório como substituto
   do modelo treinado da DEC-008; PND-011 e T07-01/T07-08 continuam pendentes.
+
+### DEC-026: Experimento F07 treinado exclusivamente em dados sintéticos
+
+- **Data:** 2026-11-09; autorizado expressamente pelo PO nesta sessão:
+  “Criar experimento de treinamento sintético, identificado como não validado
+  operacionalmente”. Implementação em `feature/f07-modelo-treinado-sintetico`,
+  após o commit de correção `0cb97ed`.
+- **Recorte:** gerar dataset temporal novo, sem reutilizar ausência de eventos
+  dos mocks como classe negativa; rotular horizonte de 12 meses, purgar treino
+  cujo desfecho cruza o teste e exigir atributos conhecidos na origem. A fonte
+  geradora é sintética e suas relações são escolhas experimentais declaradas.
+  Métricas medem aprendizado dessas relações, não desempenho em concessionária.
+- **Dependência justificada:** biblioteca padrão e stack atual não oferecem
+  RandomForestClassifier. `scikit-learn==1.9.1` instalado para treinamento e
+  métricas após dry-run; transitivas novas: `joblib==1.6.0`,
+  `threadpoolctl==3.8.0`, `cloudpickle==3.1.2`. Todos os pins no requirements;
+  numpy/scipy existentes preservados e `pip check` sem conflitos. A alternativa de ajuste
+  de sobrevivência SciPy exigiria outro modelo/contrato de censura. A inferência
+  usa exportação JSON das árvores, sem pickle/joblib carregado na interface.
+- **Separação:** preservar ranking heurístico v2; painel experimental opcional
+  e identificado. Treino só por CLI, nunca no rerun. Explicação local por
+  ablação contra referência do treino, não SHAP nem efeito causal; avaliação
+  temporal versus baseline constante com limiar fixado antes do teste.
+- **Pendência:** PND-011 operacional permanece aberta. Não há alegação de
+  calibração, generalização para outras redes ou autorização de uso operacional.
+- **Fontes técnicas:** [RandomForestClassifier](https://scikit-learn.org/stable/modules/generated/sklearn.ensemble.RandomForestClassifier.html),
+  [prevenção de leakage](https://scikit-learn.org/stable/common_pitfalls.html),
+  [importância por permutação](https://scikit-learn.org/stable/modules/permutation_importance.html).

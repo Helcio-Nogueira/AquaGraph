@@ -1,0 +1,12 @@
+{
+  "contract_version": 1,
+  "files": {
+    "dataset.json": "3d3a6e47a512b31e97a2fbda6c88a988f31b21877e2d5f857f362d0dac04681e",
+    "evaluation.json": "122aa0fe125a943e145c14779ae74c84c9cc8a0d7afa7ccc0c2ded59498ba45b",
+    "model.json": "5fef74a1f3764f1dbd4fb3bce4f610dd858c437bb4b392c86d0a522bf4fa1dd9"
+  },
+  "model_id": "f07-random-forest-sintetico-v1-3d3a6e47a512",
+  "operational_validation": false,
+  "source": "sintetico",
+  "status": "trained_synthetic_only"
+}

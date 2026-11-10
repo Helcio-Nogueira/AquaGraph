@@ -43,6 +43,18 @@ Este registro mapeia formalmente todas as incertezas, decisões dependentes de a
 
 ## 3. Detalhamento e Histórico de Resolução das Pendências
 
+### PND-011 — experimento sintético autorizado em 2026-11-09
+
+O PO autorizou treino sintético explicitamente identificado, registrado na
+DEC-026. A base complementar atual foi avaliada por ferramenta executável e
+permanece bloqueada como dataset supervisionado: sem períodos de observação,
+negativos confirmados ou snapshots anteriores aos eventos. O novo experimento
+usa cobertura/eventos gerados separadamente, Random Forest treinada e teste
+temporal com desfechos purgados no corte. `scikit-learn==1.9.1` e transitivas
+pinadas foram justificadas e instaladas. Isso atende ao experimento e **não
+encerra PND-011 para uso operacional**. Evidência em
+`implement/reports/f07-modelo-sintetico.md`.
+
 ### PND-001: Usuário-Alvo e Mercado (Resolvida via DEC-012)
 - **Decisão:** Aprovada a **Opção A** pelo Product Owner Helcio Nogueira.
 - **Resolução:** O produto foca estritamente nos **profissionais técnicos e de engenharia de operadoras de saneamento básico (concessionárias estaduais, privadas e autarquias municipais)**. Afasta-se a presunção de operação direta por prefeituras.

@@ -102,3 +102,31 @@ A imputação superior é deliberadamente conservadora: ativos incompletos podem
 concentrar-se nas faixas altas e empatar em 1,0. O índice ordena atenção e
 completude cadastral; não representa probabilidade de falha calibrada.
 
+## 9. Experimento supervisionado sintético autorizado (DEC-026)
+
+Autorizado pelo PO em 2026-11-09, separado do aceite operacional da DEC-008.
+Não fabricar classes negativas a partir dos mocks existentes. Usar contrato
+auxiliar `contracts/f07-treinamento.md`, com janelas completas de observação
+**sintéticas**, atributos conhecidos na origem e falha reparada no horizonte de
+12 meses. Dimensões de Pipes vêm da Net3; demais atributos/eventos/cobertura
+são inventados por gerador versionado e determinístico, sem alterar a referência.
+
+Treinar Random Forest somente pelo CLI, configuração pré-fixada e semente
+registrada. Treino: origens 2018–2022 e desfechos conhecidos até 2023-01-01;
+teste: origens em 2023; demais origens excluídas. Imputação numérica por mediana
+do treino, codificação categórica pré-declarada e indicadores de ausência.
+Nenhum ajuste de parâmetros ou limiar usa teste. Comparar ROC AUC, average
+precision, Brier e matriz de confusão com baseline constante do treino.
+
+Registrar dataset, hash, parâmetros, versões, split e modelo em JSON; conferir
+equivalência numérica da inferência exportada. Explicações: importância global
+por permutação e ablação local contra referência de treino, não aditiva/causal.
+Ausência na inferência gera atenção máxima (1,0), separada do escore bruto RF;
+o modelo treinado sozinho não satisfaz monotonicidade por omissão.
+
+A integração visual é um painel experimental da Tela 1, independente do ranking
+heurístico v2. Deve avisar que o cadastro mock corrente tem outra distribuição
+e que métricas do teste sintético não validam o trecho exibido. Artefato ausente
+ou inválido não pode bloquear monitoramento/simulação. PND-011 real permanece
+aberta; nenhum indicador é denominado acurácia operacional.
+

@@ -1,0 +1,20 @@
+{
+  "status": "blocked",
+  "source": "mock",
+  "assets": 117,
+  "events_by_type": {
+    "manutencao_preventiva": 4,
+    "vazamento": 9,
+    "rompimento": 2
+  },
+  "eligible_labeled_rows": 0,
+  "reasons": [
+    "Ausência de períodos completos de observação por ativo.",
+    "Ausência de snapshots históricos disponíveis antes dos eventos.",
+    "Ativo sem evento não comprova rótulo negativo de 12 meses.",
+    "Fonte mock não sustenta validação preditiva operacional."
+  ],
+  "training_performed": false,
+  "operational_validation": false,
+  "input_sha256": "e3ea58d306102953d278d98ef2783403273149bd4495791d5992e3758dfc313d"
+}
