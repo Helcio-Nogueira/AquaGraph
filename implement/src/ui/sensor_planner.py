@@ -15,7 +15,7 @@ from src.services.sensor_evaluation import (DEFAULT_FLOW_THRESHOLD_LS, DEFAULT_P
                                             DISCRIMINATION, FLOW, PRESSURE, HypothesisPair, ScenarioBlocked, Thresholds,
                                             VirtualSensor, candidates, default_sensors, evaluate_sensors,
                                             hypothesis_labels, recommendation_record, simulate_hypotheses)
-from src.ui import theme
+from src.ui import help_texts, theme
 from src.ui.schematic_map import sensor_map_figure
 
 KIND = "Sensores novos (virtuais)"
@@ -116,27 +116,25 @@ def render_controls(origin: dict) -> dict | None:
         st.error("Catálogo de nós e trechos indisponível: " + str(error))
         return None
     st.radio("Hipóteses comparadas", list(MODALITIES), format_func=MODALITIES.get, key="sensor_modality",
-             on_change=clear)
+             on_change=clear, help=help_texts.MODALITY)
     st.number_input("Vazão do vazamento hipotético (L/s)", min_value=1.0, max_value=100.0, value=10.0, step=1.0,
-                    key="sensor_leak_ls", on_change=clear)
+                    key="sensor_leak_ls", on_change=clear, help=help_texts.sensor_leak())
     if st.session_state.get("sensor_modality") == DISCRIMINATION:
         options = [ident for ident in catalog["leak_supported"] if ident != origin["pipe_id"]]
         st.selectbox("Outro trecho com vazamento (H2)", options, key="sensor_other_pipe", on_change=clear,
-                     format_func=lambda ident: "Trecho " + ident,
-                     help="Mesma vazão nos dois trechos; trechos com controle automático, retenção ou fechados "
-                          "não aparecem.")
+                     format_func=lambda ident: "Trecho " + ident, help=help_texts.OTHER_PIPE)
     init_selection(origin, catalog)
     st.multiselect("Sensores virtuais de pressão (nós)", catalog["junctions"], key="sensor_nodes",
-                   format_func=lambda ident: "Nó " + ident, help="Padrão: pontas do trecho de origem.")
+                   format_func=lambda ident: "Nó " + ident, help=help_texts.SENSOR_NODES)
     st.multiselect("Sensores virtuais de vazão (trechos)", list(catalog["pipes"]), key="sensor_pipes",
-                   format_func=lambda ident: "Trecho " + ident, help="Padrão: o próprio trecho de origem.")
+                   format_func=lambda ident: "Trecho " + ident, help=help_texts.SENSOR_PIPES)
     left, right = st.columns(2, gap="small")
     left.number_input("Limiar do instrumento · pressão (mca)", min_value=0.01, max_value=20.0,
                       value=DEFAULT_PRESSURE_THRESHOLD_MCA, step=0.1, key="sensor_threshold_mca",
-                      help="Resolução/ruído assumido do instrumento, não medido (DEC-030).")
+                      help=help_texts.threshold("pressure"))
     right.number_input("Limiar do instrumento · vazão (L/s)", min_value=0.01, max_value=100.0,
                        value=DEFAULT_FLOW_THRESHOLD_LS, step=0.5, key="sensor_threshold_ls",
-                       help="Resolução/ruído assumido do instrumento, não medido (DEC-030).")
+                       help=help_texts.threshold("flow"))
     return catalog
 
 
@@ -152,6 +150,7 @@ def render_review(origin: dict, catalog: dict | None):
             f"{theme.number(st.session_state.get('sensor_threshold_ls', DEFAULT_FLOW_THRESHOLD_LS))} L/s. "
             "Depois de executar, trocar sensores ou limiares reavalia sem nova simulação.")
     st.markdown(theme.alert("Revisão da avaliação", text, "Sensores virtuais", neutral=True), unsafe_allow_html=True)
+    st.caption(help_texts.SENSOR_REVIEW)
     st.button("Executar avaliação de sensores", key="run-sensors", type="primary", on_click=execute, args=(origin,),
               width="stretch", disabled=catalog is None)
 
@@ -193,7 +192,7 @@ def render_curves(hypotheses: dict, rows: list[dict]):
     options = [f"{row['grandeza']}|{row['elemento_id']}" for row in rows]
     if st.session_state.get("sensor_curve") not in options:
         st.session_state["sensor_curve"] = options[0]
-    choice = st.selectbox("Curvas H1 × H2 no ponto", options, key="sensor_curve",
+    choice = st.selectbox("Curvas H1 × H2 no ponto", options, key="sensor_curve", help=help_texts.SENSOR_CURVES,
                           format_func=lambda value: label({"grandeza": value.split("|", 1)[0],
                                                            "elemento_id": value.split("|", 1)[1]}))
     kind, ident = choice.split("|", 1)
@@ -235,6 +234,7 @@ def render_suggestions(evaluation: dict):
     st.markdown(theme.section("Sugestões · 5 pontos individuais de maior ganho",
                               "todas as junções e trechos · um ponto por vez · sem otimização combinatória"),
                 unsafe_allow_html=True)
+    st.caption(help_texts.suggestions())
     if suggestions and suggestions[0]["sem_ganho"]:
         st.info("Nenhum ponto da rede supera o limiar do instrumento para estas hipóteses; as sugestões abaixo "
                 "também ficam sem ganho.")
@@ -282,7 +282,7 @@ def render_result(hypotheses: dict, evaluation: dict, layout: dict, nodes: dict)
     metrics = st.columns(4, gap="small")
     metrics[0].metric("Sensores avaliados", summary["sensors"],
                       help=f"{summary['pressure']} de pressão · {summary['flow']} de vazão")
-    metrics[1].metric("Sem ganho", f"{summary['sem_ganho']} de {summary['sensors']}")
+    metrics[1].metric("Sem ganho", f"{summary['sem_ganho']} de {summary['sensors']}", help=help_texts.NO_GAIN)
     metrics[2].metric("Melhor ponto selecionado",
                       f"{best['elemento_tipo'].capitalize()} {best['elemento_id']} · {theme.number(best['ganho'])}"
                       if best else "Nenhum com ganho",
@@ -316,12 +316,14 @@ def render_result(hypotheses: dict, evaluation: dict, layout: dict, nodes: dict)
         render_transparency(evaluation)
     st.markdown(theme.section("Avaliação por sensor", "maior |Δ| = |H2 − H1| no horizonte e instante em que ocorre"),
                 unsafe_allow_html=True)
+    st.caption(help_texts.gain())
     if evaluation["rows"]:
         st.dataframe([{"Sensor": label(row), "|Δ| máx.": round(row["pico_abs"], 3), "Unidade": row["unidade"],
                        "Instante": f"{row['instante']} (+{row['offset_h']} h)", "Limiar": row["limiar"],
                        "Ganho": round(row["ganho"], 2), "Sem ganho": "sim" if row["sem_ganho"] else "não",
                        "Prioridade": PRIORITY[row["prioridade"]], "Justificativa": row["justificativa"]}
-                      for row in evaluation["rows"]], hide_index=True, width="stretch")
+                      for row in evaluation["rows"]], hide_index=True, width="stretch",
+                     column_config=help_texts.column_help(help_texts.SENSOR_COLUMNS))
     else:
         st.info("Nenhum sensor selecionado; acrescente nós ou trechos, pelo mapa, pelas listas ou pelas sugestões.")
     render_curves(hypotheses, evaluation["rows"])
