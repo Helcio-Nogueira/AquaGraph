@@ -427,7 +427,42 @@ PowerShell na raiz da worktree, PostgreSQL de desenvolvimento compartilhado:
   sobra espaço sob a lista de trechos a 1440. Foi mantida a ordem pedida.
 - A estimativa "próxima em ~N s" logo depois de retomar uma pausa conta a partir da última
   liberação (antes da pausa) e mostra "a qualquer instante" até a amostra seguinte.
+  Corrigido depois, no code review (item 8, `a644030`): a tela passa a dizer "próxima sem
+  estimativa".
 - Tabela F07 (`ProgressColumn` "%.3f") ainda mostra ponto decimal (canvas do
   `st.dataframe`); fora do escopo desta parte.
 - Altura do mapa no celular sem detectar o viewport: em aberto, como no relatório do
   revisor.
+
+## Code review (high) — TUI-03 (10/11/2026)
+
+Revisão do diff completo `origin/main...feature/ui-explicacoes-visual`, nível high. Dez
+achados: seis corrigidos pelo revisor em `93d6e2f` e os quatro restantes em `a644030`.
+Nenhum mudou limiar, regra de risco, cálculo hidráulico ou campo de contrato de dados. Os
+itens 7 e 8 mudam valores devolvidos por `run_status` (consulta da Tela 1, papel leitor) e
+estão descritos em `contracts/replay-temporal.md`, adendo 1.2. O item 9 substitui parte do
+P2.3 da TUI-02 parte A (tabelas da Tela 2 e da RF).
+
+| # | Achado | O que foi feito | Commit |
+|---|---|---|---|
+| 1 | `risk_monitor.truncated` truncava com `math.floor(valor × 100) / 100` em ponto flutuante: 0,29 virava 0,28 e 1,15 virava 1,14 no motivo gravado, no painel e no lançador | Trunca pela representação decimal mais curta do float (`Decimal(repr(valor))`, `ROUND_FLOOR`). Continua truncando: 9,996 aparece 9,99 e não cruza o limiar | `93d6e2f` |
+| 2 | A lacuna de cadastro (`_cadastre_gap`) era calculada duas vezes em cada avaliação, uma para o F07 e outra para a RF | Calculada uma vez em `assess` e repassada às duas listas, com o mesmo motivo | `93d6e2f` |
+| 3 | `evaluate_virtual_sensor` (contrato §5.2B) chamava `evaluate_sensors`, que ranqueia os 209 pontos da rede e monta a transparência só para devolver um ponto | Avalia só o ponto pedido (`_assess` + `_recommendation`); o ranking continua em `evaluate_sensors` | `93d6e2f` |
+| 4 | `sensor_evaluation` tinha uma cópia de `_natural` (ordem natural dos IDs) | Reutiliza `scenario_runner._natural` | `93d6e2f` |
+| 5 | `app.instant` só repassava para `theme.instant` | Função removida; `app.py` chama `theme.instant` direto | `93d6e2f` |
+| 6 | A evolução do trecho relia `pipe_history` do banco a cada interação da página (abrir expander, clicar em botão) | A janela fica na sessão, por reprodução, trecho, nós, amostra exibida e tamanho (24). Amostras liberadas não mudam; só trocar de trecho ou de amostra consulta de novo | `93d6e2f` |
+| 7 | `run_status` lia sempre a view `aq_operational.risk_assessments`. Num banco sem a migração 005 a consulta falhava e o acompanhamento ao vivo parava | A view só é lida se `to_regclass` a encontrar (o "existe" fica lembrado, porque o schema não regride). Sem a 005, `latest_assessed` volta nulo e o acompanhamento continua | `a644030` |
+| 8 | Depois de pausar e retomar, a estimativa contava a partir da última liberação, anterior à pausa, e a tela mostrava "próxima a qualquer instante" até sair a amostra seguinte | `next_release_in_s` fica nulo quando já passou mais de um período mais 5 s (`ESTIMATE_MARGIN_S`) desde a última liberação. A view não expõe o tempo ativo, então não há estimativa honesta nesse caso. A tela diz "próxima sem estimativa (retomada após pausa ou atraso do agendador)" | `a644030` |
+| 9 | Na TUI-02 parte A, as tabelas de maiores variações (Tela 2) e as tabelas de ablação e métricas da RF viraram texto em pt-BR. O clique no cabeçalho passou a ordenar como texto ("10,5" antes de "9,1") | Colunas numéricas de novo (2 casas na Tela 2, 3 na RF; valor ausente fica vazio, não vira zero) com `NumberColumn(format="localized")`, que mostra vírgula decimal no navegador em pt-BR. `help_texts.column_help` ganhou o parâmetro `numeric` | `a644030` |
+| 10 | `delta_map_figure` recalculava o limite da escala de ΔP que `render_result` já tinha calculado para o título "escala relativa ±X mca" | O mapa recebe `bound=` do chamador: título e escala de cor usam o mesmo valor, sem cálculo repetido | `a644030` |
+
+Testes novos do code review: `RunStatusTests` em `implement/tests/test_tela1_ao_vivo_ui.py`
+(3 testes sem banco: estimativa dentro do período, sem estimativa depois de pausa ou atraso,
+acompanhamento sem a migração 005). O resultado está na seção "Suíte final".
+
+## Suíte final
+
+Execução única da suíte completa com PostgreSQL sobre a árvore final desta branch, feita
+pela coordenação. O resultado real é registrado abaixo do marcador.
+
+<!-- SUITE-FINAL -->
