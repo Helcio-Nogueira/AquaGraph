@@ -4,7 +4,7 @@
 |---|---|
 | **Identificador** | F07 |
 | **Nome** | Priorização Preventiva de Manutenção de Ativos |
-| **Status** | Especificação Aprovada |
+| **Status** | Especificação Aprovada · Heurística transparente v2 (DEC-025) e RF treinada só com dados sintéticos (DEC-026/027) na main; modelo preditivo operacional pendente (PND-011) |
 | **Responsável** | Simulação e Análise |
 | **Requisitos Relacionados** | RF-007, RNF-003 |
 
@@ -162,3 +162,23 @@ de seleção deve sincronizar mapa/lista/ficha, mesmo snapshot, sem gravar banco
 Ausência de modelo/política não bloqueia o resto da aplicação. Manter ranking
 heurístico identificado e avisos sintético/não calibrado/não validado.
 
+## 11. Avaliação agendada e explicações — 2026-11-10
+
+Branch `feature/ui-explicacoes-visual`, aguardando integração pelo PO. Ranking, pesos,
+imputação e modelo RF não mudaram.
+
+- **Avaliação agendada (DEC-029, provisória):** cada avaliação gravada pelo serviço da
+  reprodução guarda as 5 primeiras prioridades da heurística v2 (categoria, incerteza e
+  recomendação) e as 5 primeiras da fila RF experimental, em listas separadas do nível de
+  ocorrência e sem se somar a ele. Sem cadastro visível do dataset até a amostra, as duas
+  listas são gravadas como `indisponivel`, com motivo. Na Tela 1, ficam no expander
+  "Prioridade preventiva gravada nesta avaliação · Top 5 F07 e RF", abaixo do mapa.
+- **Explicações (TUI-01):** legenda da camada F07 e do mapa; ajudas nas métricas, na chave,
+  no seletor e nos cabeçalhos das tabelas; "O que significa? · índice, categoria e incerteza
+  do F07"; horizonte de 12 meses e "propensão relativa, não probabilidade calibrada
+  (PND-011)" na nota da seção (a métrica fixa "Horizonte" saiu).
+- **Visual (TUI-02):** rótulo de categoria acentuado e badge com a cor exata da camada do
+  mapa; tabelas de ablação e métricas da RF numéricas e ordenáveis, com vírgula decimal.
+  Limitação: a coluna "Índice heurístico" (`ProgressColumn`) ainda mostra ponto decimal.
+
+Evidências: `implement/reports/tela1-ao-vivo.md` e `implement/reports/ui-explicacoes-visual.md`.

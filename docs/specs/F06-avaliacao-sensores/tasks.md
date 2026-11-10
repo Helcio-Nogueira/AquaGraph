@@ -5,7 +5,8 @@ T06-01 a T06-06 concluídas no recorte MVP Net3 sintético. Os cenários são du
 hipóteses executadas na sessão da Tela 2 pelo serviço F05 (`Cenario` não é
 persistido — DEC-024). O posicionamento é por seleção múltipla, clique no mapa do
 resultado e sugestões ponto a ponto. O CA-016 cita T06-08, que não está
-cadastrada: avaliação em cenários independentes segue pendente.
+cadastrada: avaliação em cenários independentes segue pendente. A branch foi integrada
+em `feature/ui-explicacoes-visual`, que aguarda integração pelo PO.
 
 | ID | Tarefa | Responsável | Dependência | Arquivos Esperados | Evidência de Conclusão |
 |---|---|---|---|---|---|

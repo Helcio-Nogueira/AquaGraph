@@ -89,3 +89,23 @@ Cada recomendação mostra:
 - Detecção automática de anomalias (no MVP, ocorrências são criadas manualmente ou via mock).
 - Diagnóstico definitivo.
 - Cálculo de probabilidade calibrada.
+
+## Implementação no recorte MVP (estado em 2026-11-10)
+
+Não existe ocorrência F04, painel de hipóteses nem CA-007. O que existe é um recorte
+descritivo que antecipa os itens 5 (trechos candidatos) e 6 (próxima ação):
+
+- **Ponto de atenção (DEC-023, provisória, main):** junção com a maior queda de pressão no
+  instante exibido em relação à média das amostras liberadas, exibida a partir de 1 mca com
+  pelo menos 2 amostras; níveis A (setor), B (trechos adjacentes, área de busca) e C (fora do
+  escopo). Texto fixo: anomalia descritiva, não vazamento confirmado nem detecção F10.
+  Cálculo em `implement/src/services/attention_service.py`.
+- **Avaliação agendada (DEC-029, provisória; branch `feature/ui-explicacoes-visual`):** o
+  serviço da reprodução grava, para cada amostra liberada, nível, nó, queda e trechos
+  candidatos (`implement/src/services/risk_monitor.py`). Na Tela 1, o bloco "Área de busca",
+  ao lado do mapa, junta o ponto de atenção, os níveis A/B/C e a prioridade de ocorrência
+  gravada, com um botão "Inspecionar trecho X" por candidato.
+- **Ação seguinte:** "Simular intervenção a partir deste instante" abre a Tela 2 com o trecho
+  e a amostra (F05), sem contexto de ocorrência nem hipóteses.
+
+Pendentes: T04-01, T04-02, T04-04 (com contexto de ocorrência), T04-05 e T04-06/CA-007.

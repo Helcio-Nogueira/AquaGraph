@@ -34,6 +34,11 @@ de CA-002/003. Consulte [testing.md](../../testing.md),
 | T03-06 | Teste: leitura desatualizada | Validação | T03-04 | `tests/test_reading_stale.py` | CA-003 verificado — marcação visual distinta com valor e origem preservados | **Pendente** | Teste específico CA-003/leitura desatualizada na UI não implementado. Preservação de dimensões no DataStore não comprova cálculo de frescor ou marcação visual. |
 | T03-07 | Navegação ficha → detalhe → mapa no mesmo snapshot — implementada no recorte Net3 | Interface/Validação | T03-01/02/03, T02-08 | `implement/src/ui/app.py`, `implement/tests/test_mock_integration.py` | “Ver mais opções” mantém pipe_id, replay, dataset, sample_index e simulated_at; cadastro/modelo/hidráulica/histórico/inventário reaproveitados; retorno preserva destaque; leitura ausente não vira zero; teste AppTest local, sem inspeção visual de navegador | **Concluída no recorte** | AppTest local; inspeção física no navegador pendente. |
 
+Atualização 2026-11-10 (branch `feature/ui-explicacoes-visual`, DEC-028 provisória): a
+ficha rápida ganhou "Evolução nas amostras liberadas" (vazão do trecho e pressões das
+pontas nas últimas 24 amostras, `pipe_history`). É série simulada, não leitura de sensor
+com origem e atualidade por ponto: T03-04 e T03-06 continuam pendentes.
+
 T03-01/02/03/05 possuem cobertura parcial por pipe_detail/app.py e AppTest.
 T03-04/06 (timeline e frescor SCADA) seguem pendentes; os componentes genéricos
 nominais da tabela original não são declarados concluídos. T03-07 não implementa

@@ -50,6 +50,11 @@ zero ignorados**, `implement/reports/f07-modelo-integracao-final.txt`.
   dos 34 positivos divulgados. **118 testes completos passaram**, sem ignorados;
   evidência e limitações em `implement/reports/f07-revisao-preditiva.md`.
 
+Atualização 2026-11-10 (branch `feature/ui-explicacoes-visual`): a avaliação agendada
+(DEC-029, provisória) grava as 5 primeiras da heurística v2 e da fila RF em cada amostra
+avaliada, em listas separadas do nível de ocorrência; explicações e revisão visual na Tela 1
+(spec §11). Estados das tarefas abaixo inalterados.
+
 Atualização 2026-11-08 (branch `feature/f07-priorizacao-preventiva`, DEC-025): ranking
 preventivo por **heurística transparente** (pesos declarados), não pelo modelo
 treinado da DEC-008 — que permanece pendente (T07-01/T07-08, PND-011).

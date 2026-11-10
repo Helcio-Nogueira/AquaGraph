@@ -57,6 +57,14 @@ O painel mostra:
 - Comparação com comportamento de referência (se disponível).
 - Cada ponto com indicação de origem e qualidade.
 
+**Recorte de 2026-11-10 (DEC-028, provisória; branch `feature/ui-explicacoes-visual`):** a
+ficha rápida traz o gráfico "Evolução nas amostras liberadas": vazão do trecho e pressões
+das duas pontas nas últimas 24 amostras até o instante exibido, sem amostra futura
+(`live_monitor.render_history`, `NetworkQueryService.pipe_history`). São valores simulados
+da reprodução, não leituras de sensor; origem e atualidade por ponto (CA-003) continuam
+pendentes. Ao vivo, a ficha muda junto com o mapa. A janela só é relida do banco quando
+mudam o trecho ou a amostra exibida.
+
 ### 5. Histórico de intervenções
 
 - Lista de intervenções realizadas no trecho.
@@ -87,5 +95,5 @@ O painel mostra:
 
 - Edição de cadastro.
 - Simulação a partir do painel de trecho (usa ação "Investigar no simulador").
-- Continuidade “Simular a partir deste instante” está somente especificada em
-  F05/T05-08–12; a navegação detalhada aqui não implementa a Tela 2.
+- A continuidade “Simular intervenção a partir deste instante” pertence a
+  F05/T05-08–12 (implementada na main); a navegação detalhada aqui não implementa a Tela 2.

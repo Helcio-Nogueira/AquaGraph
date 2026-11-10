@@ -41,6 +41,30 @@ abre F03 sem nova escolha; “Voltar ao mapa” preserva trecho e instante.
 Contrato auxiliar: contracts/integracao-mocks.md 1.1. Alertas, sensores SCADA e
 camadas completas do planejamento abaixo continuam pendentes.
 
+### Recorte de 2026-11-10 — Tela 1 ao vivo (DEC-028/029, provisórias)
+
+Branch `feature/tela1-ao-vivo`, integrada em `feature/ui-explicacoes-visual`, que aguarda
+integração pelo PO. Muda dois pontos do recorte acima:
+
+- **Escolha inicial da reprodução:** a `executando` com atividade recente do worker
+  (últimos 30 s); senão `net3-integracao-mocks-v1`; senão nenhuma. Valor já escolhido na
+  sessão prevalece.
+- **Snapshot:** com "Acompanhar ao vivo" ligado (padrão para reprodução `executando`), a
+  tela consulta o cursor a cada ~2 s e recarrega mapa, ficha, detalhe e painéis com a amostra
+  nova, mantendo o trecho selecionado. Desligada, vale o comportamento acima ("Atualizar
+  consulta"). Em nenhum caso a tela avança o relógio ou escreve no banco.
+
+Acrescenta também: selo ao vivo, pausado ou "serviço de reprodução parado?" no cabeçalho;
+faixa "Situações mais críticas · avaliação agendada" com o nível gravado pelo serviço
+(Monitorar < 10 mca, Atenção do operador 10 a 20 mca, Acionar equipe técnica ≥ 20 mca,
+heurística não calibrada) e histórico dos níveis; KPIs do modelo no subtítulo (117
+tubulações, 65,7 km); "Como ler esta tela" e "Glossário" (TUI-01); legenda do mapa por
+modo (TUI-02). O nível agendado não é alerta de sensor (CA-004 continua pendente).
+Arquivos: `implement/src/ui/app.py`, `live_monitor.py`, `risk_panel.py`,
+`schematic_map.py`, `help_texts.py`, `theme.py`; `NetworkQueryService.run_status` e
+`risk_overview`. Evidências: `implement/reports/tela1-ao-vivo.md` e
+`implement/reports/ui-explicacoes-visual.md`.
+
 ### Planejamento completo da consulta por setor
 
 1. **Exibir mapa com visão geral** da cidade/região.
@@ -90,4 +114,4 @@ camadas completas do planejamento abaixo continuam pendentes.
 - Edição de cadastro.
 - Seleção de múltiplos setores simultâneos.
 - Filtros avançados por atributo.
-- Nesta entrega: mapa cartográfico sem CRS validado e implementação da Tela 2.
+- Nesta entrega: mapa cartográfico sem CRS validado. A Tela 2 pertence a F05/F06.

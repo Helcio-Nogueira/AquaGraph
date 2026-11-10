@@ -4,7 +4,7 @@
 |---|---|
 | **Identificador** | F05 |
 | **Nome** | Comparação de Cenários Operacionais e Hipotéticos |
-| **Status** | Especificação Aprovada |
+| **Status** | Especificação Aprovada · Implementada no recorte bomba 10/vazamento hipotético (T05-08 a T05-12, DEC-024 provisória); CA-020 verificado, CA-006 parcial |
 | **Responsável** | Simulação e Análise |
 | **Requisitos Relacionados** | RF-005, RNF-002, RNF-003 |
 
@@ -184,3 +184,28 @@ e [controles](https://usepa.github.io/WNTR/controls.html).
 - Otimização automática e multiobjetivo de manobras de rede.
 - Simulação dinâmica de transientes hidráulicos (golpe de aríete).
 - Controle direto de bombas, válvulas ou qualquer atuador físico.
+
+---
+
+## 9. Atualização de 2026-11-10 (branch `feature/ui-explicacoes-visual`)
+
+Sem mudança na execução pareada, nas tolerâncias nem nas intervenções da DEC-024:
+
+- **Terceira opção:** o rádio "Tipo de intervenção" tem "Manobra de bomba", "Vazamento
+  hipotético no trecho" e "Sensores novos (virtuais)" (F06, DEC-030). A F06 reaproveita
+  `run_scenario` e as verificações de reprodução e pré-origem.
+- **Explicações (TUI-01):** "Como ler esta tela" e "Glossário" no topo; ajudas em origem
+  fixada, tipo de intervenção, bomba, vazão do vazamento, horizonte comparado (0 a 24 h,
+  passo 1 h, dentro das 168 h do modelo), verificações (0,001 e 0,01), referência ×
+  alternativa, ΔP, ΔQ, maiores variações, mapa de ΔP e curvas no horizonte
+  (`implement/src/ui/help_texts.py`). Os números vêm das constantes dos serviços.
+- **Visual (TUI-02):** verificações em chips, com os números num expander; cartões com acento
+  da referência e da alternativa; escala de ΔP vermelho → cinza → azul, com "escala relativa
+  ±X mca" no título do mapa. Após o code review, o mapa recebe o mesmo limite do título.
+- **Tabelas:** maiores variações de pressão e vazão com colunas numéricas (2 casas,
+  vírgula decimal no navegador em pt-BR), para o clique no cabeçalho ordenar por valor.
+- **Ida e volta com a Tela 1 ao vivo (DEC-028):** a origem continua fixa na amostra
+  capturada enquanto a Tela 1 avança (`test_tela1_ao_vivo_ui.py`).
+
+Evidências: `implement/reports/f05-tela2-simulacao.md` (recorte original) e
+`implement/reports/ui-explicacoes-visual.md`.

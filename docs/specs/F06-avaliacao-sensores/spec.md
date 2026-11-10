@@ -4,7 +4,7 @@
 |---|---|
 | **Identificador** | F06 |
 | **Nome** | Avaliação e Planejamento de Pontos Estratégicos de Medição |
-| **Status** | Especificação Aprovada · Implementada no recorte MVP Net3 sintético em 2026-11-10 (branch `feature/f06-sensores-virtuais`, DEC-030 provisória) |
+| **Status** | Especificação Aprovada · Implementada no recorte MVP Net3 sintético em 2026-11-10 (branch `feature/f06-sensores-virtuais`, integrada em `feature/ui-explicacoes-visual`; DEC-030 provisória) |
 | **Responsável** | Simulação e Análise |
 | **Requisitos Relacionados** | RF-006, RNF-003 |
 
@@ -82,3 +82,4 @@ O que ficou implementado, sem alterar as seções acima:
 - **Regras invioláveis (§5):** sensores e limiares não entram na simulação (`test_virtual_sensor_invariance.py`); proximidade não entra no cálculo — o ganho vem só do |Δ| simulado no ponto. Exemplo: as pontas do trecho com vazamento de 10 L/s em 6 h estão entre os maiores ΔP da rede (0,38/0,39 mca), mas saem sem ganho porque não alcançam o limiar assumido de 0,5 mca; com limiar de 0,3 mca teriam ganho. A classificação é consequência do limiar, que aguarda o PO (PND-023); acústica fora do cálculo; limitações e ausências listadas ao lado do mapa.
 - **Arquivos:** `implement/src/services/sensor_evaluation.py`, `implement/src/simulation/scenario_runner.py` (`element_catalog`), `implement/src/ui/sensor_planner.py`, `implement/src/ui/scenario_entry.py`, `implement/src/ui/schematic_map.py` (`sensor_map_figure`). A assinatura do `plan.md` (`evaluate_virtual_sensor(node_id, tipo_sensor, cenario_ids, ...)`) foi adaptada: recebe as hipóteses já simuladas (ver contrato §5.2B).
 - **Pendências:** avaliação em cenários independentes (CA-016, tarefa T06-08 não cadastrada), hipóteses de consumo anômalo, custo/viabilidade, nível de tanques e vazão de bombas como candidatos, ratificação do PO sobre limiares e regra (DEC-030). Evidências em `implement/reports/f06-sensores-virtuais.md`.
+- **Integração (2026-11-10, `feature/ui-explicacoes-visual`):** ajudas e legendas da TUI-01 (hipóteses H1 × H2, limiar do instrumento com o piso, ganho, sem ganho, prioridade, sugestões ponto a ponto), com os valores lidos de `DEFAULT_*_THRESHOLD_*` e `MIN_*_THRESHOLD_*`; revisão visual da TUI-02 (classes de ganho com cores sem colisão com a seleção, "sem ganho" com símbolo vazado, sugestões S1–S5 com badge). No code review, `evaluate_virtual_sensor` passou a avaliar só o ponto pedido (`93d6e2f`), sem mudar regra nem resultado. Evidências em `implement/reports/ui-explicacoes-visual.md`.

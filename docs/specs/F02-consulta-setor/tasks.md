@@ -35,6 +35,13 @@ referentes ao escopo integral. Consulte [testing.md](../../testing.md),
 | T02-08 | Mapa esquemático e ficha rápida selecionáveis — implementado no recorte Net3 | Interface/Dados | PND-019, DEC-022 | `implement/src/ui/schematic_map.py`, `implement/src/ui/app.py`, `implement/src/adapters/net3_inventory.py` | 117 Pipes selecionáveis; traçado preserva vértices; uma seleção mapa/lista, destaque e ficha coerentes; ausência de leitura explícita; sem fundo cartográfico | **Concluída no recorte** | AppTest local; inspeção física no navegador pendente. |
 | T02-09 | Validar seleção e snapshot compartilhado — validação local AppTest | Validação | T02-08 | `implement/tests/test_schematic_map.py`, `implement/tests/test_mock_integration.py` | Duas seleções, mapa/lista equivalentes, mesma amostra durante navegação/avanço do worker; atualização só consulta; fixture incompleto mantém geometria/seleção; eventos do mapa simulados pelo protocolo Plotly, sem alegar clique de navegador | **Concluída no recorte** | AppTest local; inspeção física no navegador pendente. |
 
+Atualização 2026-11-10 (branch `feature/ui-explicacoes-visual`, DEC-028/029 provisórias):
+a Tela 1 acompanha a reprodução ao vivo e mostra o nível da avaliação agendada no
+cabeçalho e na faixa "Situações mais críticas" (`test_tela1_ao_vivo_ui.py`). Isso amplia
+T02-05 (indicadores) e T02-08/09 (mesmo snapshot, agora seguindo o cursor com a chave
+ligada), sem mudar os estados abaixo. O nível agendado não é alerta de sensor: T02-03 e
+CA-004 continuam pendentes.
+
 T02-08/09 delimitam a fatia implementada. T02-04 tem cobertura parcial por mapa
 esquemático; mapa cartográfico e camadas/alertas/sensores completos permanecem
 pendentes. T02-07/CA-001 completo não é considerado aprovado por esses testes.
