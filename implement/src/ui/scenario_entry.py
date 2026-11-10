@@ -245,7 +245,7 @@ def render_result(result: dict, layout: dict, nodes: dict):
         figure.add_trace(go.Scatter(x=labels, y=flow["ref"], name="Q referência", line={"color": theme.PIPE, "width": 2}))
         figure.add_trace(go.Scatter(x=labels, y=flow["alt"], name="Q alternativa", line={"color": theme.SELECTED, "width": 2, "dash": "dash"}))
         theme.chart_layout(figure, 280, margin={"l": 10, "r": 10, "t": 10, "b": 10}, legend={"orientation": "h", "y": 1.12},
-                           yaxis={"title": {"text": "L/s"}}, xaxis={"nticks": 7, "tickangle": 0})
+                           yaxis={"title": {"text": "L/s"}}, xaxis={"nticks": 4, "tickangle": 0})
         st.plotly_chart(figure, width="stretch", key="flow-series", config={"displayModeBar": False})
         st.caption(help_texts.CURVES)
     exclusive = deltas["only_alternative"]

@@ -205,7 +205,7 @@ def render_curves(hypotheses: dict, rows: list[dict]):
     figure.add_trace(go.Scatter(x=labels, y=second, name=hypotheses["hypotheses"][1]["label"],
                                 line={"color": theme.SELECTED, "width": 2, "dash": "dash"}))
     theme.chart_layout(figure, 260, margin={"l": 10, "r": 10, "t": 10, "b": 10}, legend={"orientation": "h", "y": 1.15},
-                       yaxis={"title": {"text": unit}}, xaxis={"nticks": 7, "tickangle": 0})
+                       yaxis={"title": {"text": unit}}, xaxis={"nticks": 4, "tickangle": 0})
     st.plotly_chart(figure, width="stretch", key="sensor-series", config={"displayModeBar": False})
 
 
