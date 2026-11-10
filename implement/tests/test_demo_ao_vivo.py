@@ -28,6 +28,15 @@ class LauncherTests(unittest.TestCase):
     def test_id_padrao_novo_por_execucao(self):
         self.assertEqual(launcher().default_replay_id(datetime(2026, 11, 10, 14, 30, 5)), "net3-ao-vivo-20261110-143005")
 
+    def test_aviso_da_avaliacao_nao_contradiz_o_nivel(self):
+        module = launcher()
+        base = {"sample_index": 3, "simulated_at": "2026-11-01T03:00:00+00:00", "level_label": "Monitorar"}
+        for drop, expected in ((9.996, "nó 50 · queda 9.99 mca"), (0.0, "nó 50 · sem queda abaixo da média")):
+            output = io.StringIO()
+            with self.subTest(drop=drop), contextlib.redirect_stdout(output):
+                module.print_assessment({**base, "pressure_point": {"node_id": "50", "drop_mca": drop}}, {})
+            self.assertIn(expected, output.getvalue())
+
     def test_argumentos_invalidos_recusados_antes_do_banco(self):
         for argv in (["--segundos-por-hora", "45"], ["--iteracoes", "0"]):
             module = launcher()

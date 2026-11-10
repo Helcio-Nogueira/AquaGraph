@@ -19,7 +19,7 @@ from src.replay.postgres import ReplayReader, ReplayWorker
 from src.replay.service import serve
 from src.services.integration_service import import_complementary, prepare_complementary
 from src.services.network_query import NetworkQueryService
-from src.services.risk_monitor import RiskMonitor
+from src.services.risk_monitor import RiskMonitor, truncated
 
 PREPARED = ROOT / "data/prepared/net3/reference-v1"
 UI_COMMAND = (r".\.venv\Scripts\python.exe -m streamlit run implement/src/ui/app.py --server.headless=true "
@@ -32,8 +32,10 @@ def default_replay_id(now: datetime | None = None) -> str:
 
 
 def print_assessment(payload: dict, _result: dict) -> None:
-    point = payload["pressure_point"]
-    where = f" · nó {point['node_id']} · queda {point['drop_mca']:.1f} mca" if point.get("drop_mca") is not None else ""
+    point, drop = payload["pressure_point"], payload["pressure_point"].get("drop_mca")
+    # Truncado em 2 casas, como o motivo gravado: 9,996 aparece 9,99 (monitorar), nunca "10,0".
+    where = "" if drop is None else (f" · nó {point['node_id']} · " +
+                                     ("sem queda abaixo da média" if drop <= 0 else f"queda {truncated(drop):.2f} mca"))
     print(f"[avaliação] amostra {payload['sample_index']} · {payload['simulated_at']} · {payload['level_label']}{where}",
           flush=True)
 

@@ -17,7 +17,8 @@ from src.persistence.migrations import MIGRATIONS
 from src.replay.importer import import_preparation
 from src.replay.postgres import ReplayReader, ReplayScheduler, ReplayWorker
 from src.replay.service import serve
-from src.services.risk_monitor import RiskMonitor
+from src.services.network_query import NetworkQueryService
+from src.services.risk_monitor import RiskMonitor, check_dataset
 
 
 def bootstrap() -> dict:
@@ -105,7 +106,14 @@ def main():
         result = ReplayWorker().work_once(args.replay_id)
     else:
         stop = threading.Event()
-        monitor = RiskMonitor(args.replay_id,args.dataset_id) if args.assess_risks else None
+        monitor = None
+        if args.assess_risks:
+            if args.dataset_id is not None:
+                try:  # ID digitado errado gravaria listas preventivas sem cadastro: recusar antes do serviço
+                    check_dataset(NetworkQueryService(),args.replay_id,args.dataset_id)
+                except ValueError as error:
+                    parser.error(str(error))
+            monitor = RiskMonitor(args.replay_id,args.dataset_id)
         try:
             result = serve(stop=stop,iterations=args.iterations,replay_id=args.replay_id,risk_monitor=monitor)
         except KeyboardInterrupt:

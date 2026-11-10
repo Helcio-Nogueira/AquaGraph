@@ -6,6 +6,7 @@ de apresentação; nenhum limiar ou regra de risco é calculado na interface.
 """
 import streamlit as st
 
+from src.services.risk_monitor import truncated
 from src.ui import theme
 
 # Mapeamento de apresentação (cor semântica por nível gravado), não regra de risco.
@@ -21,8 +22,11 @@ def _style(level: str | None) -> str:
 def _operational_rows(point: dict) -> list[tuple[str, str, str, str]]:
     if point.get("node_id") is None:
         return []
+    drop = point.get("drop_mca")
+    # Truncado em 2 casas (como o motivo gravado): o número exibido não cruza o limiar do nível.
     rows = [("Nó " + point["node_id"],
-             f"queda {theme.number(point.get('drop_mca'), 1)} mca · atual {theme.number(point.get('pressure_mca'), 1)} · "
+             ("sem queda abaixo da média" if not drop else f"queda {theme.number(truncated(drop), 2)} mca") +
+             f" · atual {theme.number(point.get('pressure_mca'), 1)} · "
              f"média {theme.number(point.get('mean_pressure_mca'), 1)} mca ({point.get('released_samples', '—')} amostras)",
              "maior queda", "warn")]
     if point.get("search_km") is not None:

@@ -12,19 +12,24 @@ from unittest.mock import Mock, patch
 
 from src.replay.service import serve
 from src.services import risk_monitor
-from src.services.risk_monitor import RiskMonitor, assess, level_for
+from src.services.risk_monitor import RiskMonitor, assess, check_dataset, level_for, truncated
 
 NODES = "ABCDEFGH"
 # Cadeia sintética A-B-...-H com 7 trechos.
 LAYOUT = {f"P{i}": {"start_node_id": NODES[i - 1], "end_node_id": NODES[i]} for i in range(1, 8)}
 LENGTHS = {pipe: 100.0 for pipe in LAYOUT}
+# Cadastro sintético mínimo e visível para os trechos da cadeia (fixture, não mock versionado).
+ASSETS = [{"kind": "atributos", "record_id": "a-" + pipe, "trecho_id": pipe, "sem_vinculo": False, "conflito": False,
+           "data": {"material": "PVC", "material_origem": "cadastro", "qualidade_cadastro": "completo",
+                    "ano_instalacao": 2006, "idade_anos": 20,
+                    "modelo_hidraulico": {"diametro_mm": 200.0, "extensao_m": 100.0}}} for pipe in LAYOUT]
 
 
-def fixture_snapshot(drop: float, *, samples: int = 6, node: str = "B", index: int = 5) -> dict:
+def fixture_snapshot(drop: float, *, samples: int = 6, node: str = "B", index: int = 5, records=None) -> dict:
     """Junções a 50 mca de média; `node` fica `drop` mca abaixo dela no instante exibido."""
     return {"status": {"state": "executando", "cursor": index},
             "sample": {"sample_index": index, "simulated_at": "2026-11-01T05:00:00+00:00", "network_sha256": "f" * 64},
-            "records": [], "links": [],
+            "records": deepcopy(ASSETS) if records is None else records, "links": [],
             "nodes": [{"node_id": n, "node_type": "Junction", "pressure_mca": 50.0 - (drop if n == node else 0.0)}
                       for n in NODES],
             "pressure_stats": [{"node_id": n, "node_type": "Junction", "mean_pressure_mca": 50.0, "samples": samples}
@@ -71,7 +76,8 @@ class RiskAssessmentTests(unittest.TestCase):
         self.assertEqual((point["node_id"], point["pressure_mca"], point["mean_pressure_mca"]), ("D", 28.0, 50.0))
         self.assertEqual(point["candidate_pipes"], ["P3", "P4"])
         self.assertEqual(point["method"], "desvio_media_amostras_liberadas")
-        self.assertIn("nó D, 22,0 mca abaixo da média das 6 amostras liberadas", payload["reason"])
+        self.assertIn("nó D, 22,00 mca abaixo da média das 6 amostras liberadas (igual ou acima de 20 mca)",
+                      payload["reason"])
         self.assertIn("não é vazamento confirmado", payload["recommendation"])
         priorities = payload["priorities_f07"]
         self.assertEqual(priorities["status"], "disponivel")
@@ -101,6 +107,31 @@ class RiskAssessmentTests(unittest.TestCase):
         self.assertTrue(experiment["model_id"].startswith("f07-random-forest-sintetico-v1"))
         self.assertFalse(experiment["calibrated"])
         self.assertEqual(len(experiment["items"]), 5)
+
+    def test_dataset_sem_cadastro_visivel_nao_grava_listas_preventivas(self):
+        conflicting = [{**record, "conflito": True} for record in ASSETS]
+        for records in ([], conflicting):
+            with self.subTest(records=len(records)):
+                payload = assess(fixture_snapshot(12.0, records=records), LAYOUT, LENGTHS, "dataset-digitado-errado",
+                                 experiment=fake_ranking)
+                self.assertEqual(payload["level"], "atencao")
+                for section in ("priorities_f07", "experiment_rf"):
+                    self.assertEqual(payload[section]["status"], "indisponivel")
+                    self.assertIn("Sem registros cadastrais visíveis do dataset dataset-digitado-errado",
+                                  payload[section]["reason"])
+                    self.assertNotIn("items", payload[section])
+
+    def test_texto_da_queda_nao_contradiz_o_nivel(self):
+        self.assertEqual(truncated(9.996), 9.99)
+        payload = assess(fixture_snapshot(9.996), LAYOUT, LENGTHS, "dataset-fixture", experiment=fake_ranking)
+        self.assertEqual(payload["level"], "monitorar")
+        self.assertIn("nó B, 9,99 mca abaixo da média das 6 amostras liberadas (abaixo de 10 mca)", payload["reason"])
+        payload = assess(fixture_snapshot(19.999), LAYOUT, LENGTHS, "dataset-fixture", experiment=fake_ranking)
+        self.assertIn("19,99 mca abaixo da média das 6 amostras liberadas (entre 10 e 20 mca)", payload["reason"])
+        payload = assess(fixture_snapshot(0.0), LAYOUT, LENGTHS, "dataset-fixture", experiment=fake_ranking)
+        self.assertEqual(payload["level"], "monitorar")
+        self.assertIn("Nenhuma junção abaixo da média das 6 amostras liberadas", payload["reason"])
+        self.assertNotIn("0,00 mca abaixo", payload["reason"])
 
     def test_sem_base_de_comparacao_ou_dataset_fica_indisponivel(self):
         payload = assess(fixture_snapshot(30.0, samples=1, index=0), LAYOUT, LENGTHS, None, experiment=fake_ranking)
@@ -182,6 +213,13 @@ class RiskMonitorTests(unittest.TestCase):
             self.assertEqual(monitor.run_once(), {"pending": 1, "recorded": 1, "already_present": 0, "failed": 0})
         self.assertEqual([row[1] for row in writer.recorded], [3])
         self.assertEqual(monitor.failures, {})
+
+    def test_dataset_explicito_precisa_estar_visivel(self):
+        query = FakeQuery([])
+        self.assertEqual(check_dataset(query, "replay-fixture", "dataset-fixture"), "dataset-fixture")
+        with self.assertRaisesRegex(ValueError, "não está visível na reprodução replay-fixture. Visíveis: dataset-fixture"):
+            check_dataset(query, "replay-fixture", "dataset-digitado-errado")
+        self.assertEqual(RiskMonitor("replay-fixture", query=query, writer=FakeWriter()).batch_size, 1)
 
     def test_parametros_invalidos(self):
         for kwargs in ({"batch_size": 0}, {"max_attempts": 0}, {"batch_size": True}):

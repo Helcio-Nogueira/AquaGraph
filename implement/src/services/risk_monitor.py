@@ -16,6 +16,7 @@ futura, não avança o relógio e não executa simulação hidráulica.
 """
 
 import logging
+import math
 
 from src.replay.postgres import ReplayWorker
 from src.services import priority_service
@@ -70,8 +71,14 @@ def level_for(drop_mca: float) -> str:
     return "monitorar"
 
 
-def _number(value: float) -> str:
-    return f"{value:.1f}".replace(".", ",")
+def truncated(value: float, digits: int = 2) -> float:
+    """Trunca (não arredonda): o valor exibido nunca cruza o limiar do nível, p.ex. 9,996 vira 9,99."""
+    factor = 10 ** digits
+    return math.floor(value * factor) / factor
+
+
+def _number(value: float, digits: int = 2) -> str:
+    return f"{value:.{digits}f}".replace(".", ",")
 
 
 def _describe(error: Exception) -> str:
@@ -79,16 +86,34 @@ def _describe(error: Exception) -> str:
 
 
 def _reason(level: str, attention: dict, drop: float) -> str:
-    band = {"monitorar": f"abaixo de {_number(ATTENTION_MCA)} mca",
-            "atencao": f"entre {_number(ATTENTION_MCA)} e {_number(TEAM_MCA)} mca",
-            "acionar_equipe": f"igual ou acima de {_number(TEAM_MCA)} mca"}[level]
-    return (f"Maior queda de pressão: nó {attention['node_id']}, {_number(drop)} mca abaixo da média das "
-            f"{attention['released_samples']} amostras liberadas ({band}).")
+    samples = attention["released_samples"]
+    if drop <= 0:
+        return (f"Nenhuma junção abaixo da média das {samples} amostras liberadas (menor diferença: nó "
+                f"{attention['node_id']}, {_number(truncated(attention['deviation_mca']))} mca acima da média).")
+    band = {"monitorar": f"abaixo de {_number(ATTENTION_MCA, 0)} mca",
+            "atencao": f"entre {_number(ATTENTION_MCA, 0)} e {_number(TEAM_MCA, 0)} mca",
+            "acionar_equipe": f"igual ou acima de {_number(TEAM_MCA, 0)} mca"}[level]
+    return (f"Maior queda de pressão: nó {attention['node_id']}, {_number(truncated(drop))} mca abaixo da média das "
+            f"{samples} amostras liberadas ({band}).")
+
+
+def _cadastre_gap(snapshot: dict, dataset_id: str | None) -> str | None:
+    """Motivo para não calcular listas preventivas: sem dataset ou sem cadastro visível até a amostra."""
+    if dataset_id is None:
+        return "Sem dataset complementar visível nesta reprodução."
+    visible = sum(1 for r in snapshot.get("records") or []
+                  if r["kind"] == "atributos" and not r["sem_vinculo"] and not r["conflito"])
+    if not visible:
+        # Evita gravar, de forma permanente, ranking de 117 trechos sem cadastro (p.ex. ID digitado errado).
+        return (f"Sem registros cadastrais visíveis do dataset {dataset_id} até esta amostra (ID inexistente ou "
+                "cadastro ainda não disponível); a lista preventiva não é calculada sem cadastro.")
+    return None
 
 
 def _priorities(snapshot: dict, layout: dict, dataset_id: str | None) -> dict:
-    if dataset_id is None:
-        return {"status": "indisponivel", "label": F07_LABEL, "reason": "Sem dataset complementar visível nesta reprodução."}
+    gap = _cadastre_gap(snapshot, dataset_id)
+    if gap:
+        return {"status": "indisponivel", "label": F07_LABEL, "reason": gap}
     try:
         evaluations = priority_service.prioritize(snapshot, layout, dataset_id)
     except Exception as error:  # lista complementar: falha não impede registrar o nível operacional
@@ -102,8 +127,9 @@ def _priorities(snapshot: dict, layout: dict, dataset_id: str | None) -> dict:
 
 
 def _experiment(snapshot: dict, layout: dict, dataset_id: str | None, experiment) -> dict:
-    if dataset_id is None:
-        return {"status": "indisponivel", "label": RF_LABEL, "reason": "Sem dataset complementar visível nesta reprodução."}
+    gap = _cadastre_gap(snapshot, dataset_id)
+    if gap:
+        return {"status": "indisponivel", "label": RF_LABEL, "reason": gap}
     try:
         ranked = experiment(snapshot, layout)
         items = [{"position": position, "pipe_id": row["pipe_id"], "raw_score": row["raw_score"],
@@ -145,11 +171,25 @@ def assess(snapshot: dict, layout: dict, lengths_m: dict | None = None, dataset_
     }
 
 
+def check_dataset(query, replay_id: str, dataset_id: str) -> str:
+    """Recusa dataset explícito que não está visível na reprodução (p.ex. erro de digitação)."""
+    visible = query.datasets(replay_id)
+    if dataset_id not in visible:
+        raise ValueError(f"Dataset {dataset_id} não está visível na reprodução {replay_id}. Visíveis: "
+                         + (", ".join(visible) or "nenhum (a reprodução já liberou alguma amostra?)"))
+    return dataset_id
+
+
 class RiskMonitor:
-    """Processa, por ciclo, um lote pequeno de amostras liberadas ainda sem avaliação."""
+    """Processa, por ciclo, um lote pequeno de amostras liberadas ainda sem avaliação.
+
+    Lote padrão de 1 amostra: cada avaliação leva cerca de 0,5 a 1 s no banco de
+    desenvolvimento e roda no mesmo laço do serviço; com 30 s por hora simulada há
+    uma amostra nova a cada 30 s, então o lote 1 acompanha sem atrasar a liberação.
+    """
 
     def __init__(self, replay_id: str, dataset_id: str | None = None, *, query=None, writer=None,
-                 batch_size: int = 2, max_attempts: int = 3, experiment=rank_experiment, on_recorded=None):
+                 batch_size: int = 1, max_attempts: int = 3, experiment=rank_experiment, on_recorded=None):
         if not isinstance(replay_id, str) or not replay_id.strip():
             raise ValueError("ID de reprodução obrigatório")
         if type(batch_size) is not int or batch_size < 1 or type(max_attempts) is not int or max_attempts < 1:

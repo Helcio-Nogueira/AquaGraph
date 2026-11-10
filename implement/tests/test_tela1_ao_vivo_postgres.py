@@ -20,7 +20,7 @@ from src.replay.postgres import ReplayReader, ReplayWorker
 from src.replay.service import serve
 from src.services.integration_service import import_complementary, prepare_complementary
 from src.services.network_query import NetworkQueryService
-from src.services.risk_monitor import MODEL_ID, RiskMonitor, assess
+from src.services.risk_monitor import MODEL_ID, RiskMonitor, assess, check_dataset
 
 ROOT = Path(__file__).resolve().parents[1]
 PREPARED = ROOT / "data/prepared/net3/reference-v1"
@@ -183,6 +183,27 @@ class LiveReplayPostgresTests(unittest.TestCase):
         self.assertEqual(self.reader.status(ident)["cursor"], 2)
         self.assertEqual(self.count(ident), 0)
         self.assertEqual(self.query.risk_pending(ident, 10), [0, 1, 2])
+
+    def test_dataset_inexistente_recusado_no_cli_e_sem_listas_preventivas_na_avaliacao(self):
+        import subprocess
+        import sys
+        ident = self.new(30)
+        self.released(ident, 30)
+        self.assertEqual(check_dataset(self.query, ident, self.dataset_id), self.dataset_id)
+        wrong = "mock-" + "0" * 64
+        process = subprocess.run([sys.executable, "-B", "tools/replay_db.py", "serve", "--replay-id", ident,
+                                  "--avaliar-riscos", "--dataset-id", wrong, "--iterations", "1"], cwd=ROOT,
+                                 capture_output=True, text=True, encoding="utf-8", env={**os.environ, "PYTHONIOENCODING": "utf-8"})
+        self.assertEqual(process.returncode, 2, process.stderr)
+        self.assertIn("não está visível na reprodução " + ident, process.stderr)
+        self.assertEqual(self.count(ident), 0)  # recusado antes do serviço
+        # Pela API, o mesmo ID errado não grava listas preventivas sem cadastro.
+        summary = RiskMonitor(ident, wrong, batch_size=2).run_once()
+        self.assertEqual(summary["recorded"], 2)
+        for row in self.query.risk_assessments(ident):
+            for section in ("priorities_f07", "experiment_rf"):
+                self.assertEqual(row["payload"][section]["status"], "indisponivel")
+                self.assertIn("Sem registros cadastrais visíveis", row["payload"][section]["reason"])
 
     def test_serie_net3_completa_avaliada_sem_falhas_e_distribuicao_dos_niveis(self):
         ident = self.new(60)
