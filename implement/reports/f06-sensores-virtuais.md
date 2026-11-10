@@ -54,8 +54,10 @@ H1 sem evento × H2 vazamento de 10 L/s no trecho 101, horizonte 6 h
   0,4679, prioridade média (o ganho depende da hipótese, não só do lugar).
 - Sugestões (10 L/s): S1 vazão 101 (5,009 L/s), S2 vazão 20 (3,732), S3 vazão
   133 (3,732), S4 vazão 131 (3,703), S5 vazão 129 (3,667); 21 de 209 pontos da
-  rede superam o limiar — nenhum de pressão: os tanques fixam a carga e um
-  vazamento de 10 L/s em 6 h altera pouco a pressão na Net3.
+  rede superam o limiar — nenhum de pressão: com 10 L/s em 6 h a maior
+  variação de pressão na rede é 0,392 mca (nó 101), abaixo do limiar de
+  0,5 mca. Só os reservatórios (River, Lake) têm carga fixa; o nível dos tanques
+  evolui com o balanço de vazões (ver correções da revisão).
 - Discriminação 101 × 177 (10 L/s, 6 h): nó 60 |Δ| 0,002739 mca (sem ganho);
   vazão 177 |Δ| 6,432281 L/s (ganho 1,0); sugestões 175/177/173 empatadas
   (mesmo caminho — redundância declarada).
@@ -112,12 +114,66 @@ FAILED (errors=3)
   timeouts vêm do ambiente compartilhado, não da F06; precisam de nova
   execução com o banco sem concorrência (ou limpeza das reproduções de teste).
 
+## Correções da revisão (2026-11-10, commit `fix(f06)`)
+
+Revisão independente aprovou com ressalvas; corrigido nesta branch:
+
+1. **Piso do limiar (CA-008).** O serviço aceitava qualquer limiar > 0: com
+   0,01 mca, 83 junções com |ΔP| < 0,2 mca saíam “com ganho” (80 de prioridade
+   alta; nó 15 com 0,0472 mca — conferido). O teste antigo aceitava 0,001 mca,
+   na ordem do ruído de convergência da F05 (até 1e-2). Agora o serviço recusa
+   pressão < 0,2 mca e vazão < 0,1 L/s; a tela usa o mesmo mínimo
+   (`MIN_PRESSURE_THRESHOLD_MCA` / `MIN_FLOW_THRESHOLD_LS`). Testes:
+   `test_limiar_abaixo_do_piso_e_recusado` e `test_limiar_configuravel_muda_so_a_classificacao`
+   (nó 10: sem ganho com 0,5 mca, com ganho com 0,3 mca; nó 60 sem ganho até no piso).
+2. **Tanque não tem carga fixa.** O contexto só diz “carga fixa no modelo” para
+   reservatório; para tanque: “o nível do tanque evolui com o balanço de vazões
+   e amortece variações de pressão nas vizinhanças”. Teste
+   `test_contexto_de_tanque_nao_e_carga_fixa`: origem 5, trecho 177, 30 L/s,
+   24 h — nó 20 (junto ao tanque 3) varia 0,8582 mca e sai com ganho, sem
+   “carga fixa” no texto. A frase “os tanques fixam a carga” deste relatório
+   foi corrigida.
+3. **Metade do trecho dividido.** “Montante/jusante” só vale quando a vazão vai
+   do nó inicial ao final; o texto agora diz “metade ligada ao nó inicial do
+   INP (ID original)”. Observação fora do recorte F06: a legenda e um
+   comentário da F05 (`scenario_entry.py`, `scenario_runner.py`) ainda dizem
+   “metade de montante”.
+4. **Invariância não tautológica.** `test_series_sao_as_de_run_scenario_sem_sensores`
+   compara as séries avaliadas com as de `run_scenario` chamado diretamente
+   (detecção e discriminação), igualdade exata.
+5. **Proximidade (spec §8).** As pontas do trecho (0,38/0,39 mca) estão entre os
+   maiores ΔP da rede; saem sem ganho só pelo limiar de 0,5 mca. A spec agora
+   diz isso.
+6. **Documentos.** RF-006/RF-011 (`docs/requirements.md`), status da F06
+   (`docs/specs/README.md`), PND-023 (`docs/pendencias.md`, próximo número livre:
+   PND-020..022 existem em `origin/feature/mvp-aquagraph`) e N-010 em
+   `mocks/README.md`.
+7. **UI.** Novo AppTest `test_discriminacao_e_volta_a_pendente_ao_mudar_hipoteses`:
+   discriminação 101 × 177 (2 execuções pareadas, 4 simulações), volta a
+   pendente ao trocar outro trecho (177 → 113), horizonte (6 → 3 h) e modalidade.
+   A revisão e o resultado mostram o custo de cada modalidade. A referência
+   repetida na discriminação foi mantida: serve de conferência cruzada e custa
+   ~0,2 s (DEC-030).
+
+Testes após as correções (sem a suíte completa, por orientação da coordenação):
+
+```text
+PYTHONPATH=implement ./.venv/Scripts/python.exe -B -m unittest discover -s implement/tests -p "test_sensor_no_gain.py" -v
+Ran 14 tests in 14.471s — OK
+... -p "test_virtual_sensor_invariance.py" -v
+Ran 5 tests in 11.701s — OK
+AQUAGRAPH_POSTGRES_TESTS=1 ... -p "test_sensor_planner_app.py" -v
+Ran 2 tests in 143.720s — OK
+AQUAGRAPH_POSTGRES_TESTS=1 ... -p "test_scenario_from_monitoring.py" -v
+Ran 13 tests in 118.133s — OK
+```
+
 ## Limitações
 
 - Hipóteses: só vazamento (demanda fixa, demand-driven) e “sem evento”;
   consumo anômalo, manobras e ruptura não são hipóteses desta avaliação.
-- Limiares assumidos (não medidos); CA-008 cita 0,2 mca, o padrão é 0,5 mca
-  (plan.md) — ratificação do PO pendente (DEC-030).
+- Limiares assumidos (não medidos); CA-008 cita 0,2 mca (agora o piso), o padrão
+  é 0,5 mca (plan.md) — ratificação do PO pendente (DEC-030, PND-023).
 - Sugestões ponto a ponto, sem otimização combinatória; ganhos não se somam.
 - CA-016 parcial: escolha e avaliação usam as mesmas hipóteses; T06-08 não
   cadastrada.

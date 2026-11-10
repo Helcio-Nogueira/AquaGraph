@@ -38,6 +38,7 @@ Este registro mapeia formalmente todas as incertezas, decisões dependentes de a
 | **PND-017** | Esquema de referência completa versus amostras liberadas | **Alto:** evita acesso a dados futuros pelos detectores | Dados e Integração / Simulação | Definir tabelas/consultas restritas, cursor, idempotência e política de reinício | **Backend validado; extensão complementar em revisão — schema 3 e consulta UI restrita; DEC-019/021** |
 | **PND-018** | Configuração do relógio de demonstração | **Médio:** define relação entre tempo real, simulado e frequência de consulta | Especificação e Produto | Aprovar passo, frequência, aceleração, pausa, retomada e fim da série | **RESOLVIDA quanto à configuração — DEC-017; consulta visual implementada, controles visuais do relógio pendentes** |
 | **PND-019** | Gerador e dataset de mock data complementar | **Médio:** evita dados sintéticos incoerentes ou mutáveis | Dados e Integração / Validação | Definir regras, faixas, semente, versão e data de referência | **Gerador/dataset aprovados e versionados; integração complementar F01/PostgreSQL/UI implementada/em revisão — DEC-020/021** |
+| **PND-023** | Limiar do instrumento e regra de ganho dos sensores virtuais (F06) | **Médio:** define quando um ponto sai `sem_ganho`; com 0,5 mca, ΔP entre 0,2 e 0,5 mca também é tratado como sem ganho | Helcio Nogueira | Ratificar limiar padrão de pressão 0,5 mca (plan.md) ou 0,2 mca (CA-008), vazão 1,0 L/s, pisos 0,2 mca / 0,1 L/s, saturação em 5 × o limiar e cortes de prioridade 0,4/0,6 | **Aberta — DEC-030 provisória; não bloqueia a F06 implementada** |
 
 ---
 
@@ -137,6 +138,12 @@ encerra PND-011 para uso operacional**. Evidência em
 - **Referências desta etapa histórica:** DEC-019, contracts/replay-temporal.md (adendo 1.1), implement/data/environment/replay-postgres-validation-schema-v2.json e implement/reports/replay-postgres-schema-v2-tests.log. Estado vigente: integração complementar schema 3 descrita abaixo.
 - **Revisão:** A implementação desta pendência está tecnicamente atendida no desenvolvimento local; aguarda revisão e integração antes do encerramento formal pela coordenação.
 - **Fora da evidência:** Integração visual das telas, serviço automático/implantação externa, telemetria real e execução de análises F07/F10. A reprodução de prova foi pausada e o serviço de prova encerrado.
+
+### PND-023: Limiar e regra de ganho dos sensores virtuais (F06) — aberta em 2026-11-10
+
+- **Origem:** DEC-030 (provisória), branch `feature/f06-sensores-virtuais`. O `plan.md` F06 fixa 0,5 mca como limiar padrão; o CA-008 chama de desprezível ΔP < 0,2 mca.
+- **Implementado:** padrão 0,5 mca / 1,0 L/s, configurável na Tela 2 com piso de 0,2 mca e 0,1 L/s (abaixo disso o Δ se confunde com o ruído de convergência da execução pareada); ganho `min(1, |Δ|/(5·L))`; prioridade alta ≥ 0,6 e média ≥ 0,4.
+- **Decisão do PO:** confirmar ou trocar o padrão de pressão (0,5 ou 0,2 mca), a vazão padrão, os pisos, a saturação em 5 × o limiar e os cortes de prioridade. Nenhum desses valores foi medido em instrumento real.
 
 ### PND-019: Mocks complementares (histórico da entrega do gerador/dataset)
 
