@@ -33,25 +33,29 @@ Todas as decisões, modelos e tarefas do projeto estão documentados e versionad
 ├── AGENTS.md                    # Regras fundamentais, limites operacionais e formato de entrega
 ├── agents/                      # Definição dos 5 papéis de responsabilidade e fluxos
 │   └── README.md
-├── contracts/                   # Esquemas e contratos JSON de todas as 13 entidades de domínio
+├── contracts/                   # README: 13 entidades de domínio; replay-temporal, integracao-mocks e f07-treinamento
 │   └── README.md
 ├── mocks/                       # Catálogo; dataset complementar aprovado na feature PND-019
 │   └── README.md
 ├── requirements.txt             # Snapshot pinado do ambiente local, incluindo Streamlit
 ├── implement/                   # Código, testes, ferramentas e evidências locais
-│   ├── src/                     # Domínio, persistência, preparação hidráulica e replay
+│   ├── src/                     # Domínio, persistência (migrações 001–005), replay, simulação, serviços e UI
+│   │   ├── services/            # Consulta, ponto de atenção, avaliação agendada (risk_monitor), F05, F06, F07
+│   │   └── ui/                  # Streamlit: app, live_monitor, risk_panel, scenario_entry, sensor_planner, help_texts, theme
 │   ├── tests/
-│   ├── tools/
-│   ├── data/                    # Net3, séries preparadas e manifestos sanitizados
+│   ├── tools/                   # replay_db.py, demo_ao_vivo.py, prepare_integration_demo.py, postgres_dev.ps1
+│   ├── data/                    # Net3, séries preparadas, modelos F07 sintéticos e manifestos sanitizados
 │   └── reports/                 # Relatórios de entrega e logs versionados
 └── docs/
     ├── produto.md               # Problema, público-alvo, proposta de valor e regras invioláveis
     ├── arquitetura.md           # Monólito modular em camadas, matriz de componentes e segurança
     ├── dados.md                 # Dicionário de entidades e as 4 dimensões (Origem, Disponibilidade, etc.)
-    ├── validacao.md             # Estratégia de testes, matriz de rastreabilidade e critérios canônicos (CA-001 a CA-010)
+    ├── validacao.md             # Estratégia de testes, matriz de rastreabilidade e critérios canônicos (CA-001 a CA-022)
+    ├── testing.md               # Testes existentes, comandos, PostgreSQL opt-in e limites das evidências
     ├── decisoes.md              # Registro formal de decisões técnicas (ADRs) aceitas, propostas e pendentes
     ├── pendencias.md            # Registro detalhado de questões abertas e impactos
     ├── roadmap.md               # Sequência das Etapas A (MVP), B (WNTR) e C (Dados Reais)
+    ├── plano-feedback-po-2026-11-10.md  # Pedidos do PO de 10/11/2026 e o que foi entregue
     ├── coordenacao-agentes.md   # Coordenação de tarefas, isolamento e consumo
     ├── implantacao.md           # Operação local verificada e implantação externa planejada
     ├── requirements.md          # Registro formal de requisitos funcionais (RF) e não-funcionais (RNF)
@@ -88,7 +92,81 @@ para a VPS. Não substitui a preparação do PostgreSQL nem a validação do amb
 
 ---
 
-## 4. Estado verificado em 2026-11-07
+## 4. Estado em 2026-11-10
+
+O que o MVP faz hoje, sobre a rede Net3 simulada (WNTR/EPANET 2.2) e o cadastro mock,
+no PostgreSQL local de desenvolvimento. É demonstração: nada aqui é telemetria real nem
+validação operacional.
+
+**Na `main` (`9e54a84`):** Tela 1 com mapa esquemático, ficha e detalhe no mesmo
+instante, ponto de atenção descritivo (DEC-023), ranking preventivo F07 por heurística v2
+(DEC-025) e fila RF experimental treinada só com dados sintéticos (DEC-026/027); Tela 2
+com manobra de bomba e vazamento hipotético (F05, DEC-024). Registro de 118 testes
+aprovados com PostgreSQL em 10/11/2026.
+
+**Na branch `feature/ui-explicacoes-visual`** (aguarda integração pelo PO), a partir do
+feedback de 10/11/2026 ([plano e resultado](docs/plano-feedback-po-2026-11-10.md)):
+
+- **Tela 1 ao vivo.** A reprodução roda a 30 ou 60 s reais por hora simulada (DEC-028,
+  provisória). Com "Acompanhar ao vivo", a tela consulta o cursor a cada ~2 s e recarrega
+  mapa, ficha e painéis quando sai amostra nova, sem avançar o relógio. Um selo mostra
+  ao vivo, pausado ou "serviço de reprodução parado?". A ficha traz a evolução do trecho
+  nas últimas 24 amostras liberadas.
+- **Avaliação agendada de riscos.** O serviço da reprodução avalia cada amostra liberada
+  e grava o resultado no banco (DEC-029, provisória). O nível vem de limiares heurísticos,
+  sem calibração, sobre a maior queda de pressão em relação à média das amostras
+  liberadas: Monitorar (< 10 mca), Atenção do operador (10 a 20 mca) e Acionar equipe
+  técnica (≥ 20 mca). O painel "Situações mais críticas" lê essas avaliações; Top 5 F07 e
+  Top 5 RF ficam em listas separadas. Não é detecção de vazamento (o F10 não existe) e
+  nada é enviado à equipe: "Acionar equipe técnica" é uma recomendação na tela.
+- **Tela 2.** Parte do instante fixado na Tela 1: manobra da bomba 10, vazamento
+  hipotético no trecho e, novo, **Sensores novos (virtuais)** (F06, DEC-030, provisória).
+  Horizonte de 0 a 24 h. O sensor virtual mostra onde uma medição distinguiria duas
+  hipóteses simuladas; abaixo do limiar do instrumento (padrão 0,5 mca e 1,0 L/s, piso
+  0,2 mca e 0,1 L/s) o ponto sai `sem_ganho = true` (CA-008). Nada da Tela 2 é gravado
+  nem alimenta o F07.
+- **Explicações e visual.** "Como ler esta tela" e "Glossário" no topo das duas telas,
+  ajudas nos controles e legendas junto de cada elemento (TUI-01). Tema com tokens,
+  contraste conferido, telas legíveis a 390 px e Tela 1 com nível e mapa na primeira
+  dobra (TUI-02).
+
+Evidências: [Tela 1 ao vivo](implement/reports/tela1-ao-vivo.md),
+[sensores virtuais](implement/reports/f06-sensores-virtuais.md) e
+[explicações, revisão visual, code review e suíte final](implement/reports/ui-explicacoes-visual.md).
+Decisões do PO pendentes: ratificar DEC-028, DEC-029 e DEC-030 (PND-024, PND-025 e
+PND-023). Continuam fora: detector F10, investigação de ocorrências com hipóteses (F04
+completa), registro de campo (F08), assistente F09, GIS/SCADA reais e implantação externa.
+
+### 4.1 Demonstração ao vivo (dois terminais)
+
+Pré-requisitos: instância PostgreSQL local preparada conforme
+[POSTGRES-DEV.md](implement/tools/POSTGRES-DEV.md) e venv com o `requirements.txt`.
+
+Terminal 1, em `implement` (banco, migrações e serviço):
+
+```powershell
+.\tools\postgres_dev.ps1 -Action Start
+..\.venv\Scripts\python.exe -B tools/replay_db.py apply   # 001 a 005; migrações já aplicadas não são reescritas
+..\.venv\Scripts\python.exe -B tools/demo_ao_vivo.py      # reprodução nova a 30 s/h e avaliação agendada, até Ctrl+C
+```
+
+Terminal 2, na raiz do repositório (interface):
+
+```powershell
+.\.venv\Scripts\python.exe -m streamlit run implement/src/ui/app.py --server.headless=true --server.address=127.0.0.1 --server.port=8501 --browser.gatherUsageStats=false
+```
+
+Abrir `http://127.0.0.1:8501`. A Tela 1 abre na reprodução em execução mais recente, com
+"Acompanhar ao vivo" ligado. Sai uma hora simulada a cada 30 s; as 169 amostras terminam
+em 84 minutos. Para a Tela 2, use "Simular intervenção a partir deste instante" na ficha
+do trecho. Ctrl+C no terminal 1 encerra o serviço e pausa a reprodução; para continuar a
+mesma, `tools/replay_db.py control <id> resume` e depois
+`tools/replay_db.py serve --replay-id <id> --avaliar-riscos` (o lançador imprime os dois).
+Opções do lançador: `--segundos-por-hora 60`, `--sem-avaliacao` e `--replay-id <id novo>`.
+
+### 4.2 Histórico: estado verificado de 2026-11-07 a 2026-11-09
+
+Registro anterior, mantido como histórico. O estado vigente está acima.
 
 O projeto já possui código e testes em `implement/`, referência Net3 identificada,
 séries hidráulicas preparadas e replay persistente validado no PostgreSQL local.
@@ -112,7 +190,7 @@ aprovados, zero ignorados, em
 [manifesto](implement/data/environment/tela1-monitoramento-validation.json).
 Tela 2 continua somente especificada na `main`.
 
-### Entrega local de 2026-11-08 (branches empilhadas, aguardando validação do PO)
+#### Entrega local de 2026-11-08 (branches empilhadas, aguardando validação do PO)
 
 | Branch | Conteúdo | Evidência |
 |---|---|---|
@@ -130,7 +208,7 @@ zero falhas e qualidade completa usa o enum canônico. Suíte PostgreSQL/AppTest
 isolada: **96 OK, zero ignorados**. Veja
 [entrega e limites da correção](implement/reports/f07-correcao-ca009-v2.md).
 
-### Experimento de modelo treinado — branch `feature/f07-modelo-treinado-sintetico`
+#### Experimento de modelo treinado — branch `feature/f07-modelo-treinado-sintetico`
 
 **Estado vigente após revisão de 2026-11-09:** árvores originais preservadas;
 política `review-v2`, corte experimental **0,25**, escolhido na validação.
@@ -191,8 +269,10 @@ $env:AQUAGRAPH_POSTGRES_TESTS = "1"   # opcional: inclui PostgreSQL/AppTest
 
 Em banco recém-preparado, importar a preparação Net3 antes da suíte com
 PostgreSQL (`tools/replay_db.py apply` e `import`, em `implement`): a classe de
-integração complementar depende dela. O tema visual está em `.streamlit/config.toml`
-(raiz e `implement/`).
+integração complementar depende dela. Rode uma suíte completa por vez, sem outra
+suíte ou demonstração usando o mesmo banco: com concorrência, os AppTest passam do
+tempo limite. Comandos, tempos e limites em [testing.md](docs/testing.md). O tema
+visual está em `.streamlit/config.toml` (raiz e `implement/`).
 
 Pré-requisitos: Windows, Python 3.12 no venv e instância PostgreSQL local já
 preparada conforme [POSTGRES-DEV.md](implement/tools/POSTGRES-DEV.md).
@@ -207,11 +287,10 @@ As ferramentas do replay na main são executadas em `implement`. O procedimento
 de importação, criação de ID novo, controle e consulta está em
 [REPLAY-POSTGRES.md](implement/src/persistence/REPLAY-POSTGRES.md).
 O relógio usa 1 h simulada/60 s reais (DEC-017) ou, escolhido na criação, 30 s reais
-(DEC-028, provisória); consulta não inicia ou avança o replay. Demonstração ao vivo em
-um comando: `..\.venv\Scripts\python.exe -B tools/demo_ao_vivo.py` (em `implement`),
-com avaliação agendada de riscos (DEC-029) e a Tela 1 em "Acompanhar ao vivo".
+(DEC-028, provisória); consulta não inicia ou avança o replay. A demonstração ao vivo,
+com avaliação agendada de riscos (DEC-029), está na seção 4.1.
 
-A UI e suas ferramentas estão incorporadas à main. Em `implement`:
+Demonstração parada (reprodução pausada no cursor 0, sem serviço), em `implement`:
 
 ```powershell
 # PostgreSQL e schema preparados conforme docs/implantacao.md.
@@ -220,6 +299,7 @@ A UI e suas ferramentas estão incorporadas à main. Em `implement`:
 ..\.venv\Scripts\python.exe -B -m streamlit run src/ui/app.py --server.headless=true --server.address=127.0.0.1 --server.port=8501 --browser.gatherUsageStats=false
 ```
 
-Abrir `http://127.0.0.1:8501` e selecionar a reprodução criada. A demonstração
-fica pausada no cursor 0; atualização da página apenas consulta os dados.
+Abrir `http://127.0.0.1:8501` e selecionar a reprodução criada em "Opções técnicas da
+demonstração". A demonstração fica pausada no cursor 0; atualização da página apenas
+consulta os dados.
 Endereço local não representa serviço público ou disponibilidade contínua.
