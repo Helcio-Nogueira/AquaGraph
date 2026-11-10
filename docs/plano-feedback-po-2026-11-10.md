@@ -108,8 +108,10 @@ e `implement/reports/ui-explicacoes-visual.md` (TUI-01 a TUI-04, code review e s
 produto, implantação, roadmap, decisões, pendências, specs F02 a F07, contratos e nota
 na revisão técnica de 09/11, sincronizados com o código desta branch.
 
-**Suíte completa.** O resultado da execução final está no relatório
-`implement/reports/ui-explicacoes-visual.md`, seção "Suíte final".
+**Suíte completa.** Sobre `a644030`, a árvore final do código, com PostgreSQL de
+desenvolvimento e sem outras suítes concorrentes: **203 testes aprovados em 664,365 s**
+(base `origin/main` `9e54a84`: 118). Log `implement/reports/ui-explicacoes-visual-suite-final.log`;
+detalhes no relatório `implement/reports/ui-explicacoes-visual.md`, seção "Suíte final".
 
 Continuam fora, como previsto na seção 4: treinar o F07 com a Tela 2, vazamento sintético
 na série de monitoramento para o F10, otimização combinatória de sensores, acústica,

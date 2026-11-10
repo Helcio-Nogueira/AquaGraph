@@ -133,6 +133,8 @@ feedback de 10/11/2026 ([plano e resultado](docs/plano-feedback-po-2026-11-10.md
 Evidências: [Tela 1 ao vivo](implement/reports/tela1-ao-vivo.md),
 [sensores virtuais](implement/reports/f06-sensores-virtuais.md) e
 [explicações, revisão visual, code review e suíte final](implement/reports/ui-explicacoes-visual.md).
+Suíte completa da branch sobre `a644030`, com PostgreSQL: 203 testes aprovados (a `main`
+registra 118).
 Decisões do PO pendentes: ratificar DEC-028, DEC-029 e DEC-030 (PND-024, PND-025 e
 PND-023). Continuam fora: detector F10, investigação de ocorrências com hipóteses (F04
 completa), registro de campo (F08), assistente F09, GIS/SCADA reais e implantação externa.

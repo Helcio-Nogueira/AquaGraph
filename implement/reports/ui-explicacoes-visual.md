@@ -413,7 +413,7 @@ PowerShell na raiz da worktree, PostgreSQL de desenvolvimento compartilhado:
   testada, retirando as mudanças dos commits seguintes; só a árvore final foi testada com
   banco (a intermediária `db58021` passou nos testes sem banco).
 - **Suíte completa: não executada**, por orientação (memória da máquina); o coordenador
-  vai rodá-la.
+  vai rodá-la. Executada depois do code review, sobre `a644030`: ver "Suíte final".
 
 ### Limitações
 
@@ -466,3 +466,14 @@ Execução única da suíte completa com PostgreSQL sobre a árvore final desta 
 pela coordenação. O resultado real é registrado abaixo do marcador.
 
 <!-- SUITE-FINAL -->
+
+- **Código:** `a644030` (último commit de código; os commits seguintes mudam só
+  documentação).
+- **Ambiente:** raiz da worktree, PowerShell, PostgreSQL de desenvolvimento compartilhado,
+  sem outras suítes concorrentes.
+- **Comando:** `$env:PYTHONPATH="implement"; $env:AQUAGRAPH_POSTGRES_TESTS="1";
+  .\.venv\Scripts\python.exe -B -m unittest discover -s implement/tests -p "test_*.py"`
+- **Resultado:** `Ran 203 tests in 664.365s — OK`. Base `origin/main` `9e54a84`: 118
+  testes aprovados.
+- **Log:** `implement/reports/ui-explicacoes-visual-suite-final.log`, versionado pela
+  coordenação.
