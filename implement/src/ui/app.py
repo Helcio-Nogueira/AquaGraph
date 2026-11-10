@@ -2,6 +2,7 @@
 from datetime import datetime
 from pathlib import Path
 import sys
+import time
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
@@ -117,9 +118,8 @@ def render_header(slot, status: dict | None, sample: dict | None, screen: str = 
         # O título já diz qual é a tela; "paused" (âmbar) fica só para reprodução pausada.
         pills = [("", "Origem fixada · amostra " + str(origin.get("sample_index", "—"))),
                  ("synthetic", "Cenário hipotético — não altera a Tela 1")]
-        slot.markdown(theme.header("AquaGraph · Simulação e Testes de Rede",
-                                   "Comparação referência × alternativa · WNTR/EPANET sob demanda", pills),
-                      unsafe_allow_html=True)
+        show_header(slot, screen, theme.header("AquaGraph · Simulação e Testes de Rede",
+                                               "Comparação referência × alternativa · WNTR/EPANET sob demanda", pills))
         return
     # Selo único de estado (ao vivo, chave desligada, serviço parado ou estado da reprodução).
     pills = [pill or live_monitor.status_pill(status, follow=False)]
@@ -132,7 +132,37 @@ def render_header(slot, status: dict | None, sample: dict | None, screen: str = 
         subtitle += (f" · {summary['pipes']} tubulações · {theme.number(summary['length_km'], 1)} km "
                      "(modelo Net3, não cadastro real)")
         detail = help_texts.KPI_PIPES + " " + help_texts.KPI_LENGTH
-    slot.markdown(theme.header("AquaGraph · Centro Operacional", subtitle, pills, detail), unsafe_allow_html=True)
+    show_header(slot, screen, theme.header("AquaGraph · Centro Operacional", subtitle, pills, detail))
+
+
+HEADER_CACHE = "_aq_header:"  # último cabeçalho desenhado, por tela (session_state)
+LIST_TTL_S = 5  # listas de reproduções e datasets: mudam raramente; nada nelas reflete a amostra exibida
+
+
+def show_header(slot, screen: str, html: str):
+    st.session_state[HEADER_CACHE + screen] = html
+    slot.markdown(html, unsafe_allow_html=True)
+
+
+def restore_header(slot, screen: str):
+    """Revisão r2: `st.empty()` limpa o cabeçalho no início de cada execução e ele só voltava depois das
+    consultas (~1 s sumido e o conteúdo subindo ~80 px a cada recarga ao vivo). Repõe o último cabeçalho
+    desenhado já no início; a versão nova o substitui depois do snapshot."""
+    cached = st.session_state.get(HEADER_CACHE + screen)
+    if cached:
+        slot.markdown(cached, unsafe_allow_html=True)
+
+
+def session_cached(key: str, loader):
+    """Cache curto por sessão para leituras que não dependem da amostra exibida (abrir/fechar um expander
+    com estado recarrega a página inteira). Uma sessão nova sempre lê do banco."""
+    now = time.monotonic()
+    hit = st.session_state.get(key)
+    if hit is not None and now - hit[0] < LIST_TTL_S:
+        return hit[1]
+    value = loader()
+    st.session_state[key] = (now, value)
+    return value
 
 
 def technical_caption(snapshot: dict) -> str:
@@ -305,12 +335,13 @@ def main():
     service = NetworkQueryService()
     # Cabeçalho reservado no topo e preenchido após a consulta do snapshot desta execução.
     header_slot = st.empty()
+    restore_header(header_slot, "simulacao" if st.session_state.get("screen") == "simulacao" else "monitoramento")
     if st.session_state.get("screen") == "simulacao":
         # Widgets da Tela 1 não são desenhados aqui; persist_state="page" conserva seus valores no retorno.
         render_header(header_slot, None, None, "simulacao")
         render_scenario(service)
         return
-    runs = service.replays()
+    runs = session_cached("_aq_runs", service.replays)
     # O cabeçalho só é redesenhado depois do snapshot (sem piscar "indisponível" a cada recarga).
     # Ordem da Tela 1 (TUI-02 P1.1): cabeçalho → nota sintética → linha de controles (ao vivo, opções, ajuda) →
     # status ao vivo → nível gravado → linha do mapa (mapa | área de busca, ficha, evolução) → listas, F07, RF
@@ -339,7 +370,7 @@ def main():
             render_header(header_slot, None, None)
             st.info("Selecione uma reprodução disponível para abrir o monitoramento.")
             return
-        datasets = service.datasets(replay)
+        datasets = session_cached("_aq_datasets:" + replay, lambda: service.datasets(replay))
         if not datasets:
             render_header(header_slot, None, None)
             st.warning("Sem dataset visível: nenhuma amostra liberada ou cadastro ainda não importado.")
@@ -348,7 +379,8 @@ def main():
                                persist_state="page")
         refresh = st.button("Atualizar consulta", key="refresh_snapshot", help=help_texts.REFRESH)
         technical = st.empty()  # legenda técnica completa do instante, preenchida depois do snapshot
-    status_column = st.container(key="aq-live-status")  # linha curta do instante + texto do acompanhamento
+        if st.session_state.get("_aq_technical"):
+            technical.caption(st.session_state["_aq_technical"])  # mantém o texto durante a recarga
     with follow_column:
         follow = live_monitor.follow_toggle(replay, next((r for r in runs if r["replay_id"] == replay), None))
     context = (replay, dataset)
@@ -380,6 +412,8 @@ def main():
     view = live_monitor.shown_view(snapshot, risk_panel.shown_assessment(overview) if sample else None, stalled)
     render_header(header_slot, snapshot["status"], sample,
                   pill=live_monitor.status_pill(snapshot["status"], follow, bool(stalled)), summary=summary)
+    # Criado só depois das consultas: durante a recarga a versão anterior fica no lugar (sem salto).
+    status_column = st.container(key="aq-live-status")  # linha curta do instante + texto do acompanhamento
     with status_column:
         if sample is not None:
             # Linha curta fora de "Opções técnicas"; a legenda completa (origem, disponibilização) fica lá.
@@ -389,7 +423,8 @@ def main():
     if sample is None:
         st.warning("Nenhuma amostra liberada. A consulta não inicia nem avança o relógio.")
         return
-    technical.caption(technical_caption(snapshot))
+    st.session_state["_aq_technical"] = technical_caption(snapshot)
+    technical.caption(st.session_state["_aq_technical"])
     if drawing_failed:
         st.warning("Traçado esquemático indisponível para esta referência. Use a consulta por lista.")
     st.session_state.setdefault("detail_open", False)
