@@ -498,8 +498,11 @@ pela coordenação. O resultado real é registrado abaixo do marcador.
 
 <!-- SUITE-FINAL -->
 
-- **Código:** `a644030` (último commit de código; os commits seguintes mudam só
-  documentação).
+- **Código:** `a644030`. Depois dele, só um commit de código: `12542a0` (linha de controles da
+  Tela 1 alinhada no topo; abrir o Glossário empurrava os controles ~1.500 px para baixo), verificado
+  pelos testes de interface afetados (`test_ui_explicacoes`, `test_tela1_ao_vivo_ui`,
+  `test_mock_integration`: `Ran 45 tests in 272.707s — OK`) e por captura no navegador. Os demais
+  commits mudam só documentação.
 - **Ambiente:** raiz da worktree, PowerShell, PostgreSQL de desenvolvimento compartilhado,
   sem outras suítes concorrentes.
 - **Comando:** `$env:PYTHONPATH="implement"; $env:AQUAGRAPH_POSTGRES_TESTS="1";

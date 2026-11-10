@@ -1,0 +1,76 @@
+﻿.\.venv\Scripts\python.exe : ........................................2026-11-10 15:43:38.581 WARNING 
+streamlit.runtime.scriptrunner_utils.script_run_context: Thread 'MainThread': missing ScriptRunContext! This warning 
+can be ignored when running in bare mode.
+No linha:1 caractere:467
++ ... ESTS = "1"; .\.venv\Scripts\python.exe -B -m unittest discover -s imp ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (..................g in bare mode.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+.2026-11-10 15:43:58.233 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in 
+bare mode.
+..2026-11-10 15:44:07.841 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in 
+bare mode.
+..2026-11-10 15:44:22.069 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in 
+bare mode.
+.2026-11-10 15:44:33.306 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in 
+bare mode.
+.2026-11-10 15:44:50.340 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in 
+bare mode.
+..2026-11-10 15:44:59.358 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in 
+bare mode.
+2026-11-10 15:45:04.906 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in 
+bare mode.
+.2026-11-10 15:45:10.248 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in 
+bare mode.
+..2026-11-10 15:45:27.156 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in 
+bare mode.
+.2026-11-10 15:45:37.731 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in 
+bare mode.
+2026-11-10 15:45:44.611 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in 
+bare mode.
+.............................................................................2026-11-10 15:46:56.348 Thread 
+'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+................................2026-11-10 15:47:17.349 Thread 'MainThread': missing ScriptRunContext! This warning 
+can be ignored when running in bare mode.
+.2026-11-10 15:47:34.328 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in 
+bare mode.
+...............2026-11-10 15:50:51.134 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when 
+running in bare mode.
+.2026-11-10 15:51:14.976 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in 
+bare mode.
+.2026-11-10 15:51:23.808 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in 
+bare mode.
+2026-11-10 15:51:30.855 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in 
+bare mode.
+.2026-11-10 15:51:38.145 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in 
+bare mode.
+.2026-11-10 15:51:50.640 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in 
+bare mode.
+.2026-11-10 15:52:14.318 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in 
+bare mode.
+.2026-11-10 15:52:42.534 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in 
+bare mode.
+.2026-11-10 15:52:51.261 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in 
+bare mode.
+.2026-11-10 15:53:00.806 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in 
+bare mode.
+.2026-11-10 15:53:14.620 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in 
+bare mode.
+.2026-11-10 15:53:18.212 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in 
+bare mode.
+.2026-11-10 15:53:25.278 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in 
+bare mode.
+.......2026-11-10 15:53:32.085 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running 
+in bare mode.
+2026-11-10 15:53:32.922 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in 
+bare mode.
+.2026-11-10 15:53:34.492 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in 
+bare mode.
+......
+----------------------------------------------------------------------
+Ran 203 tests in 664.365s
+
+OK
+RF_REVIEW_E2E {"pipe_id": "329", "sample_index": 5, "simulated_at": "2026-11-01T05:00:00+00:00", "score": 0.5103125725594643, "attention": 1.0, "candidate": true, "threshold": 0.25, "card": {"Identificador": "329", "Material": "PEAD", "Vazão (L/s)": "489.0233278274536 L/s", "Velocidade (m/s)": "1.072333574295044 m/s", "Pressão no nó 61 (mca)": "65.79822540283203 mca", "Pressão no nó 123 (mca)": "46.77544403076172 mca"}, "model_id": "f07-random-forest-sintetico-v1-3d3a6e47a512", "features": {"material": "PEAD", "idade_anos": 13, "diametro_mm": 762.0, "extensao_m": 13868.400000000001, "falhas_anteriores": null, "pressao_media_mca": 68.29730383555095}, "pressure_evidence": {"node_ids": ["61", "123"], "samples_by_node": {"61": 6, "123": 6}, "through_sample": 5, "aggregation": "Média das pressões médias já liberadas nos dois nós; não é a leitura instantânea da ficha"}}
+TAV03_NET3_LEVELS {"levels": {"indisponivel": 1, "monitorar": 90, "acionar_equipe": 5, "atencao": 73}, "evaluated": 168, "max_drop_mca": 23.80835334584117, "top_samples": [[23.80835334584117, 15, "10"], [22.470422334530774, 16, "10"], [22.452381134033203, 5, "61"], [21.316763324870003, 17, "10"], [20.17995339004617, 18, "10"]]}
