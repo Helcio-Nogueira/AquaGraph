@@ -204,11 +204,8 @@ def render_curves(hypotheses: dict, rows: list[dict]):
                                 line={"color": theme.PIPE, "width": 2}))
     figure.add_trace(go.Scatter(x=labels, y=second, name=hypotheses["hypotheses"][1]["label"],
                                 line={"color": theme.SELECTED, "width": 2, "dash": "dash"}))
-    figure.update_layout(height=260, margin={"l": 10, "r": 10, "t": 10, "b": 10}, paper_bgcolor=theme.MAP_BACKGROUND,
-                         plot_bgcolor=theme.MAP_BACKGROUND, font={"color": "#cfe6f3"}, yaxis_title=unit,
-                         legend={"orientation": "h", "y": 1.15})
-    figure.update_xaxes(gridcolor="#15344a")
-    figure.update_yaxes(gridcolor="#15344a")
+    theme.chart_layout(figure, 260, margin={"l": 10, "r": 10, "t": 10, "b": 10}, legend={"orientation": "h", "y": 1.15},
+                       yaxis={"title": {"text": unit}}, xaxis={"nticks": 7, "tickangle": 0})
     st.plotly_chart(figure, width="stretch", key="sensor-series", config={"displayModeBar": False})
 
 
@@ -309,9 +306,10 @@ def render_result(hypotheses: dict, evaluation: dict, layout: dict, nodes: dict)
                             config={"displayModeBar": False})
         else:
             st.info("Sem traçado de desenho; use as listas de seleção.")
-        st.caption("Círculo = pressão (nó) · losango = vazão (trecho) · verde = ganho alto, verde-claro = médio, "
-                   "âmbar = baixo (marginal), cinza = sem ganho · anel lilás = sugestão · dourado = trecho(s) do "
-                   "vazamento hipotético. Clique num nó ou trecho para acrescentar sensor; desenho sem CRS.")
+        st.caption("Círculo = pressão (nó) · losango = vazão (trecho) · verde = ganho alto, verde-água = médio, "
+                   "verde-acinzentado = baixo (marginal), contorno cinza vazado = sem ganho · anel lilás = sugestão · "
+                   "dourado = trecho(s) do vazamento hipotético. Clique num nó ou trecho para acrescentar sensor; "
+                   "desenho sem CRS.")
     with panel_column:
         render_transparency(evaluation)
     st.markdown(theme.section("Avaliação por sensor", "maior |Δ| = |H2 − H1| no horizonte e instante em que ocorre"),

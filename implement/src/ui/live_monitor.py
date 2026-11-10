@@ -101,21 +101,18 @@ def history_figure(history: dict) -> go.Figure:
     # Eixo de datas (instantes simulados reais): ticks curtos sem sobrepor nem fundir horários repetidos.
     labels = [point["simulated_at"] for point in points]
     figure = go.Figure()
+    flow, *pressures = theme.SERIES  # séries do tema: sem dourado (seleção) nem laranja (área de busca)
     figure.add_trace(go.Scatter(x=labels, y=[point["flow_ls"] for point in points], name="Vazão (L/s)",
-                                line={"color": theme.PIPE, "width": 2}, mode="lines+markers", marker={"size": 4}))
-    colors = (theme.SELECTED, theme.CANDIDATE)
-    for color, node in zip(colors, history["node_ids"]):
+                                line={"color": flow["color"], "width": 2}, mode="lines+markers", marker={"size": 4}))
+    for series, node in zip(pressures, history["node_ids"]):
         figure.add_trace(go.Scatter(x=labels, y=[point["pressures"].get(node) for point in points],
                                     name=f"Pressão nó {node} (mca)", yaxis="y2",
-                                    line={"color": color, "width": 1.5, "dash": "dot"}, mode="lines"))
-    figure.update_layout(height=210, margin={"l": 4, "r": 4, "t": 4, "b": 4}, paper_bgcolor=theme.MAP_BACKGROUND,
-                         plot_bgcolor=theme.MAP_BACKGROUND, font={"color": "#cfe6f3", "size": 10},
-                         legend={"orientation": "h", "y": -0.25, "font": {"size": 9}},
-                         yaxis={"title": "L/s", "gridcolor": "#15344a"},
-                         yaxis2={"title": "mca", "overlaying": "y", "side": "right", "showgrid": False},
-                         xaxis={"gridcolor": "#15344a", "nticks": 4, "type": "date", "tickformat": "%d/%m %Hh",
-                                "tickangle": 0},
-                         hovermode="x unified")
+                                    line={"color": series["color"], "width": 1.5, "dash": series["dash"]}, mode="lines"))
+    theme.chart_layout(figure, 240, margin={"l": 4, "r": 4, "t": 4, "b": 4}, legend={"orientation": "h", "y": -0.22},
+                       yaxis={"title": "L/s"}, yaxis2={"title": "mca", "overlaying": "y", "side": "right"},
+                       xaxis={"nticks": 4, "type": "date", "tickformat": "%d/%m %Hh", "tickangle": 0},
+                       hovermode="x unified", uirevision="pipe-history:" + ",".join(history["node_ids"]))
+    figure.update_layout(yaxis2={"showgrid": False})
     return figure
 
 

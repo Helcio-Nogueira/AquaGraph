@@ -225,15 +225,14 @@ PRIORITY_LAYER = ("Pinta cada tubulação pela categoria do índice de prioridad
                   "próximos 12 meses). Não indica vazamento. Tracejado = incerteza cadastral elevada. Ligada, as "
                   "cores F07 cobrem o laranja dos trechos candidatos.")
 MAP_LEGEND = ("Clique na linha de uma tubulação para abrir a ficha. Azul: demais tubulações · dourado: trecho "
-              "selecionado · laranja: trechos candidatos do ponto de atenção · anel vermelho: nó do ponto de "
-              "atenção · camada F07 ligada: "
-              "vermelho crítica, laranja alta, lilás média, verde baixa, cinza-azulado insignificante; tracejado = "
-              "incerteza cadastral elevada.")
+              "selecionado · laranja: área de busca do ponto de atenção (trechos candidatos e anel no nó) · camada "
+              "F07 ligada: vermelho crítica, laranja-claro alta, lilás média, azul-acinzentado baixa, cinza-ardósia "
+              "insignificante; tracejado = incerteza cadastral elevada.")
 QUICK_CARD = ("Vazão (L/s): água que passa no trecho; negativa = do nó final para o inicial. Velocidade (m/s): "
               "rapidez da água no tubo. Pressão (mca) em cada ponta do trecho; 10 mca ≈ 1 bar. Valores do "
               "instante exibido.")
-HISTORY = ("Linha cheia: vazão no trecho (L/s, eixo esquerdo). Pontilhadas: pressão em cada ponta (mca, eixo "
-           "direito). Eixo horizontal: dia e hora simulados.")
+HISTORY = ("Linha cheia azul: vazão no trecho (L/s, eixo esquerdo). Pontilhada clara e tracejada cinza: pressão "
+           "em cada ponta (mca, eixo direito). Eixo horizontal: dia e hora simulados.")
 
 PRIORITY_SUMMARY = ("Índice heurístico de 0 a 1: quanto maior, mais cedo vale planejar a manutenção preventiva do "
                     "trecho. Não é probabilidade de falha nem alerta de vazamento.")
@@ -378,9 +377,10 @@ DELTAS = ("ΔP = P alternativa − P referência (mca) · ΔQ = Q alternativa �
           "caiu na alternativa; positivo = subiu.")
 NEGATIVE_PRESSURE = ("Demand-driven: o modelo entrega toda a demanda pedida mesmo sem pressão suficiente, por isso "
                      "a pressão pode ficar negativa. Leia como sinal de que a hipótese passa do que a rede suporta.")
-DELTA_MAP = ("Cada círculo é um nó. Cor: vermelho e âmbar = pressão caiu na alternativa; cinza = quase sem mudança; "
-             "azul e verde = pressão subiu. Círculo maior = mudança maior. A escala vai até o maior |ΔP| do instante. "
-             "Dourado: trecho de origem.")
+DELTA_MAP = ("Cada círculo é um nó. Cor: vermelho = pressão caiu na alternativa; cinza = quase sem mudança; azul = "
+             "pressão subiu. Círculo maior = mudança maior. A escala é relativa: vai até o maior |ΔP| do instante "
+             "(±, no título do mapa), então a mesma cor pode valer números diferentes em outro instante. Dourado: "
+             "trecho de origem.")
 PRESSURE_TABLE = ("Nós com as maiores mudanças de pressão no instante comparado. P ref = sem intervenção · P alt = "
                   "com intervenção · ΔP = P alt − P ref (mca). Negativo = queda.")
 FLOW_TABLE = ("Ligações (tubulações, bombas, válvulas) com as maiores mudanças de vazão. ΔQ = Q alt − Q ref (L/s). "

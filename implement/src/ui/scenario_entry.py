@@ -14,7 +14,7 @@ from src.services.scenario_diff import rows_at, summary_at
 from src.services.scenario_service import (LeakIntervention, PumpIntervention, ScenarioBlocked, capture_origin,
                                            max_horizon_h, pumps, run_scenario)
 from src.ui import help_texts, sensor_planner, theme
-from src.ui.schematic_map import delta_map_figure
+from src.ui.schematic_map import delta_map_figure, delta_scale_bound
 
 HORIZONS = [0, 1, 3, 6, 12, 24]
 KINDS = ["Manobra de bomba", "Vazamento hipotético no trecho", sensor_planner.KIND]
@@ -213,8 +213,11 @@ def render_result(result: dict, layout: dict, nodes: dict):
         st.caption(help_texts.NEGATIVE_PRESSURE)
     map_column, table_column = st.columns([3, 1.3], gap="medium")
     with map_column:
-        st.markdown(theme.section("Mapa de ΔP", "nós coloridos pela diferença alternativa − referência"), unsafe_allow_html=True)
         delta_by_node = {row["id"]: row["delta"] for row in rows_at(deltas, "pressure", step)}
+        bound = delta_scale_bound(delta_by_node, nodes)
+        scale = "" if bound is None else f" · escala relativa ±{theme.number(bound, 2)} mca"
+        st.markdown(theme.section("Mapa de ΔP", "nós coloridos pela diferença alternativa − referência" + scale),
+                    unsafe_allow_html=True)
         st.plotly_chart(delta_map_figure(layout, nodes, delta_by_node, pipe), width="stretch", key="delta-map",
                         config={"displayModeBar": False})
         st.caption(help_texts.DELTA_MAP)
@@ -235,13 +238,11 @@ def render_result(result: dict, layout: dict, nodes: dict):
         st.markdown(theme.section("Curvas no horizonte", f"trecho {pipe} · referência × alternativa"), unsafe_allow_html=True)
         labels = [clock(origin, t - times[0]) for t in times]
         figure = go.Figure()
+        # Ciano = referência; dourado tracejado = intervenção (o dourado só marca seleção/intervenção).
         figure.add_trace(go.Scatter(x=labels, y=flow["ref"], name="Q referência", line={"color": theme.PIPE, "width": 2}))
         figure.add_trace(go.Scatter(x=labels, y=flow["alt"], name="Q alternativa", line={"color": theme.SELECTED, "width": 2, "dash": "dash"}))
-        figure.update_layout(height=280, margin={"l": 10, "r": 10, "t": 10, "b": 10}, paper_bgcolor=theme.MAP_BACKGROUND,
-                             plot_bgcolor=theme.MAP_BACKGROUND, font={"color": "#cfe6f3"}, yaxis_title="L/s",
-                             legend={"orientation": "h", "y": 1.12})
-        figure.update_xaxes(gridcolor="#15344a")
-        figure.update_yaxes(gridcolor="#15344a")
+        theme.chart_layout(figure, 280, margin={"l": 10, "r": 10, "t": 10, "b": 10}, legend={"orientation": "h", "y": 1.12},
+                           yaxis={"title": {"text": "L/s"}}, xaxis={"nticks": 7, "tickangle": 0})
         st.plotly_chart(figure, width="stretch", key="flow-series", config={"displayModeBar": False})
         st.caption(help_texts.CURVES)
     exclusive = deltas["only_alternative"]

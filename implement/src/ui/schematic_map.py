@@ -3,10 +3,10 @@ import math
 
 import plotly.graph_objects as go
 
-from src.ui.theme import ALERT, CANDIDATE, MAP_BACKGROUND, PIPE, SELECTED
+from src.ui import theme
+from src.ui.theme import CANDIDATE, PIPE, PIPE_BASE, SELECTED
 
-PRIORITY_COLORS = {"critica": "#ff4d6d", "alta": "#ff8c42", "media": "#9b8cff", "baixa": "#2ecc71",
-                   "insignificante": "#41586b"}
+PRIORITY_COLORS = theme.F07  # tokens do tema: nenhuma categoria F07 usa o dourado de seleção
 
 NODE_STYLE = {
     "Junction": ("Junções", "circle", 5, "rgba(127,212,255,0.55)"),
@@ -27,16 +27,13 @@ def _pipe_points(coordinates: list, step: float) -> list:
 
 
 def _layout(figure: go.Figure, height: int = 570) -> go.Figure:
-    figure.update_layout(
-        height=height, margin={"l": 12, "r": 12, "t": 12, "b": 12},
-        paper_bgcolor=MAP_BACKGROUND, plot_bgcolor=MAP_BACKGROUND,
+    return theme.chart_layout(
+        figure, height, axes=False, margin={"l": 12, "r": 12, "t": 12, "b": 12},
         xaxis={"visible": False}, yaxis={"visible": False, "scaleanchor": "x", "scaleratio": 1},
         dragmode="pan", clickmode="event+select", uirevision="net3-schematic",
-        legend={"x": 0.01, "y": 0.01, "yanchor": "bottom", "bgcolor": "rgba(11,32,48,0.85)", "bordercolor": "#15344a", "borderwidth": 1,
-                "font": {"color": "#cfe6f3", "size": 11}},
-        hoverlabel={"bgcolor": "#0b2030", "bordercolor": "#27c7e8", "font": {"color": "#e9f3fa"}},
+        legend={"x": 0.01, "y": 0.01, "yanchor": "bottom", "bgcolor": "rgba(11,32,48,0.85)",
+                "bordercolor": theme.TOKENS["border-subtle"], "borderwidth": 1},
     )
-    return figure
 
 
 def _step(layout: dict) -> float | None:
@@ -63,7 +60,8 @@ def _node_traces(figure: go.Figure, nodes: dict, attention_node: str | None) -> 
         point = nodes[attention_node]["coordinates"]
         figure.add_trace(go.Scatter(
             x=[point[0]], y=[point[1]], mode="markers", name="Ponto de atenção", text=[attention_node],
-            marker={"size": 20, "color": "rgba(255,90,95,0.25)", "line": {"color": ALERT, "width": 2}},
+            # Mesma cor da área de busca (trechos candidatos e banner F04): um conceito, uma cor.
+            marker={"size": 20, "color": "rgba(255,122,89,0.25)", "line": {"color": CANDIDATE, "width": 2}},
             line={"color": "rgba(0,0,0,0)", "width": 0}, hoverinfo="skip", showlegend=True,
             unselected={"marker": {"opacity": 1}},
         ))
@@ -104,12 +102,14 @@ def map_figure(layout: dict, selected_pipe: str | None, *, nodes: dict | None = 
 
 
 SENSOR_CLASSES = [  # (chave, legenda, cor) — classe vem do serviço (sem_ganho/prioridade), não é recalculada aqui
-    ("alta", "Ganho alto (prioridade alta)", "#3ddc84"),
-    ("media", "Ganho médio (prioridade média)", "#b6e35a"),
-    ("baixa", "Ganho baixo (marginal)", "#f5b83d"),
-    ("sem_ganho", "Sem ganho (abaixo do limiar)", "#8fa3b3"),
+    ("alta", "Ganho alto (prioridade alta)", theme.SENSOR_GAIN["alta"]),
+    ("media", "Ganho médio (prioridade média)", theme.SENSOR_GAIN["media"]),
+    ("baixa", "Ganho baixo (marginal)", theme.SENSOR_GAIN["baixa"]),
+    ("sem_ganho", "Sem ganho (abaixo do limiar) · vazado", theme.SENSOR_GAIN["sem_ganho"]),
 ]
-SUGGESTION_COLOR = "#c39bff"
+SUGGESTION_COLOR = theme.SUGGESTION
+# Rótulos S1–S5 alternam de lado para não se sobrepor quando os pontos ficam próximos.
+SUGGESTION_TEXT_POSITIONS = ["top center", "bottom center", "middle right", "middle left", "top right"]
 
 
 def _midpoint(coordinates: list) -> list:
@@ -146,7 +146,7 @@ def sensor_map_figure(layout: dict, nodes: dict, sensors: list[dict], suggestion
         elif ident in flow_class:
             color, width = colors[flow_class[ident]], 4
         else:
-            color, width = "rgba(39,199,232,0.35)", 1.5
+            color, width = PIPE_BASE, 1.5
         figure.add_trace(go.Scatter(
             x=[p[0] for p in points], y=[p[1] for p in points], mode="lines+markers", name=ident,
             customdata=["trecho:" + ident] * len(points), line={"color": color, "width": width},
@@ -180,12 +180,16 @@ def sensor_map_figure(layout: dict, nodes: dict, sensors: list[dict], suggestion
         members = [(item, point) for item, point in members if point is not None]
         if not members:
             continue
+        # Sem ganho: símbolo vazado (pista de forma, além da cor); demais classes cheias com contorno escuro.
+        hollow = key == "sem_ganho"
+        suffix = "-open" if hollow else ""
         figure.add_trace(go.Scatter(
             x=[p[0] for _, p in members], y=[p[1] for _, p in members], mode="markers", name=label,
             customdata=[("no:" if i["grandeza"] == "pressão" else "trecho:") + i["elemento_id"] for i, _ in members],
             text=[i["hover"] for i, _ in members], hovertemplate="%{text}<extra></extra>",
-            marker={"symbol": ["circle" if i["grandeza"] == "pressão" else "diamond" for i, _ in members],
-                    "size": 15, "color": color, "line": {"color": "#071b2c", "width": 1.5}},
+            marker={"symbol": [("circle" if i["grandeza"] == "pressão" else "diamond") + suffix for i, _ in members],
+                    "size": 15, "color": color,
+                    "line": {"color": color, "width": 2} if hollow else {"color": theme.MAP_BACKGROUND, "width": 1.5}},
             selected={"marker": {"opacity": 1}}, unselected={"marker": {"opacity": 1}},
         ))
     marked = [(item, position(item)) for item in suggestions]
@@ -194,7 +198,8 @@ def sensor_map_figure(layout: dict, nodes: dict, sensors: list[dict], suggestion
         figure.add_trace(go.Scatter(
             x=[p[0] for _, p in marked], y=[p[1] for _, p in marked], mode="markers+text",
             name="Sugestões S1–S5 (ponto a ponto)", text=[f"S{i['posicao']}" for i, _ in marked],
-            textposition="top center", textfont={"color": SUGGESTION_COLOR, "size": 12},
+            textposition=[SUGGESTION_TEXT_POSITIONS[n % len(SUGGESTION_TEXT_POSITIONS)] for n in range(len(marked))],
+            textfont={"color": SUGGESTION_COLOR, "size": 12},
             customdata=[("no:" if i["grandeza"] == "pressão" else "trecho:") + i["elemento_id"] for i, _ in marked],
             hovertext=[i["hover"] for i, _ in marked], hovertemplate="%{hovertext}<extra></extra>",
             marker={"symbol": "circle-open", "size": 26, "color": SUGGESTION_COLOR, "line": {"width": 2.5}},
@@ -203,8 +208,21 @@ def sensor_map_figure(layout: dict, nodes: dict, sensors: list[dict], suggestion
     return _layout(figure, height=540)
 
 
+DELTA_SCALE = [[0, theme.DELTA_P["negative"]], [0.5, theme.DELTA_P["zero"]], [1, theme.DELTA_P["positive"]]]
+
+
+def delta_scale_bound(delta_by_node: dict, nodes: dict) -> float | None:
+    """Limite simétrico da escala de cor (maior |ΔP| desenhado, mínimo 0,1 mca): escala visual relativa ao instante."""
+    values = [abs(value) for ident, value in delta_by_node.items() if ident in nodes]
+    return max(max(values), 0.1) if values else None
+
+
 def delta_map_figure(layout: dict, nodes: dict, delta_by_node: dict, selected_pipe: str | None) -> go.Figure:
-    """Tela 2: traçado neutro e nós coloridos por ΔP (mca); valores calculados fora da UI."""
+    """Tela 2: traçado neutro e nós coloridos por ΔP (mca); valores calculados fora da UI.
+
+    Escala divergente vermelho (queda) → cinza (≈ 0) → azul (elevação), sem âmbar nem verde:
+    não colide com o dourado do trecho selecionado nem com o verde/vermelho dos níveis.
+    """
     figure = go.Figure()
     step = _step(layout)
     if step is None:
@@ -213,21 +231,22 @@ def delta_map_figure(layout: dict, nodes: dict, delta_by_node: dict, selected_pi
         selected = ident == selected_pipe
         figure.add_trace(go.Scatter(
             x=[p[0] for p in item["coordinates"]], y=[p[1] for p in item["coordinates"]], mode="lines", name=ident,
-            line={"color": SELECTED if selected else "rgba(39,199,232,0.35)", "width": 5 if selected else 1.5},
+            line={"color": SELECTED if selected else PIPE_BASE, "width": 5 if selected else 1.5},
             hovertemplate="Tubulação " + ident + "<extra></extra>", showlegend=False,
         ))
     members = sorted(ident for ident in delta_by_node if ident in nodes)
     if members:
         values = [delta_by_node[ident] for ident in members]
-        bound = max(max(abs(v) for v in values), 0.1)
+        bound = delta_scale_bound(delta_by_node, nodes)
         figure.add_trace(go.Scatter(
             x=[nodes[i]["coordinates"][0] for i in members], y=[nodes[i]["coordinates"][1] for i in members],
             mode="markers", name="ΔP por nó", text=members, customdata=values,
             marker={"size": [8 + min(abs(v) / bound, 1) * 12 for v in values], "color": values,
-                    "colorscale": [[0, ALERT], [0.35, "#f5a623"], [0.5, "#41586b"], [0.65, "#3fb7d6"], [1, "#3ddc84"]],
-                    "cmin": -bound, "cmax": bound, "line": {"color": "#071b2c", "width": 1},
-                    "colorbar": {"title": {"text": "ΔP (mca)", "font": {"color": "#cfe6f3"}},
-                                 "tickfont": {"color": "#cfe6f3"}, "thickness": 12, "len": 0.75}},
+                    "colorscale": DELTA_SCALE, "cmin": -bound, "cmax": bound,
+                    "line": {"color": theme.MAP_BACKGROUND, "width": 1},
+                    "colorbar": {"title": {"text": "ΔP (mca)", "font": {"color": theme.TOKENS["text-soft"], "size": 12}},
+                                 "tickfont": {"color": theme.TOKENS["text-soft"], "size": theme.MIN_FONT_PX},
+                                 "thickness": 12, "len": 0.75}},
             hovertemplate="Nó %{text}<br>ΔP %{customdata:+.2f} mca<extra></extra>", showlegend=False,
         ))
     return _layout(figure, height=520)
