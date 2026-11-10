@@ -332,6 +332,16 @@ Streamlit em `127.0.0.1:8510`.
 
 Itens visuais 9 a 11 do revisor ficam para a TUI-02, como combinado.
 
+**Testes desta rodada.** Unitários de `test_tela1_ao_vivo_ui.py` (5 sem banco, entre eles
+`poll_decision`, padrão por atividade, selo e mensagens por estado). Afetados com
+PostgreSQL sobre o código de `c5c25f2`: `test_tela1_ao_vivo_ui` (16, dos quais 11 com banco), `test_mock_integration`,
+`test_scenario_from_monitoring`, `test_schematic_map` e `test_replay_service`, `Ran 54
+tests in 280.384s — OK`. **Suíte completa não concluída:** a execução única sobre
+`d75cd59` foi interrompida pelo ambiente por falta de memória no sistema, depois de 85
+testes aprovados e nenhuma falha ou erro, durante `test_replay_postgres`. Não foi repetida
+nesta entrega. O log versionado continua o da execução completa anterior (164 OK sobre
+`2da42ed`); o log parcial ficou fora do repositório.
+
 ## Correções da revisão independente (backend `bfcfe2b..4b04189`)
 
 1. **Importante, dataset explícito inexistente** (`fb2c91c`): `serve --avaliar-riscos
