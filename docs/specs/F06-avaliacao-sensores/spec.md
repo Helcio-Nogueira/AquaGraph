@@ -4,7 +4,7 @@
 |---|---|
 | **Identificador** | F06 |
 | **Nome** | Avaliação e Planejamento de Pontos Estratégicos de Medição |
-| **Status** | Especificação Aprovada |
+| **Status** | Especificação Aprovada · Implementada no recorte MVP Net3 sintético em 2026-11-10 (branch `feature/f06-sensores-virtuais`, DEC-030 provisória) |
 | **Responsável** | Simulação e Análise |
 | **Requisitos Relacionados** | RF-006, RNF-003 |
 
@@ -68,3 +68,17 @@ Permitir ao engenheiro de planejamento e operação avaliar o impacto da instala
 - Simulação física de equipamentos acústicos ou de ruído de vazamento.
 - Análise de viabilidade financeira e custos de obras civis de instalação.
 
+---
+
+## 8. Implementação MVP (2026-11-10, DEC-030 — provisória)
+
+O que ficou implementado, sem alterar as seções acima:
+
+- **Entrada:** Tela 2, terceira opção do rádio “Tipo de intervenção”: **Sensores novos (virtuais)**, a partir da mesma origem fixada da Tela 1 (F05). A tela avisa que sensor virtual não altera a rede, só avalia onde medir.
+- **Cenários (§4.1):** como `Cenario` não é persistido (DEC-024), os dois cenários são hipóteses executadas na sessão pelo serviço F05 (`run_scenario`, execução pareada WNTR/EPANET 2.2): **detecção** (sem evento × vazamento de Q L/s no trecho de origem) ou **discriminação** (vazamento no trecho de origem × o mesmo Q em outro trecho escolhido). Aumento de consumo em nó não foi implementado como hipótese.
+- **Posicionamento (§4.2, §4.5):** seleção múltipla de nós (pressão, mca) e trechos (vazão, L/s), com padrão nas pontas e no próprio trecho de origem; clique no mapa do resultado e botões das sugestões acrescentam pontos. Após executar, trocar sensores ou limiares reavalia instantaneamente sobre as mesmas séries (sem nova simulação); mudar hipótese ou horizonte volta a “Resultado Pendente de Execução” (CA-006).
+- **Avaliação (§4.3):** maior |Δ| = |H2 − H1| no horizonte e instante em que ocorre, confrontado com limiar do instrumento configurável (padrão 0,5 mca e 1,0 L/s, assumidos e não medidos); ganho em [0, 1] e prioridade pela regra declarada da DEC-030; 5 sugestões ponto a ponto sobre todas as junções e tubulações, sem otimização combinatória (§7).
+- **Recomendação (§4.4):** `RecomendacaoSensor` por sensor, com `sem_ganho` (contrato 2.12 atualizado), justificativa e contexto topológico do ponto; JSON exibido na tela. Na Net3 não há VRP: o caso CA-008 verificado é o nó 60, ligado diretamente ao reservatório River e antes da bomba 335 (ΔP máx. 0,0033 mca para 10 L/s em 101 por 6 h).
+- **Regras invioláveis (§5):** sensores e limiares não entram na simulação (`test_virtual_sensor_invariance.py`); proximidade não é tratada como observabilidade (pressões nas pontas do trecho com vazamento de 10 L/s ficam abaixo do limiar); acústica fora do cálculo; limitações e ausências listadas ao lado do mapa.
+- **Arquivos:** `implement/src/services/sensor_evaluation.py`, `implement/src/simulation/scenario_runner.py` (`element_catalog`), `implement/src/ui/sensor_planner.py`, `implement/src/ui/scenario_entry.py`, `implement/src/ui/schematic_map.py` (`sensor_map_figure`). A assinatura do `plan.md` (`evaluate_virtual_sensor(node_id, tipo_sensor, cenario_ids, ...)`) foi adaptada: recebe as hipóteses já simuladas (ver contrato §5.2B).
+- **Pendências:** avaliação em cenários independentes (CA-016, tarefa T06-08 não cadastrada), hipóteses de consumo anômalo, custo/viabilidade, nível de tanques e vazão de bombas como candidatos, ratificação do PO sobre limiares e regra (DEC-030). Evidências em `implement/reports/f06-sensores-virtuais.md`.

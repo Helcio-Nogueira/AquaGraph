@@ -420,6 +420,8 @@ class RecomendacaoSensor(_Model):
     localizacao_sugerida_no_id: str | None = None
     localizacao_sugerida_trecho_id: str | None = None
     ganho_observabilidade: float | None = None
+    # Contrato 2.12 / §5.2B (DEC-030): None = não avaliado; True = ponto não distingue as hipóteses.
+    sem_ganho: bool | None = None
 
     def __post_init__(self) -> None:
         super().__post_init__()
@@ -432,6 +434,13 @@ class RecomendacaoSensor(_Model):
             raise ValueError("instalação exige ao menos uma localização")
         if self.ganho_observabilidade is not None and not 0 <= self.ganho_observabilidade <= 1:
             raise ValueError("ganho_observabilidade deve estar em [0, 1]")
+        if self.sem_ganho is True:
+            if self.ganho_observabilidade not in (None, 0, 0.0):
+                raise ValueError("sem_ganho exige ganho_observabilidade nulo ou 0")
+            if self.prioridade != "baixa":
+                raise ValueError("sem_ganho exige prioridade baixa")
+        if self.sem_ganho is False and self.ganho_observabilidade == 0:
+            raise ValueError("ganho_observabilidade 0 contradiz sem_ganho false")
 
 
 @dataclass(kw_only=True)

@@ -21,6 +21,9 @@ controles automáticos (a divisão do trecho não replica controles na metade
 nova). Nó desconectado no relatório EPANET recusa o resultado. O horizonte não
 ultrapassa a duração do modelo (168 h).
 
+Catálogo F06 (`element_catalog`): junções, tubulações, trechos aceitos para
+vazamento e fatos topológicos para justificar sensores virtuais; não simula.
+
 Nada aqui grava em banco, altera o INP ou o estado da Tela 1.
 """
 
@@ -190,6 +193,81 @@ def time_controls_in_window(inp: Path, provenance: Path, pump_id: str, origin_s:
                and origin_s < control.condition._threshold <= end_s)
 
 
+def _leak_unsupported(wntr, network, pipe) -> bool:
+    """Trecho operado por controle automático, com retenção ou fechado: vazamento hipotético não suportado."""
+    controlled = any(action.target()[0] is pipe for _, control in network.controls() for action in control.actions())
+    return controlled or pipe.check_valve or pipe.initial_status != wntr.network.LinkStatus.Open
+
+
+def _natural(ident: str):
+    return (not ident.isdigit(), int(ident) if ident.isdigit() else 0, ident)
+
+
+def element_catalog(inp: Path, provenance: Path) -> dict:
+    """F06: junções, tubulações e fatos topológicos do modelo para sensores virtuais; não simula.
+
+    Fatos de contexto são leitura da topologia do INP (adjacência a reservatório,
+    tanque, bomba ou válvula; ramal sem reservatório/tanque), não inferência causal.
+    """
+    import networkx as nx
+
+    wntr, network, digest = _load(inp, provenance)
+    sources = {**{name: "reservatório" for name in network.reservoir_name_list},
+               **{name: "tanque" for name in network.tank_name_list}}
+    node_context = {}
+    for junction in sorted(network.junction_name_list, key=_natural):
+        facts = []
+        for link_name in sorted(network.get_links_for_node(junction), key=_natural):
+            link = network.get_link(link_name)
+            other = link.end_node_name if link.start_node_name == junction else link.start_node_name
+            if link.link_type == "Pump":
+                facts.append(f"adjacente à bomba {link_name} ({link.start_node_name} → {link.end_node_name})")
+            elif link.link_type == "Valve":
+                facts.append(f"adjacente à válvula {link_name}")
+            if other in sources:
+                facts.append(f"ligado diretamente ao {sources[other]} {other} (carga fixada pelo modelo) "
+                             f"pela ligação {link_name}")
+        node_context[junction] = facts
+    graph = nx.MultiGraph()
+    for name, link in network.links():
+        graph.add_edge(link.start_node_name, link.end_node_name, key=name)
+    simple = nx.Graph(graph)
+    bridges = {frozenset(edge) for edge in nx.bridges(simple)
+               if graph.number_of_edges(*edge) == 1}
+    pipe_context, leak_supported = {}, []
+    for pipe_name in sorted(network.pipe_name_list, key=_natural):
+        pipe = network.get_link(pipe_name)
+        start, end = pipe.start_node_name, pipe.end_node_name
+        facts = [f"liga o {sources[node]} {node} à rede" for node in (start, end) if node in sources]
+        if frozenset((start, end)) in bridges:
+            cut = simple.copy()
+            cut.remove_edge(start, end)
+            for side in (start, end):
+                component = nx.node_connected_component(cut, side)
+                if not component & set(sources):
+                    members = sorted(component, key=_natural)
+                    facts.append(f"ramal sem reservatório ou tanque ({len(members)} nó(s): "
+                                 f"{', '.join(members[:6])}{'…' if len(members) > 6 else ''}); no modelo "
+                                 "demand-driven a vazão é a soma das demandas do ramal e só muda com evento dentro dele")
+        if _leak_unsupported(wntr, network, pipe):
+            facts.append("operado por controle automático, válvula de retenção ou estado inicial fechado")
+        else:
+            leak_supported.append(pipe_name)
+        pipe_context[pipe_name] = facts
+    return {
+        "network_sha256": digest,
+        "junctions": sorted(network.junction_name_list, key=_natural),
+        "pipes": {name: [network.get_link(name).start_node_name, network.get_link(name).end_node_name]
+                  for name in sorted(network.pipe_name_list, key=_natural)},
+        "leak_supported": leak_supported,
+        "node_context": node_context, "pipe_context": pipe_context,
+        "not_candidates": {"tanks": sorted(network.tank_name_list, key=_natural),
+                           "reservoirs": sorted(network.reservoir_name_list, key=_natural),
+                           "pumps": sorted(network.pump_name_list, key=_natural),
+                           "valves": sorted(network.valve_name_list, key=_natural)},
+    }
+
+
 def _apply(wntr, network, intervention, origin_s: int, end_s: int) -> dict:
     from wntr.network import LinkStatus
     from wntr.network.controls import Control, ControlAction, SimTimeCondition
@@ -224,9 +302,7 @@ def _apply(wntr, network, intervention, origin_s: int, end_s: int) -> dict:
                 or not 0 < intervention.flow_ls <= MAX_LEAK_LS:
             raise ScenarioBlocked(f"Vazamento hipotético inválido: exige vazão entre 0 e {MAX_LEAK_LS:g} L/s.")
         pipe = network.get_link(intervention.pipe_id)
-        controlled = [str(control) for _, control in network.controls()
-                      if any(action.target()[0] is pipe for action in control.actions())]
-        if controlled or pipe.check_valve or pipe.initial_status != wntr.network.LinkStatus.Open:
+        if _leak_unsupported(wntr, network, pipe):
             # split_pipe não replica controles na metade nova; o trecho dividido sairia da operação modelada.
             raise ScenarioBlocked(f"Trecho {intervention.pipe_id} é operado por controle automático, válvula de "
                                   "retenção ou estado inicial fechado; vazamento hipotético não suportado nele.")
