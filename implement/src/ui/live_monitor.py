@@ -100,7 +100,8 @@ def live_pill(status: dict | None, follow: bool):
 def history_figure(history: dict) -> go.Figure:
     """Vazão e pressões das pontas nas amostras liberadas até o instante exibido (valores já consultados)."""
     points = history["points"]
-    labels = [datetime.fromisoformat(point["simulated_at"]).strftime("%d/%m %H:%M") for point in points]
+    # Eixo de datas (instantes simulados reais): ticks curtos sem sobrepor nem fundir horários repetidos.
+    labels = [point["simulated_at"] for point in points]
     figure = go.Figure()
     figure.add_trace(go.Scatter(x=labels, y=[point["flow_ls"] for point in points], name="Vazão (L/s)",
                                 line={"color": theme.PIPE, "width": 2}, mode="lines+markers", marker={"size": 4}))
@@ -114,7 +115,9 @@ def history_figure(history: dict) -> go.Figure:
                          legend={"orientation": "h", "y": -0.25, "font": {"size": 9}},
                          yaxis={"title": "L/s", "gridcolor": "#15344a"},
                          yaxis2={"title": "mca", "overlaying": "y", "side": "right", "showgrid": False},
-                         xaxis={"gridcolor": "#15344a", "nticks": 6})
+                         xaxis={"gridcolor": "#15344a", "nticks": 4, "type": "date", "tickformat": "%d/%m %Hh",
+                                "tickangle": 0},
+                         hovermode="x unified")
     return figure
 
 
