@@ -93,6 +93,13 @@ encerra PND-011 para uso operacional**. Evidência em
 - **Decisão:** Aprovada a **Opção A** pelo Product Owner Helcio Nogueira.
 - **Resolução:** Inferência 100% local via **Ollama**, utilizando o modelo **Nemotron 3 Nano 4B** (~2,8–2,9 GB de download). Garante privacidade total de dados críticos e execução fluida em computadores de demonstração.
 
+### Ambiente local — recuperação em 2026-11-09
+
+- Python 3.12.10 restaurado e `.venv` atualizada preservando os pacotes existentes; causa: interpretador base anterior removido.
+- Stack idêntica ao `requirements.txt`, `pip check` sem conflitos e 118 testes aprovados em PostgreSQL descartável (89,785 s).
+- Streamlit disponível em `http://127.0.0.1:8501`; health retornou `ok`. Verificação visual pelo operador pendente.
+- O interpretador base recuperado fica em `scratch/python-runtime`; não remover essa pasta enquanto a `.venv` depender dela. Procedimento e limitações: [relatório de recuperação](../implement/reports/recuperacao-python-2026-11-09.md).
+
 ### PND-015: Enum de incerteza cadastral (Resolvida via DEC-014)
 - **Resolução:** PO aprovou em 2026-10-31 os valores baixa, media, alta e indeterminada, definidos no contrato 2.13. Campo obrigatório, não nulável, sem padrão ou conversão silenciosa.
 - **Governança:** A incerteza não reduz automaticamente a prioridade preventiva. A decisão não define limiares ou fórmula F07 e não resolve a elegibilidade temporal da PND-011.
