@@ -169,9 +169,11 @@ def render_explainer(topic: str, body: str, key: str = "exp_explainer_f07") -> N
         st.markdown(body)
 
 
-def column_help(helps: dict[str, str]) -> dict:
-    """column_config com dica no cabeçalho, sem mudar formato nem tipo da coluna."""
-    return {name: st.column_config.Column(help=text) for name, text in helps.items()}
+def column_help(helps: dict[str, str], numeric: tuple[str, ...] = ()) -> dict:
+    """column_config com dica no cabeçalho; colunas em `numeric` ficam numéricas (ordenação por valor)
+    com formato do idioma do navegador (vírgula decimal em pt-BR)."""
+    return {name: (st.column_config.NumberColumn(help=text, format="localized") if name in numeric
+                   else st.column_config.Column(help=text)) for name, text in helps.items()}
 
 
 # ------------------------------------------------------------------ Tela 1

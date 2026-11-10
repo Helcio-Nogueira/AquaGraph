@@ -139,6 +139,56 @@ class LiveHelpersTests(unittest.TestCase):
 
 
 @unittest.skipUnless(os.environ.get("AQUAGRAPH_POSTGRES_TESTS") == "1", "PostgreSQL/AppTest real requer opt-in")
+class FakeReader:
+    """Banco falso do leitor: responde à checagem da view 005 e à consulta de status."""
+
+    def __init__(self, view_exists: bool, found: dict):
+        self.view_exists, self.found, self.expressions = view_exists, found, []
+
+    def query(self, expression):
+        self.expressions.append(expression)
+        return self.view_exists if "to_regclass" in expression else self.found
+
+
+class RunStatusTests(unittest.TestCase):
+    """run_status sem PostgreSQL: estimativa honesta após pausa e funcionamento sem a migração 005."""
+
+    def setUp(self):
+        from src.services.network_query import NetworkQueryService
+        self.service_class = NetworkQueryService
+        self.service_class._assessments_known = False
+        self.addCleanup(setattr, self.service_class, "_assessments_known", False)
+
+    def status_with(self, since_s, idle_s, view_exists=True):
+        found = {"now": NOW.isoformat(), "latest_available_at": (NOW - timedelta(seconds=since_s)).isoformat(),
+                 "latest_assessed": 3 if view_exists else None,
+                 "status": {"replay_id": "r1", "state": "executando", "cursor": 3, "seconds_per_hour": 30,
+                            "last_real_at": (NOW - timedelta(seconds=idle_s)).isoformat()}}
+        service = self.service_class.__new__(self.service_class)
+        service.database = FakeReader(view_exists, found)
+        return service, service.run_status("r1")
+
+    def test_estimativa_dentro_do_periodo(self):
+        _, status = self.status_with(since_s=10, idle_s=1)
+        self.assertEqual(status["next_release_in_s"], 20.0)
+        self.assertFalse(status["stalled"])
+
+    def test_sem_estimativa_depois_de_pausa_ou_atraso(self):
+        # 90 s desde a última liberação com o worker ativo: houve pausa; o tempo ativo não está na view.
+        _, status = self.status_with(since_s=90, idle_s=1)
+        self.assertIsNone(status["next_release_in_s"])
+        self.assertFalse(status["stalled"])
+        self.assertIn("sem estimativa", timing_text(status))
+
+    def test_sem_migracao_005_o_acompanhamento_continua(self):
+        service, status = self.status_with(since_s=10, idle_s=1, view_exists=False)
+        self.assertIsNone(status["latest_assessed"])
+        self.assertEqual(status["cursor"], 3)
+        status_queries = [expression for expression in service.database.expressions if "to_regclass" not in expression]
+        self.assertEqual(len(status_queries), 1)
+        self.assertNotIn("risk_assessments", status_queries[0])
+
+
 class LiveScreenTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

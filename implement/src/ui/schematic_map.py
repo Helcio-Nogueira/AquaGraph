@@ -242,7 +242,8 @@ def delta_scale_bound(delta_by_node: dict, nodes: dict) -> float | None:
     return max(max(values), 0.1) if values else None
 
 
-def delta_map_figure(layout: dict, nodes: dict, delta_by_node: dict, selected_pipe: str | None) -> go.Figure:
+def delta_map_figure(layout: dict, nodes: dict, delta_by_node: dict, selected_pipe: str | None,
+                     bound: float | None = None) -> go.Figure:
     """Tela 2: traçado neutro e nós coloridos por ΔP (mca); valores calculados fora da UI.
 
     Escala divergente vermelho (queda) → cinza (≈ 0) → azul (elevação), sem âmbar nem verde:
@@ -262,7 +263,8 @@ def delta_map_figure(layout: dict, nodes: dict, delta_by_node: dict, selected_pi
     members = sorted(ident for ident in delta_by_node if ident in nodes)
     if members:
         values = [delta_by_node[ident] for ident in members]
-        bound = delta_scale_bound(delta_by_node, nodes)
+        # O chamador pode passar o limite que já calculou para a legenda da seção.
+        bound = bound if bound is not None else delta_scale_bound(delta_by_node, nodes)
         figure.add_trace(go.Scatter(
             x=[nodes[i]["coordinates"][0] for i in members], y=[nodes[i]["coordinates"][1] for i in members],
             mode="markers", name="ΔP por nó", text=members, customdata=values,

@@ -18,6 +18,11 @@ def _value(value) -> str:
     return str(value)
 
 
+def _rounded(value, digits: int = 3):
+    """Número arredondado para coluna numérica (ordenável); ausente fica vazio, sem virar zero."""
+    return None if value is None else round(value, digits)
+
+
 def _queue_columns() -> dict:
     """Ajuda nos cabeçalhos e precisão uniforme (3 casas) nas colunas numéricas, que seguem ordenáveis."""
     config = help_texts.column_help(help_texts.RF_COLUMNS)
@@ -78,16 +83,19 @@ def render(snapshot, pipe_id, layout):
         st.caption("Pressão usada pela RF: médias das amostras liberadas até a amostra " + str(pressure["through_sample"]) +
                    " nos nós " + ", ".join(pressure["node_ids"]) +
                    ". A ficha rápida mostra as pressões instantâneas; os valores temporais podem diferir.")
+        # Colunas numéricas (3 casas) para ordenar por valor; "localized" mostra vírgula decimal em pt-BR.
         st.dataframe([{"Fator": row["feature"], "Valor na origem": _value(row["value"]),
-                       "Δ escore por ablação": theme.signed(row["raw_score_delta"], 3)}
-                      for row in result["explanation"]], hide_index=True, width="stretch")
+                       "Δ escore por ablação": _rounded(row["raw_score_delta"])}
+                      for row in result["explanation"]], hide_index=True, width="stretch",
+                     column_config={"Δ escore por ablação": st.column_config.NumberColumn(format="localized")})
         st.caption("Ablação: diferença de escore ao substituir um fator pela referência do treino. "
                    "Contribuições não são aditivas nem causais.")
         st.markdown("**Avaliação temporal sintética versus baseline constante**")
-        st.dataframe([{"Modelo": name, "ROC AUC": theme.number(metrics["roc_auc"], 3),
-                       "Average precision": theme.number(metrics["average_precision"], 3),
-                       "Brier": theme.number(metrics["brier"], 3)}
-                      for name, metrics in result["metrics"].items()], hide_index=True, width="stretch")
+        st.dataframe([{"Modelo": name, "ROC AUC": _rounded(metrics["roc_auc"]),
+                       "Average precision": _rounded(metrics["average_precision"]), "Brier": _rounded(metrics["brier"])}
+                      for name, metrics in result["metrics"].items()], hide_index=True, width="stretch",
+                     column_config={column: st.column_config.NumberColumn(format="localized")
+                                    for column in ("ROC AUC", "Average precision", "Brier")})
         st.dataframe([{"Partição": PARTITIONS.get(name, name), "Negativos": counts.get("negative"),
                        "Positivos": counts.get("positive")} for name, counts in result["split"].items()],
                      hide_index=True, width="content", key="rf-partitions")

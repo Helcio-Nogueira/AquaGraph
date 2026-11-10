@@ -220,22 +220,25 @@ def render_result(result: dict, layout: dict, nodes: dict):
         scale = "" if bound is None else f" · escala relativa ±{theme.number(bound, 2)} mca"
         st.markdown(theme.section("Mapa de ΔP", "nós coloridos pela diferença alternativa − referência" + scale),
                     unsafe_allow_html=True)
-        st.plotly_chart(delta_map_figure(layout, nodes, delta_by_node, pipe), width="stretch", key="delta-map",
+        st.plotly_chart(delta_map_figure(layout, nodes, delta_by_node, pipe, bound=bound), width="stretch", key="delta-map",
                         config={"displayModeBar": False})
         st.caption(help_texts.DELTA_MAP)
     with table_column:
         st.markdown(theme.section("Maiores variações de pressão", "|ΔP|"), unsafe_allow_html=True)
-        # Listas já ordenadas por |Δ| (Top 10 e Top 8): texto pt-BR com sinal tipográfico (−), como nas métricas.
+        # Listas já ordenadas por |Δ| (Top 10 e Top 8). Valores numéricos (2 casas) para o clique no cabeçalho
+        # ordenar por valor; o formato "localized" mostra vírgula decimal no navegador em pt-BR.
         nodes_rows = sorted(rows_at(deltas, "pressure", step), key=lambda row: (-abs(row["delta"]), row["id"]))[:10]
-        st.dataframe([{"Nó": row["id"], "P ref (mca)": theme.number(row["ref"]), "P alt (mca)": theme.number(row["alt"]),
-                       "ΔP (mca)": theme.signed(row["delta"])} for row in nodes_rows], hide_index=True, width="stretch",
-                     column_config=help_texts.column_help(help_texts.PRESSURE_COLUMNS))
+        st.dataframe([{"Nó": row["id"], "P ref (mca)": round(row["ref"], 2), "P alt (mca)": round(row["alt"], 2),
+                       "ΔP (mca)": round(row["delta"], 2)} for row in nodes_rows], hide_index=True, width="stretch",
+                     column_config=help_texts.column_help(help_texts.PRESSURE_COLUMNS,
+                                                          ("P ref (mca)", "P alt (mca)", "ΔP (mca)")))
         st.caption(help_texts.PRESSURE_TABLE)
         st.markdown(theme.section("Maiores variações de vazão", "|ΔQ|"), unsafe_allow_html=True)
         links = sorted(rows_at(deltas, "flow", step), key=lambda row: (-abs(row["delta"]), row["id"]))[:8]
-        st.dataframe([{"Ligação": row["id"], "Q ref (L/s)": theme.number(row["ref"]), "Q alt (L/s)": theme.number(row["alt"]),
-                       "ΔQ (L/s)": theme.signed(row["delta"])} for row in links], hide_index=True, width="stretch",
-                     column_config=help_texts.column_help(help_texts.FLOW_COLUMNS))
+        st.dataframe([{"Ligação": row["id"], "Q ref (L/s)": round(row["ref"], 2), "Q alt (L/s)": round(row["alt"], 2),
+                       "ΔQ (L/s)": round(row["delta"], 2)} for row in links], hide_index=True, width="stretch",
+                     column_config=help_texts.column_help(help_texts.FLOW_COLUMNS,
+                                                          ("Q ref (L/s)", "Q alt (L/s)", "ΔQ (L/s)")))
         st.caption(help_texts.FLOW_TABLE)
     if flow and len(times) > 1:
         st.markdown(theme.section("Curvas no horizonte", f"trecho {pipe} · referência × alternativa"), unsafe_allow_html=True)

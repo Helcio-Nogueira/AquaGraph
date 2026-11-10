@@ -112,6 +112,9 @@ def timing_text(status: dict) -> str:
     if upcoming is not None:
         text += (" · próxima a qualquer instante" if upcoming < 1 else f" · próxima em ~{_seconds(upcoming)}")
         text += " (estimativa; o agendador pode atrasar cerca de 2 s)"
+    elif status.get("state") == "executando" and since is not None:
+        # O serviço devolve None quando já passou mais de um período: pausa recente ou atraso do agendador.
+        text += " · próxima sem estimativa (retomada após pausa ou atraso do agendador)"
     return text + ". A consulta não avança o relógio."
 
 

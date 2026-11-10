@@ -22,6 +22,8 @@ REFERENCE_DIR = Path(__file__).resolve().parents[2] / "data" / "reference" / "ne
 # (~2 s) e a avaliação agendada no mesmo laço (medida até ~2 s), com sobra. Não usa o tempo
 # desde a última liberação, que inclui a pausa (pausar e retomar não é "serviço parado").
 STALL_IDLE_S = 15
+# Folga além de um período sem liberação antes de deixar de estimar a próxima amostra (atraso do agendador).
+ESTIMATE_MARGIN_S = 5
 VERSIONED_DATASET = Path(__file__).resolve().parents[3] / "mocks" / "net3-complementar" / "v1"
 
 
@@ -117,10 +119,13 @@ class NetworkQueryService:
         """
         replay = literal(replay_id)
         model = "" if model_id is None else f" AND model_id={literal(model_id)}"
+        # Sem a migração 005 a view de avaliações não existe: o acompanhamento ao vivo continua, sem `latest_assessed`.
+        assessed = (f"(SELECT max(sample_index) FROM aq_operational.risk_assessments WHERE replay_id={replay}{model})"
+                    if self._assessments_view() else "NULL")
         found = self.database.query(f"""(SELECT jsonb_build_object('status',to_jsonb(r),'now',clock_timestamp(),
           'latest_available_at',(SELECT available_at FROM aq_operational.samples WHERE replay_id={replay}
            ORDER BY sample_index DESC LIMIT 1),
-          'latest_assessed',(SELECT max(sample_index) FROM aq_operational.risk_assessments WHERE replay_id={replay}{model}))
+          'latest_assessed',{assessed})
           FROM aq_operational.runs r WHERE r.replay_id={replay})""")
         if found is None:
             return None
@@ -132,11 +137,24 @@ class NetworkQueryService:
         if status.get("last_real_at"):
             idle = max((now - datetime.fromisoformat(status["last_real_at"])).total_seconds(), 0.0)
         running = status["state"] == "executando"
-        waiting = running and since is not None and status.get("seconds_per_hour")
+        period = status.get("seconds_per_hour")
+        # A próxima liberação depende do tempo ATIVO (sem pausas), que a view não expõe. Se já passou mais que um
+        # período desde a última liberação (houve pausa ou atraso), não há estimativa honesta: devolve None.
+        waiting = running and since is not None and period and since <= period + ESTIMATE_MARGIN_S
         return {**status, "latest_available_at": found["latest_available_at"], "latest_assessed": found["latest_assessed"],
                 "since_release_s": since, "worker_idle_s": idle,
-                "next_release_in_s": max(status["seconds_per_hour"] - since, 0.0) if waiting else None,
+                "next_release_in_s": max(period - since, 0.0) if waiting else None,
                 "stalled": bool(running and idle is not None and idle > STALL_IDLE_S)}
+
+    _assessments_known = False
+
+    def _assessments_view(self) -> bool:
+        """Se a view de avaliações (migração 005) existe; lembra só o 'sim' (schema não regride)."""
+        if NetworkQueryService._assessments_known:
+            return True
+        exists = bool(self.database.query("(SELECT to_regclass('aq_operational.risk_assessments') IS NOT NULL)"))
+        NetworkQueryService._assessments_known = exists
+        return exists
 
     def pipe_history(self, replay_id: str, pipe_id: str, node_ids, through_sample: int, limit: int = 24) -> dict:
         """Vazão do trecho e pressões dos nós nas últimas `limit` amostras liberadas até `through_sample`.
