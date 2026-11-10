@@ -124,7 +124,9 @@ com avaliação até Ctrl+C e pausa ao sair):
 
 A avaliação (`src/services/risk_monitor.py`) lê pelo papel leitor o snapshot da
 amostra pendente e grava pela função do worker, 1 amostra por ciclo (lote
-configurável; cerca de 0,5 a 1 s por amostra), depois da liberação. Com `--dataset-id`,
+configurável; medido 0,53 a 0,87 s por amostra, até 1,28 a 2 s sob carga), depois da
+liberação. O tempo da avaliação entra no ciclo e pode atrasar a liberação seguinte nessa
+medida. Com `--dataset-id`,
 o ID precisa estar visível na reprodução; sem cadastro visível, as listas preventivas
 ficam `indisponivel`. Falha na avaliação entra em `assessment_errors` e no log, sem
 impedir liberações; após 3 falhas, a amostra fica sem avaliação naquele processo.

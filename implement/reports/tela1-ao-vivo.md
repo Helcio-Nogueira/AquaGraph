@@ -179,15 +179,20 @@ execuções; o revisor mediu 598 s sob carga.
   `NetworkQueryService.run_status` (papel leitor). Com amostra nova ou mudança de
   estado, chama `st.rerun()` da página inteira. Cada execução completa também confere
   o cursor antes de usar o snapshot. Com a chave desligada, vale "Atualizar consulta".
-  Ao pausar ou concluir, as consultas automáticas param e a tela informa. Trecho
-  selecionado, camada F07 (`priority_layer`) e a chave são preservados na ida e
-  volta da Tela 2 e na consulta detalhada. A origem fixada da Tela 2 não muda.
-- **Reprodução padrão:** a `executando` iniciada mais recentemente; senão
+  Ao pausar ou concluir, as consultas automáticas param e a tela informa. A origem
+  fixada da Tela 2 não muda. **Correção:** a primeira versão afirmava preservar
+  trecho, camada F07 e chave na ida e volta da Tela 2, mas a revisão provou no
+  navegador que não preservava. Corrigido na segunda rodada (ver "Revisão da TAV-05").
+- **Reprodução padrão:** a `executando` com atividade recente do worker
+  (`last_real_at` nos últimos 30 s), a iniciada por último; senão
   `net3-integracao-mocks-v1`; senão nenhuma. Valor já presente na sessão prevalece.
-- **Cabeçalho:** selo verde "Ao vivo · 1 h simulada a cada N s" (N de
-  `runs.seconds_per_hour`). Ao lado da chave, o tempo desde a última liberação
-  (relógio do servidor) e a próxima apenas estimada ("o agendador pode atrasar cerca
-  de 2 s").
+  A regra antiga (só `started_at`) escolhia reprodução sem serviço.
+- **Cabeçalho:** um único selo de estado. Ao vivo: verde "Ao vivo · 1 h simulada a
+  cada N s" (N de `runs.seconds_per_hour`), ou âmbar "serviço de reprodução parado?"
+  sem amostra nova além do esperado. Chave desligada: "Reprodução em execução ·
+  acompanhamento ao vivo desligado". Fora de execução: estado com acento. Ao lado da
+  chave, o tempo desde a última liberação (relógio do servidor) e a próxima apenas
+  estimada ("o agendador pode atrasar cerca de 2 s").
 - **Ficha rápida:** os valores acompanham o snapshot. O gráfico "Evolução nas amostras
   liberadas" mostra vazão do trecho e pressões das duas pontas nas últimas 24 amostras
   até o instante exibido (`pipe_history`). O eixo de datas foi corrigido em `2da42ed`.
@@ -261,11 +266,71 @@ reprodução pausada no cursor 3.
 
 - A tela consulta o banco a cada ~2 s por sessão aberta (cerca de 0,2 a 0,4 s por
   consulta no banco de desenvolvimento). Não houve teste de carga com várias sessões.
-- AppTest não dispara o temporizador do fragmento: os testes provam a execução
-  seguinte, e o disparo automático foi provado no navegador.
+- AppTest não dispara o temporizador do fragmento nem reproduz o estado dos widgets
+  no navegador. Os testes provam a execução seguinte e o caminho do fragmento
+  (`st.rerun`); a persistência dos widgets e o disparo automático foram provados no
+  navegador (Playwright).
 - A estimativa da próxima amostra ignora pausas anteriores e o atraso do agendador.
 - Sem inspeção de acessibilidade formal. Os níveis têm rótulo textual além da cor, e
   a faixa de histórico traz `title`/`aria-label`.
+
+## Revisão da TAV-05 (`44809ee..89a8eb4`, reprovada) e correções
+
+A revisão independente reprovou a primeira versão. As correções estão em `c5c25f2` (código e testes) e neste commit de documentação.
+Evidência de navegador com Playwright 1.65.0 do venv de verificação do revisor
+(`chromium.launch(channel="chrome")`, Google Chrome instalado, headless), fora do
+repositório e sem dependência nova. Lançador `tools/demo_ao_vivo.py` (30 s/h) e
+Streamlit em `127.0.0.1:8510`.
+
+1. **Bloqueante: estado perdido na ida e volta da Tela 2.** Causa: widget não
+   desenhado numa execução perde o valor; a reatribuição antiga
+   (`st.session_state[k] = st.session_state[k]`) não marcava o valor para o
+   navegador, que recriava o widget no padrão (índice 0 ou desligado). A recarga ao
+   vivo seguinte enviava esse padrão e trocava reprodução, chave e camada. Correção:
+   `persist_state="page"` nos widgets da Tela 1 (reprodução, dataset, chave ao vivo,
+   camada F07, lista de trechos, filtros e seleções F07/RF). Os expanders da Tela 1
+   passaram a `ui_state.tracked_expander` (estado no servidor mais cópia-sombra), e
+   `preserve_widgets` saiu. Antes de alterar o app, um app mínimo no navegador
+   confirmou: widget comum perde o valor após esconder e voltar; `persist_state="page"`
+   e a sombra preservam; expander comum fecha e expander com estado continua aberto.
+   **Prova no app real:** reprodução `net3-ao-vivo-20261110-133306`, ao vivo, camada
+   F07 ligada e expanders "Opções técnicas" e "Valores da ficha em tabela" abertos. Em
+   6 idas e voltas à Tela 2, reprodução, dataset, chave, camada e os dois expanders
+   ficaram corretos logo ao voltar e de novo 6 s depois, após as consultas do
+   fragmento (6/6), enquanto as amostras avançavam de 5 para 18. A primeira rodada,
+   sem a sombra dos expanders, também deu 6/6 para reprodução, chave e camada, mas os
+   expanders voltavam fechados; a sombra corrigiu isso.
+2. **Expanders fechavam na recarga ao vivo.** Com `key` e `on_change`, o estado aberto
+   fica no servidor. No navegador, "Valores da ficha em tabela" aberto continuou aberto
+   depois das recargas das amostras 3→4→5 e em cada uma das 6 voltas da Tela 2, todas
+   após recargas ao vivo.
+3. **Painel uma amostra atrás.** `run_status` passou a trazer `latest_assessed`; o
+   fragmento recarrega quando sai avaliação mais nova que a exibida. No navegador, o
+   painel ficou no máximo 0,28 s atrás da amostra exibida (antes, um ciclo inteiro).
+4. **"Ao vivo" para reprodução sem serviço.** `run_status.stalled` é verdadeiro quando
+   não sai amostra nova por mais que segundos por hora + 15 s; selo âmbar e aviso.
+   Padrão por atividade recente. Testes de UI não deixam mais reprodução "futura":
+   começam no instante atual e o tearDown encerra. **Prova:** com a página aberta, o
+   lançador foi encerrado à força, sem pausar. Em 20 s o selo virou "Ao vivo · sem
+   amostra nova — serviço de reprodução parado?" e o aviso "Sem amostra nova há 47 s
+   (esperada a cada 30 s)…". Uma sessão nova abriu em `net3-integracao-mocks-v1`, não
+   na reprodução parada, que depois foi pausada (`control pause`, cursor 22).
+5. **Contrato e spec:** `contracts/integracao-mocks.md` e
+   `docs/specs/F03-inspecao-trecho/spec.md` descrevem os dois modos: chave ligada, o
+   snapshot segue o cursor; desligada, comportamento antigo.
+6. **Selo redundante:** um único selo coerente com o estado e com a chave.
+7. **Cabeçalho piscando:** o cabeçalho só é redesenhado depois do snapshot. No
+   navegador, 0 quadros com "indisponível" em 2 × 40 s de amostragem a cada 0,25 s,
+   cobrindo recargas.
+8. **Mensagens por estado:** pausada (comando `resume`), concluída, falhou (criar
+   outra reprodução), pendente (comando `start`), com acento.
+12. **Tempos:** 0,53 a 0,87 s por avaliação nesta branch e até 1,28 a 2 s sob carga na
+    revisão, com a ressalva de que esse tempo pode atrasar a liberação seguinte.
+13. **Caminho do fragmento testado:** `poll_decision` (unitário) e AppTest em que a
+    verificação da execução completa é cega e o fragmento dispara `st.rerun`, que
+    carrega a amostra nova.
+
+Itens visuais 9 a 11 do revisor ficam para a TUI-02, como combinado.
 
 ## Correções da revisão independente (backend `bfcfe2b..4b04189`)
 

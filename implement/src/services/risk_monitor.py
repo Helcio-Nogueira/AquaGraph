@@ -183,9 +183,10 @@ def check_dataset(query, replay_id: str, dataset_id: str) -> str:
 class RiskMonitor:
     """Processa, por ciclo, um lote pequeno de amostras liberadas ainda sem avaliação.
 
-    Lote padrão de 1 amostra: cada avaliação leva cerca de 0,5 a 1 s no banco de
-    desenvolvimento e roda no mesmo laço do serviço; com 30 s por hora simulada há
-    uma amostra nova a cada 30 s, então o lote 1 acompanha sem atrasar a liberação.
+    Lote padrão de 1 amostra: a avaliação roda no mesmo laço do serviço e levou 0,53 a
+    0,87 s por amostra no banco de desenvolvimento (até 1,28 a 2 s sob carga, na revisão).
+    Esse tempo pode atrasar a liberação seguinte nessa medida, nunca adiantá-la. Com 30 s
+    por hora simulada há uma amostra nova a cada 30 s, então o lote 1 acompanha o ritmo.
     """
 
     def __init__(self, replay_id: str, dataset_id: str | None = None, *, query=None, writer=None,

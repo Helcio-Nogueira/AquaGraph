@@ -24,10 +24,12 @@ No recorte implementado da Tela 1, a primeira exibição é uma ficha rápida la
 mock, modelo Net3, hidráulica liberada, histórico e inventário. “Voltar ao mapa”
 mantém o trecho destacado. Não é exigida nova seleção nos detalhes.
 
-Mapa, ficha e detalhes usam o snapshot local fixo de replay_id/dataset_id,
-sample_index e simulated_at. Avanço do worker não troca esse instante durante
-a navegação; “Atualizar consulta” carrega o último estado já liberado, sem
-avançar o relógio. Os dados ausentes não removem o trecho da seleção; pressão
+Mapa, ficha e detalhes usam o mesmo snapshot local de replay_id/dataset_id,
+sample_index e simulated_at. Com "Acompanhar ao vivo" desligado, o avanço do
+worker não troca esse instante durante a navegação e “Atualizar consulta” carrega
+o último estado já liberado. Com a chave ligada (padrão para reprodução em
+execução, DEC-028, provisória), a página segue o cursor e recarrega com a amostra
+nova, mantendo o trecho selecionado. Em nenhum caso a tela avança o relógio. Os dados ausentes não removem o trecho da seleção; pressão
 é identificada por nó e vazão/velocidade pertencem à ligação. Coordenadas de
 desenho e cadastro não substituem uma leitura ausente.
 
