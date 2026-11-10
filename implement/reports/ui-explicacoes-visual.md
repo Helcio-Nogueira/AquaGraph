@@ -460,6 +460,37 @@ Testes novos do code review: `RunStatusTests` em `implement/tests/test_tela1_ao_
 (3 testes sem banco: estimativa dentro do período, sem estimativa depois de pausa ou atraso,
 acompanhamento sem a migração 005). O resultado está na seção "Suíte final".
 
+## TUI-04 — documentação (10/11/2026)
+
+Só arquivos `.md`; nenhum código, SQL, configuração ou log mudou. Cada status cita o código
+desta branch ou da `main` (`9e54a84`) e a evidência dos relatórios; DEC-028/029/030 seguem
+provisórias, e nada foi apresentado como validação operacional. Os números são os mesmos em
+todos os documentos: 30 ou 60 s por hora simulada; limiares de 10 e 20 mca; ponto de
+atenção a partir de 1 mca; sensores com 0,5 mca e 1,0 L/s, piso 0,2 mca e 0,1 L/s;
+horizonte de 0 a 24 h.
+
+| Documento | O que mudou |
+|---|---|
+| `README.md` | Estado de 10/11 (main × branch), demonstração ao vivo em dois terminais, árvore de pastas com serviços, UI, ferramentas, `testing.md` e o plano; o estado de 07 a 09/11 virou histórico |
+| `docs/plano-feedback-po-2026-11-10.md` | Status "Concluído na branch, aguardando integração pelo PO" e seção 6, Resultado, de P1 a P9, com o que ficou pendente |
+| `docs/requirements.md` | RF-002/003/004/005/006/007/012/013/014 e RNF-006/014 revistos; evidências E5 a E7 |
+| `docs/validacao.md` | CA-019 verificado no recorte técnico local; CA-020 com sensores virtuais e Tela 1 ao vivo; CA-008 integrado; E5 a E7; nota sobre a conferência em navegador headless |
+| `docs/testing.md` | Estado por branch até a suíte final, suítes novas, comando de 10/11, migrações 001 a 005, memória, concorrência e acúmulo de reproduções no banco de desenvolvimento |
+| `docs/arquitetura.md` | §3.1.2 (duas telas e diagrama), recortes dos módulos 4-A/4-B/4-C e das telas, mapa de maturidade (Diagnóstico 4-A, Observabilidade 4-B, Risco 4-C, Interface Camada 6) |
+| `docs/produto.md` | §8.1, recorte demonstrável das duas telas, separado do objetivo |
+| `docs/implantacao.md` | Estado da main e da branch, migrações 004/005, §1.3 com o lançador ao vivo, avaliação no serviço |
+| `docs/roadmap.md` | Estado de 10/11 e coluna de estado por funcionalidade |
+| `docs/decisoes.md` | DEC-028/029/030 com a PND de ratificação, a integração e os ajustes do code review; DEC-023 e DEC-029 com a apresentação da TUI-02 parte B |
+| `docs/pendencias.md` | PND-024 (DEC-028) e PND-025 (DEC-029); PND-017/018/023 atualizadas |
+| `docs/dados.md` | Avaliações agendadas de risco no grupo Histórico e Eventos |
+| `docs/specs/README.md` e F02 a F07 | Status reais no índice; seção do recorte de 10/11 em F02, F03, F04, F05 e F07; integração na F06; notas nas tarefas; horizonte da T05-10 corrigido para 0 a 24 h |
+| `contracts/README.md`, `contracts/replay-temporal.md` | Índice e versões dos contratos; `run_status` com os ajustes do code review |
+| `docs/RELATORIO_REVISAO_TECNICA_AQUAGRAPH.md` | Nota curta no topo sobre o que estes trabalhos resolveram |
+| Este relatório | Code review, TUI-04 e suíte final |
+
+Commits: `c9d7d08`, `f786d63`, `7f1fd9e`, `3a6116a`, `ce17cdc`, `4412d9d`, `7261305`,
+`22840fc`, `7545141`, `275c701` e o commit desta seção.
+
 ## Suíte final
 
 Execução única da suíte completa com PostgreSQL sobre a árvore final desta branch, feita

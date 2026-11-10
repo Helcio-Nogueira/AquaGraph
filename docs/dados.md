@@ -92,6 +92,7 @@ graph TD
 - **Eventos Operacionais:** Manobras de válvulas, partidas de grupos moto-bomba e descargas de rede, correlacionados aos ativos afetados.
 - **Ocorrências e Diagnósticos:** Registro das investigações, associando evidências telemétricas, hipóteses concorrentes formuladas e lista de trechos candidatos.
 - **Laudos de Campo e Intervenções:** Registro auditável de inspeções acústicas/visuais e de ordens de reparo executadas, mantendo a proveniência e histórico acumulado por trecho.
+- **Avaliações agendadas de risco (implementado em 2026-11-10, DEC-029, provisória):** registro append-only no PostgreSQL local, uma linha por reprodução, amostra liberada e modelo, com nível heurístico, motivo, ponto de pressão, trechos candidatos, Top 5 F07/RF e limitações (migração 005, `contracts/replay-temporal.md` adendo 1.2). Não é `Ocorrência`: não tem evidências nem hipóteses, e a série Net3 não tem vazamento injetado.
 
 ---
 
