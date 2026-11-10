@@ -70,19 +70,35 @@ class SensorPlannerAppTests(unittest.TestCase):
         app._run(states)
         self.assert_clean(app)
 
-    def test_sensores_virtuais_pendente_execucao_resultado_e_retorno(self):
+    def open_sensor_tab(self):
         from streamlit.testing.v1 import AppTest
         app = AppTest.from_file(str(ROOT / "src/ui/app.py"), default_timeout=90).run()
         app.selectbox(key="replay_choice").select(self.replay_id).run()
         app.selectbox(key="dataset_choice").select(self.dataset_id).run()
         app.selectbox(key="pipe_choice").select("101").run()
         self.assert_clean(app)
-        snapshot_before = deepcopy(app.session_state["monitoring_snapshot"])
+        snapshot = deepcopy(app.session_state["monitoring_snapshot"])
         app.button(key="open-scenario").click().run()
         self.assert_clean(app)
         self.assertIn(KIND, app.radio(key="scenario_kind").options)
         app.radio(key="scenario_kind").set_value(KIND).run()
         self.assert_clean(app)
+        return app, snapshot
+
+    def assert_pending(self, app):
+        self.assertIsNone(app.session_state["sensor_hypotheses"])
+        self.assertIn("Resultado Pendente de Execução", " ".join(item.value for item in app.markdown))
+        self.assertNotIn("Sem ganho", self.metrics(app))
+        self.assertFalse(app.dataframe)
+
+    def run_sensors(self, app) -> dict:
+        app.button(key="run-sensors").click().run()
+        self.assert_clean(app)
+        self.assertIn("Sem ganho", self.metrics(app))
+        return app.session_state["sensor_hypotheses"]
+
+    def test_sensores_virtuais_pendente_execucao_resultado_e_retorno(self):
+        app, snapshot_before = self.open_sensor_tab()
         text = " ".join(item.value for item in app.markdown)
         self.assertIn("Sensor virtual não altera a rede", text)
         self.assertIn("Resultado Pendente de Execução", text)
@@ -142,6 +158,46 @@ class SensorPlannerAppTests(unittest.TestCase):
         self.assertEqual(app.session_state["screen"], "monitoramento")
         self.assertEqual(app.session_state["monitoring_snapshot"], snapshot_before)
         self.assertEqual(app.selectbox(key="pipe_choice").value, "101")
+
+
+    def test_discriminacao_e_volta_a_pendente_ao_mudar_hipoteses(self):
+        app, _ = self.open_sensor_tab()
+        status, released = self.reader.status(self.replay_id), self.released()
+        app.radio(key="sensor_modality").set_value("vazamento_x_vazamento").run()
+        self.assert_clean(app)
+        other = app.selectbox(key="sensor_other_pipe")
+        self.assertNotIn("101", other.options)  # trecho de origem não pode ser H2
+        self.assertNotIn("330", other.options)  # trecho com controle automático não aceita vazamento
+        other.select("177").run()
+        self.assert_clean(app)
+        self.assert_pending(app)
+        review = " ".join(item.value for item in app.markdown)
+        self.assertIn("2 execuções pareadas (4 simulações EPANET", review)
+        hypotheses = self.run_sensors(app)
+        self.assertEqual(hypotheses["event_pipes"], ["101", "177"])
+        self.assertEqual((hypotheses["verification_summary"]["executions"],
+                          hypotheses["verification_summary"]["simulations"]), (2, 4))
+        self.assertEqual([item["label"] for item in hypotheses["hypotheses"]],
+                         ["H1 · vazamento de 10,0 L/s no trecho 101", "H2 · vazamento de 10,0 L/s no trecho 177"])
+        self.assertEqual(self.metrics(app)["Sensores avaliados"], "3")
+        self.assertIn("objetivo discriminação", " ".join(item.value for item in app.markdown))
+        # Cada mudança de hipótese ou horizonte descarta o resultado anterior (CA-006).
+        app.selectbox(key="sensor_other_pipe").select("113").run()
+        self.assert_clean(app)
+        self.assert_pending(app)
+        self.assertEqual(self.run_sensors(app)["event_pipes"], ["101", "113"])
+        app.select_slider(key="scenario_horizon").set_value(3).run()
+        self.assert_clean(app)
+        self.assert_pending(app)
+        hypotheses = self.run_sensors(app)
+        self.assertEqual((hypotheses["horizon_h"], len(hypotheses["times_s"])), (3, 4))
+        app.radio(key="sensor_modality").set_value("sem_evento_x_vazamento").run()
+        self.assert_clean(app)
+        self.assert_pending(app)
+        self.assertFalse([box for box in app.selectbox if box.key == "sensor_other_pipe"])
+        self.assertEqual(self.run_sensors(app)["event_pipes"], ["101"])
+        self.assertEqual(self.reader.status(self.replay_id), status)
+        self.assertEqual(self.released(), released)
 
 
 if __name__ == "__main__":

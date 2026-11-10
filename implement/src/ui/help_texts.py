@@ -139,7 +139,8 @@ def glossary() -> list[tuple[str, str]]:
          "entre elas passa do limiar do instrumento."),
         ("Limiar do instrumento", f"Menor diferença que o medidor distingue do ruído. Assumido: "
          f"{_one(sensors.DEFAULT_PRESSURE_THRESHOLD_MCA)} mca para pressão e "
-         f"{_one(sensors.DEFAULT_FLOW_THRESHOLD_LS)} L/s para vazão, ajustável na tela (DEC-030)."),
+         f"{_one(sensors.DEFAULT_FLOW_THRESHOLD_LS)} L/s para vazão, ajustável na tela até o piso de "
+         f"{_n(sensors.MIN_PRESSURE_THRESHOLD_MCA)} mca / {_n(sensors.MIN_FLOW_THRESHOLD_LS)} L/s (DEC-030)."),
     ]
 
 
@@ -423,14 +424,18 @@ SENSOR_PIPES = "Trechos onde imaginar um medidor de vazão (L/s). Padrão: o pr�
 
 
 def threshold(kind: str) -> str:
+    """Padrão e piso lidos das constantes do serviço (DEC-030; piso de pressão = CA-008)."""
     if kind == "pressure":
         return (f"Menor diferença de pressão que o instrumento distingue do ruído. Padrão "
-                f"{_one(sensors.DEFAULT_PRESSURE_THRESHOLD_MCA)} mca, assumido, não medido (DEC-030).")
+                f"{_one(sensors.DEFAULT_PRESSURE_THRESHOLD_MCA)} mca, assumido, não medido (DEC-030). Piso "
+                f"{_n(sensors.MIN_PRESSURE_THRESHOLD_MCA)} mca: abaixo disso a diferença é desprezível (CA-008).")
     return (f"Menor diferença de vazão que o instrumento distingue do ruído. Padrão "
-            f"{_one(sensors.DEFAULT_FLOW_THRESHOLD_LS)} L/s, assumido, não medido (DEC-030).")
+            f"{_one(sensors.DEFAULT_FLOW_THRESHOLD_LS)} L/s, assumido, não medido (DEC-030). Piso "
+            f"{_n(sensors.MIN_FLOW_THRESHOLD_LS)} L/s: abaixo disso a diferença se confunde com o ruído de "
+            "convergência da simulação.")
 
 
-SENSOR_REVIEW = ("H1 e H2 são simuladas uma vez, sem sensores. Os sensores só escolhem onde ler os valores; "
+SENSOR_REVIEW = ("H1 e H2 são simuladas sem sensores, só ao executar. Os sensores só escolhem onde ler os valores; "
                  "trocá-los depois não roda nova simulação.")
 NO_GAIN = "Sensores cujo maior |Δ| fica abaixo do limiar do instrumento: não ajudam a separar H1 de H2."
 

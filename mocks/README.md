@@ -92,7 +92,7 @@ Para assegurar que o sistema não presuma redes perfeitas nem invente informaç�
 | **Registro `OS-999`** | Ordem de manutenção referenciando o código externo `"PIPE-XYZ"` | Importar e sinalizar no relatório como `"sem vínculo conhecido"`, sem descarte e sem agregação forçada por proximidade | **CA-005** |
 | **Cenário `C-ALT-03`** | `origem_resultado = "pendente"` (sem resultados calculados) | Exibir tela com aviso de "Pendente", sem preencher tabelas com valores zero | **CA-006** |
 | **Cenários `C-ALT-01` vs `C-ALT-02`** | Variações de pressão no ponto de monitoramento `S-001` inferiores a 0.1 mca | Apresentar parecer técnico indicando que as hipóteses são "indistinguíveis com a instrumentação atual" | **CA-007** |
-| **Nó `N-010`** | Ponto insensível a jusante de válvula reguladora | Avaliação de sensor virtual no nó retorna `sem_ganho = true` com justificativa hidráulica | **CA-008** |
+| **Nó `N-010`** | Ponto insensível a jusante de válvula reguladora (exemplo legado; a Net3 não tem VRP) | Avaliação de sensor virtual no nó retorna `sem_ganho = true` com justificativa hidráulica. No recorte Net3 vigente (F06, DEC-030) o ponto verificado é o nó `60`, ligado ao reservatório River e antes da bomba 335 (ΔP máx. 0,0033 mca) | **CA-008** |
 | **Inspeção `INSP-002`** | Laudo acústico no trecho `T-008` com resultado `"inconclusivo"` por ruído externo | Manter ocorrência em investigação e sugerir técnica alternativa (correlação noturna) | **CA-010** |
 
 ---

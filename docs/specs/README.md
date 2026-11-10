@@ -27,7 +27,7 @@ Cada funcionalidade possui uma pasta dedicada contendo:
 | **F03** | Inspecionar trecho e leituras | [`F03-inspecao-trecho/`](F03-inspecao-trecho/spec.md) | Aprovada para Execução | RF-003, RNF-003 | **CA-002**, **CA-003** |
 | **F04** | Investigar ocorrência | [`F04-investigacao-ocorrencia/`](F04-investigacao-ocorrencia/spec.md) | Aprovada para Execução | RF-004, RNF-003 | **CA-007** |
 | **F05** | Comparar cenários | [`F05-comparacao-cenarios/`](F05-comparacao-cenarios/spec.md) | Aprovada para Execução | RF-005, RNF-002, RNF-003 | **CA-006** |
-| **F06** | Avaliar pontos de medição | [`F06-avaliacao-sensores/`](F06-avaliacao-sensores/spec.md) | Aprovada para Execução | RF-006, RNF-003 | **CA-008** |
+| **F06** | Avaliar pontos de medição | [`F06-avaliacao-sensores/`](F06-avaliacao-sensores/spec.md) | Implementada no recorte MVP Net3 sintético (Tela 2, DEC-030 provisória); CA-008 verificado; CA-016 parcial | RF-006, RNF-003 | **CA-008** |
 | **F07** | Priorizar inspeções e manutenção | [`F07-priorizacao-manutencao/`](F07-priorizacao-manutencao/spec.md) | Heurística v2 integrada; modelo treinado em experimento sintético (DEC-026); validação operacional pendente | RF-007, RNF-003 | **CA-009** |
 | **F08** | Registrar resultados de campo | [`F08-registro-campo/`](F08-registro-campo/spec.md) | Aprovada para Execução | RF-008, RNF-003 | **CA-010** |
 | **F09** | Assistente de IA Contextual (LLM Local) | [`F09-assistente-ia/`](F09-assistente-ia/spec.md) | Aprovada para Execução (Pós-MVP) | RNF-003, RNF-004 | **CA-011**, **CA-012**, **CA-013** |

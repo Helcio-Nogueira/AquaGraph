@@ -62,9 +62,17 @@ class HelpTextsTests(unittest.TestCase):
             self.assertIn("25 mca ou mais", help_texts.risk_panel())
         with patch.object(attention_service, "DISPLAY_THRESHOLD_MCA", 1.5):
             self.assertIn("chega a 1,5 mca", help_texts.attention())
-        with patch.object(sensor_evaluation, "DEFAULT_PRESSURE_THRESHOLD_MCA", 0.2):
-            self.assertIn("0,2 mca", help_texts.threshold("pressure"))
-            self.assertIn("0,2 mca para pressão", help_texts.glossary_markdown())
+        # 0,3 (acima do piso de 0,2 mca da F06): o texto do piso não pode satisfazer a verificação do padrão.
+        with patch.object(sensor_evaluation, "DEFAULT_PRESSURE_THRESHOLD_MCA", 0.3):
+            self.assertIn("Padrão 0,3 mca", help_texts.threshold("pressure"))
+            self.assertIn("0,3 mca para pressão", help_texts.glossary_markdown())
+        self.assertIn("Piso 0,2 mca", help_texts.threshold("pressure"))
+        self.assertIn("Piso 0,1 L/s", help_texts.threshold("flow"))
+        with patch.object(sensor_evaluation, "MIN_PRESSURE_THRESHOLD_MCA", 0.25), \
+                patch.object(sensor_evaluation, "MIN_FLOW_THRESHOLD_LS", 0.5):
+            self.assertIn("Piso 0,25 mca", help_texts.threshold("pressure"))
+            self.assertIn("Piso 0,5 L/s", help_texts.threshold("flow"))
+            self.assertIn("piso de 0,25 mca / 0,5 L/s", help_texts.glossary_markdown())
         with patch.object(scenario_runner, "MAX_HORIZON_H", 12):
             self.assertIn("Vai até 12 h", help_texts.horizon(12))
         self.assertIn("(168 h)", help_texts.horizon(24))
