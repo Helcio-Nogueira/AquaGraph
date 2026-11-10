@@ -93,6 +93,13 @@ encerra PND-011 para uso operacional**. Evidência em
 - **Decisão:** Aprovada a **Opção A** pelo Product Owner Helcio Nogueira.
 - **Resolução:** Inferência 100% local via **Ollama**, utilizando o modelo **Nemotron 3 Nano 4B** (~2,8–2,9 GB de download). Garante privacidade total de dados críticos e execução fluida em computadores de demonstração.
 
+### Integração à main — 2026-11-10
+
+- Integradas, por solicitação do PO, `origin/feature/f07-priorizacao-preventiva` (d4aa9de) e `feature/f07-modelo-treinado-sintetico` (8c53853), com commits de merge e sem conflitos.
+- Ambas as pontas são ancestrais da main. A árvore imediatamente após os merges coincide integralmente com 8c53853: não houve alteração adicional de código, contratos, dependências ou dados.
+- Evidência de testes preservada: 118 aprovados em PostgreSQL descartável durante a recuperação do ambiente; suíte não repetida nesta integração porque a árvore executável é idêntica. A verificação visual no navegador permanece pendente.
+- As demais branches não foram integradas por esta solicitação. Próximo passo: conferir a demonstração visual a partir da main.
+
 ### Ambiente local — recuperação em 2026-11-09
 
 - Python 3.12.10 restaurado e `.venv` atualizada preservando os pacotes existentes; causa: interpretador base anterior removido.
