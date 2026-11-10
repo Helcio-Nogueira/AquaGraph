@@ -7,6 +7,19 @@
 > O restante deste relatório preserva o diagnóstico e as evidências do HEAD
 > originalmente auditado; não deve ser lido como reauditoria das alterações v2.
 
+> **Atualização posterior (10/11/2026):** a `main` passou a conter a Tela 2 (F05) e o
+> F07 (heurística v2 e RF sintética) em `9e54a84`, o que responde à pendência 2. A branch
+> `feature/ui-explicacoes-visual`, que aguarda integração pelo PO, trata outros pontos:
+> o monitoramento não depende mais de "Atualizar consulta" — `tools/demo_ao_vivo.py` roda
+> a reprodução a 30 s por hora simulada com avaliação agendada de riscos, e a Tela 1
+> acompanha ao vivo (DEC-028/029); há planejamento de sensores no recorte F06, com sensores
+> virtuais na Tela 2 e CA-008 verificado (DEC-030); as telas ganharam explicações e revisão
+> visual e foram conferidas por agentes em Chrome headless, o que não substitui a
+> homologação física pelo PO (pendência 3). Continuam como descrito aqui: investigação com
+> hipóteses, laudos de campo, F10, modelo preditivo operacional e decisões provisórias, agora
+> DEC-023 a DEC-030. Suíte da branch: 203 testes aprovados sobre `a644030`. Veja o
+> [plano e o resultado](plano-feedback-po-2026-11-10.md). Este relatório não foi reauditado.
+
 ## 1. Resumo executivo
 
 **O servidor da aplicação sobe localmente. No ambiente encontrado nesta revisão, o fluxo de dados para na conexão ao PostgreSQL: não havia servidor atendendo em `127.0.0.1:55432`.** O Streamlit iniciou em `127.0.0.1:8507`, e seu endpoint de saúde respondeu `ok`. A entrada real `implement/src/ui/app.py`, executada por AppTest com a configuração habitual, apresentou a mensagem controlada “Não foi possível consultar a integração local. Verifique o PostgreSQL e a migração pelo procedimento documentado.” Isso é um pré-requisito de execução ausente, não evidência de que as integrações estejam quebradas.
