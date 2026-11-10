@@ -242,9 +242,11 @@ Métodos de `NetworkQueryService`, só pelo papel leitor e só sobre views `aq_o
 - `run_status(replay, model_id=None)`: linha de `runs`, `latest_available_at`,
   `since_release_s` (relógio do servidor), `next_release_in_s` (estimativa: última
   liberação + segundos por hora; o agendador pode atrasar cerca de 2 s),
-  `latest_assessed` (maior amostra avaliada, do modelo indicado) e `stalled`
-  (`executando` sem amostra nova por mais que segundos por hora + 15 s: serviço
-  provavelmente parado). Não avança o relógio.
+  `latest_assessed` (maior amostra avaliada, do modelo indicado), `worker_idle_s` (idade de
+  `last_real_at`, que o worker atualiza a cada tick e no resume) e `stalled` (`executando` com
+  `worker_idle_s` > 15 s: serviço provavelmente parado). O critério não usa o tempo desde a
+  última liberação, que inclui a pausa: pausar e retomar com o serviço rodando não é
+  "serviço parado" (revisão r2 da TAV-05, corrigido na TUI-02 parte B). Não avança o relógio.
 - `pipe_history(replay, trecho, nós, through_sample, limit=24)`: vazão/velocidade do trecho
   e pressões dos nós nas últimas amostras liberadas até `through_sample`. Índice futuro
   não acrescenta amostra, porque as views limitam ao cursor.

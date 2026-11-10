@@ -17,9 +17,11 @@ from src.services.integration_service import dataset_identifier
 
 
 REFERENCE_DIR = Path(__file__).resolve().parents[2] / "data" / "reference" / "net3"
-# Folga além de 1 hora simulada antes de indicar serviço parado: atraso do agendador
-# (~2 s) mais a avaliação agendada no mesmo laço (medida até ~2 s), com sobra.
-STALL_MARGIN_S = 15
+# Serviço parado: reprodução `executando` sem atividade do worker há mais que isto. O worker
+# atualiza `last_real_at` a cada tick (1–2 s) e no resume; a folga cobre o atraso do agendador
+# (~2 s) e a avaliação agendada no mesmo laço (medida até ~2 s), com sobra. Não usa o tempo
+# desde a última liberação, que inclui a pausa (pausar e retomar não é "serviço parado").
+STALL_IDLE_S = 15
 VERSIONED_DATASET = Path(__file__).resolve().parents[3] / "mocks" / "net3-complementar" / "v1"
 
 
@@ -109,9 +111,9 @@ class NetworkQueryService:
 
         Só lê views do leitor; não avança o relógio. `next_release_in_s` é estimativa
         (última liberação + segundos por hora); o agendador pode atrasar cerca de 2 s.
-        `stalled`: em execução, mas sem amostra nova além do esperado (segundos por hora
-        + `STALL_MARGIN_S`) — p.ex. serviço `serve`/lançador interrompido sem pausar.
-        `latest_assessed`: maior amostra com avaliação gravada (do `model_id`, se dado).
+        `stalled`: em execução, mas sem atividade do worker (`last_real_at`) há mais que
+        `STALL_IDLE_S` — p.ex. serviço `serve`/lançador interrompido sem pausar. `worker_idle_s`
+        é essa idade. `latest_assessed`: maior amostra com avaliação gravada (do `model_id`, se dado).
         """
         replay = literal(replay_id)
         model = "" if model_id is None else f" AND model_id={literal(model_id)}"
@@ -123,15 +125,18 @@ class NetworkQueryService:
         if found is None:
             return None
         status = found["status"]
-        since = None
+        now = datetime.fromisoformat(found["now"])
+        since = idle = None
         if found["latest_available_at"]:
-            since = max((datetime.fromisoformat(found["now"]) -
-                         datetime.fromisoformat(found["latest_available_at"])).total_seconds(), 0.0)
-        waiting = status["state"] == "executando" and since is not None and status.get("seconds_per_hour")
+            since = max((now - datetime.fromisoformat(found["latest_available_at"])).total_seconds(), 0.0)
+        if status.get("last_real_at"):
+            idle = max((now - datetime.fromisoformat(status["last_real_at"])).total_seconds(), 0.0)
+        running = status["state"] == "executando"
+        waiting = running and since is not None and status.get("seconds_per_hour")
         return {**status, "latest_available_at": found["latest_available_at"], "latest_assessed": found["latest_assessed"],
-                "since_release_s": since,
+                "since_release_s": since, "worker_idle_s": idle,
                 "next_release_in_s": max(status["seconds_per_hour"] - since, 0.0) if waiting else None,
-                "stalled": bool(waiting and since > status["seconds_per_hour"] + STALL_MARGIN_S)}
+                "stalled": bool(running and idle is not None and idle > STALL_IDLE_S)}
 
     def pipe_history(self, replay_id: str, pipe_id: str, node_ids, through_sample: int, limit: int = 24) -> dict:
         """Vazão do trecho e pressões dos nós nas últimas `limit` amostras liberadas até `through_sample`.

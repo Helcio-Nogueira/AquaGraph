@@ -91,7 +91,7 @@ def status_pill(status: dict | None, follow: bool, stalled: bool = False) -> tup
     if not follow:
         return ("paused", "Reprodução em execução · acompanhamento ao vivo desligado")
     if stalled:  # classe própria: âmbar tracejado com ponto vazado (TUI-02 P2.5), distinto da pausa deliberada
-        return ("stalled", "Ao vivo · sem amostra nova — serviço de reprodução parado?")
+        return ("stalled", "Ao vivo · sem atividade — serviço de reprodução parado?")
     seconds = status.get("seconds_per_hour")
     return ("live", f"Ao vivo · 1 h simulada a cada {seconds} s" if seconds else "Ao vivo")
 
@@ -103,9 +103,10 @@ def _seconds(value: float | None) -> str:
 def timing_text(status: dict) -> str:
     since, upcoming = status.get("since_release_s"), status.get("next_release_in_s")
     if status.get("stalled"):
-        return (f"Sem amostra nova há {_seconds(since)} (esperada a cada {status.get('seconds_per_hour')} s): o serviço "
-                "de reprodução (replay_db.py serve ou demo_ao_vivo.py) pode estar parado. A tela só consulta; não "
-                "avança o relógio.")
+        # Critério: idade de last_real_at (atividade do worker), não o tempo desde a última liberação.
+        return (f"Serviço de reprodução sem atividade há {_seconds(status.get('worker_idle_s'))}: replay_db.py serve ou "
+                f"demo_ao_vivo.py pode estar parado. Sem amostra nova há {_seconds(since)} (esperada a cada "
+                f"{status.get('seconds_per_hour')} s). A tela só consulta; não avança o relógio.")
     text = f"Última amostra liberada há {_seconds(since)}"
     if upcoming is not None:
         text += (" · próxima a qualquer instante" if upcoming < 1 else f" · próxima em ~{_seconds(upcoming)}")

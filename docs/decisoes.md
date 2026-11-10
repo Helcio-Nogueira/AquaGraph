@@ -465,8 +465,11 @@ separadas. A implementação passa a `f07-heuristica-transparente-v2`:
   desligada, vale o comportamento anterior. Ao pausar, concluir ou falhar, as consultas
   automáticas param e a tela diz o que fazer em cada estado.
 - **Reprodução padrão e serviço parado:** padrão é a `executando` com atividade recente do
-  worker (`last_real_at` nos últimos 30 s). Sem amostra nova além de segundos por hora +
-  15 s, o selo fica âmbar ("serviço de reprodução parado?"). A avaliação gravada mais nova
+  worker (`last_real_at` nos últimos 30 s). Em execução sem atividade do worker (`last_real_at`)
+  há mais de 15 s, o selo fica âmbar tracejado ("serviço de reprodução parado?"); a regra
+  anterior (sem amostra nova além de segundos por hora + 15 s) acusava parada logo depois de
+  pausar e retomar, porque o tempo desde a última liberação inclui a pausa (revisão r2,
+  corrigido na TUI-02 parte B, 2026-11-10). A avaliação gravada mais nova
   também recarrega a página, então o painel não fica uma amostra atrás.
 - **Limites:** PostgreSQL local de desenvolvimento; sem serviço instalado, implantação
   externa ou telemetria real. A tela consulta, nunca avança o relógio nem escreve.

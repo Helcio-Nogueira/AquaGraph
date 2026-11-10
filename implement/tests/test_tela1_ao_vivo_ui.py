@@ -79,7 +79,8 @@ class LiveHelpersTests(unittest.TestCase):
         self.assertIn("criar outra com tools/demo_ao_vivo.py", stopped_text("falhou", "r1"))
         self.assertNotIn("Retomar", stopped_text("falhou", "r1"))
         self.assertIn("control r1 start", stopped_text("pendente", "r1"))
-        stalled = timing_text({"stalled": True, "since_release_s": 900.4, "seconds_per_hour": 30})
+        stalled = timing_text({"stalled": True, "since_release_s": 900.4, "worker_idle_s": 870.2, "seconds_per_hour": 30})
+        self.assertIn("sem atividade há 870 s", stalled)
         self.assertIn("Sem amostra nova há 900 s (esperada a cada 30 s)", stalled)
         self.assertNotIn("próxima", stalled)
 
@@ -221,6 +222,8 @@ class LiveScreenTests(unittest.TestCase):
 
     def test_reproducao_executando_vira_padrao_com_ao_vivo_ligado(self):
         self.tick(0, "start")
+        # Atividade do worker logo antes da execução (serviço parado = sem tick há mais de STALL_IDLE_S).
+        self.worker.transition(self.replay_id, "tick", at=datetime.now(timezone.utc))
         app = self.app(select=False)
         self.assertEqual(app.selectbox(key="replay_choice").value, self.replay_id)
         self.assertTrue(app.toggle(key="live_follow").value)
@@ -337,10 +340,30 @@ class LiveScreenTests(unittest.TestCase):
         status = self.query.run_status(self.replay_id)
         self.assertTrue(status["stalled"])
         self.assertNotEqual(choose(self.query.replays()), self.replay_id)
+        self.assertGreater(status["worker_idle_s"], 100)
         app = self.app()
-        self.assertIn("Ao vivo · sem amostra nova — serviço de reprodução parado?", self.text(app))
+        self.assertIn('class="aq-pill stalled"><i></i>Ao vivo · sem atividade — serviço de reprodução parado?', self.text(app))
         self.assertNotIn("Ao vivo · 1 h simulada a cada", self.text(app))
-        self.assertTrue(any("Sem amostra nova há" in c.value and "pode estar parado" in c.value for c in app.caption))
+        self.assertTrue(any("sem atividade há" in c.value and "pode estar parado" in c.value for c in app.caption))
+
+    def test_pausar_e_retomar_com_servico_ativo_nao_e_servico_parado(self):
+        """Revisão r2: o tempo desde a última liberação inclui a pausa; o critério é a atividade do worker."""
+        self.t = datetime.now(timezone.utc) - timedelta(seconds=120)
+        self.tick(0, "start")  # amostra 0 liberada há 2 min
+        self.tick(5, "pause")
+        self.worker.transition(self.replay_id, "resume", at=datetime.now(timezone.utc))  # serviço rodando: retomou agora
+        status = self.query.run_status(self.replay_id)
+        self.assertEqual(status["state"], "executando")
+        self.assertGreater(status["since_release_s"], 100)  # antes: > 30 + 15 s virava "serviço parado?"
+        self.assertLess(status["worker_idle_s"], 15)
+        self.assertFalse(status["stalled"])
+        app = self.app()
+        # Sem serviço real no teste: um tick injetado faz o papel do worker ativo antes da execução conferida.
+        self.worker.transition(self.replay_id, "tick", at=datetime.now(timezone.utc))
+        app.run()
+        self.assertFalse(app.exception)
+        self.assertNotIn("serviço de reprodução parado?", self.text(app))
+        self.assertIn("Ao vivo · 1 h simulada a cada 30 s", self.text(app))
 
     def test_caminho_do_fragmento_recarrega_a_pagina(self):
         from unittest.mock import patch
