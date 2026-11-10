@@ -27,12 +27,13 @@ def render(evaluations):
         st.info("Sem trechos avaliáveis no snapshot liberado.")
         return
     elevated = [item for item in evaluations if item.incerteza_cadastral in ELEVATED]
-    columns = st.columns(4, gap="small")
-    columns[0].metric("Trechos avaliados", len(evaluations), help=help_texts.priority_metric("evaluated"))
-    columns[1].metric("Críticos ou altos", sum(item.categoria in ("critica", "alta") for item in evaluations),
-                      help=help_texts.priority_metric("high"))
-    columns[2].metric("Incerteza elevada", len(elevated), help=help_texts.priority_metric("elevated"))
-    columns[3].metric("Horizonte", "12 meses", help=help_texts.priority_metric("horizon"))
+    with st.container(key="aq-kpis-f07"):  # 2 colunas no celular (CSS do tema)
+        columns = st.columns(4, gap="small")
+        columns[0].metric("Trechos avaliados", len(evaluations), help=help_texts.priority_metric("evaluated"))
+        columns[1].metric("Críticos ou altos", sum(item.categoria in ("critica", "alta") for item in evaluations),
+                          help=help_texts.priority_metric("high"))
+        columns[2].metric("Incerteza elevada", len(elevated), help=help_texts.priority_metric("elevated"))
+        columns[3].metric("Horizonte", "12 meses", help=help_texts.priority_metric("horizon"))
     only_elevated = st.toggle("Somente " + ELEVATED_BADGE.lower(), key="priority_only_elevated",
                               help=help_texts.priority_metric("only_elevated"))
     help_texts.render_explainer(help_texts.PRIORITY_EXPLAINER_TOPIC, help_texts.priority_explainer())

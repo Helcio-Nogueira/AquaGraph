@@ -1,4 +1,5 @@
 """UI de consulta; todo acesso ao banco passa pelos serviços somente de leitura."""
+from datetime import datetime
 from pathlib import Path
 import sys
 
@@ -16,8 +17,38 @@ from src.ui import (help_texts, live_monitor, maintenance_prioritizer, priority_
 from src.ui.schematic_map import map_figure
 
 
+# Rótulos de apresentação da consulta detalhada (campos do contrato em snake_case ficam intactos no dado).
+ASSET_FIELDS = {"material": "Material", "material_origem": "Origem do material", "material_hipotese": "Hipótese de material",
+                "ano_instalacao": "Ano de instalação", "data_instalacao": "Data de instalação", "idade_anos": "Idade (anos)",
+                "profundidade_m": "Profundidade (m)", "qualidade_cadastro": "Qualidade do cadastro",
+                "atualizado_em": "Atualizado em"}
+MODEL_FIELDS = {"no_montante_id": "Nó de montante", "no_jusante_id": "Nó de jusante", "diametro_mm": "Diâmetro (mm)",
+                "extensao_m": "Extensão (m)", "origem": "Origem"}
+
+
 def shown(value):
     return "Desconhecido" if value is None else str(value)
+
+
+def readable(field: str, labels: dict) -> str:
+    return labels.get(field) or field.replace("_", " ").capitalize()
+
+
+def display(value, date_only: bool = False) -> str:
+    """Valor para leitura em pt-BR (2 casas, instante dd/mm/aaaa); ausente segue "Desconhecido"."""
+    if value is None:
+        return "Desconhecido"
+    if isinstance(value, bool):
+        return "sim" if value else "não"
+    if isinstance(value, float):
+        return theme.number(value, 2)
+    if isinstance(value, str) and len(value) >= 19 and value[10:11] == "T":
+        try:
+            moment = datetime.fromisoformat(value)
+        except ValueError:
+            return value
+        return moment.strftime("%d/%m/%Y") if date_only else theme.instant(value)
+    return str(value)
 
 
 def instant(value: str | None) -> str:
@@ -111,11 +142,12 @@ def render_header(slot, status: dict | None, sample: dict | None, screen: str = 
 
 
 def render_kpis(summary: dict, sample: dict, status: dict):
-    columns = st.columns(4, gap="small")
-    columns[0].metric("Total de tubulações", summary["pipes"], help=help_texts.KPI_PIPES)
-    columns[1].metric("Extensão monitorada", theme.number(summary["length_km"], 1) + " km", help=help_texts.KPI_LENGTH)
-    columns[2].metric("Instante simulado", instant(sample["simulated_at"]), help=help_texts.KPI_INSTANT)
-    columns[3].metric("Amostra liberada", sample["sample_index"], help=help_texts.kpi_sample(status))
+    with st.container(key="aq-kpis"):  # chave: 2 colunas no celular (CSS do tema)
+        columns = st.columns(4, gap="small")
+        columns[0].metric("Total de tubulações", summary["pipes"], help=help_texts.KPI_PIPES)
+        columns[1].metric("Extensão monitorada", theme.number(summary["length_km"], 1) + " km", help=help_texts.KPI_LENGTH)
+        columns[2].metric("Instante simulado", instant(sample["simulated_at"]), help=help_texts.KPI_INSTANT)
+        columns[3].metric("Amostra liberada", sample["sample_index"], help=help_texts.kpi_sample(status))
 
 
 def render_attention(attention: dict):
@@ -160,36 +192,40 @@ def render_attention(attention: dict):
 
 
 def render_full_detail(snapshot, pipe_id, layout):
+    """Um título e seções; cadastro e modelo à esquerda, hidráulica e histórico à direita."""
     detail = pipe_detail(snapshot, pipe_id, layout)
     asset = detail["asset"] or {}
     st.subheader("Consulta detalhada — " + pipe_id)
-    st.subheader("Cadastro complementar — origem mock")
-    rows = [{"Campo": field, "Valor": shown(asset.get(field))} for field in
-            ("material", "material_origem", "material_hipotese", "ano_instalacao", "data_instalacao", "idade_anos", "profundidade_m", "qualidade_cadastro", "atualizado_em")]
-    st.dataframe(rows, hide_index=True, width="stretch")
-    st.caption("Idade referida à data do dataset; estimativas sintéticas, não cadastro real.")
-    st.subheader("Modelo hidráulico de referência — origem Net3")
-    st.dataframe([{"Campo": k, "Valor": shown(v)} for k, v in asset.get("modelo_hidraulico", {}).items()],
-                 hide_index=True, width="stretch")
-    st.subheader("Hidráulica liberada — origem simulado")
-    if detail["link"] is None:
-        st.info("Dados hidráulicos não disponíveis para este trecho neste instante.")
-    else:
-        link = detail["link"]
-        hydraulic = [{"Grandeza": "Vazão (L/s)", "Valor": shown(link.get("flow_ls"))},
-                     {"Grandeza": "Velocidade (m/s)", "Valor": shown(link.get("velocity_ms"))}]
-        for node_id in (link["start_node_id"], link["end_node_id"]):
-            hydraulic.append({"Grandeza": "Pressão no nó " + node_id + " (mca)",
-                              "Valor": shown(detail["endpoints"].get(node_id, {}).get("pressure_mca"))})
-        st.dataframe(hydraulic, hide_index=True, width="stretch")
-    st.subheader("Histórico e inventário disponíveis — origem mock")
-    st.caption("Inventário acústico sem medição. Sem leituras SCADA disponíveis.")
-    if detail["history"]:
-        for record in detail["history"]:
-            with st.expander(record["kind"] + " · " + record["record_id"]):
-                st.json(record["data"])
-    else:
-        st.info("Sem histórico disponível para este trecho no instante liberado.")
+    registry, hydraulics = st.columns(2, gap="medium")
+    with registry:
+        st.markdown(theme.section("Cadastro complementar — origem mock", "estimativas sintéticas"), unsafe_allow_html=True)
+        rows = [{"Campo": label, "Valor": display(asset.get(field), date_only=field == "data_instalacao")}
+                for field, label in ASSET_FIELDS.items()]
+        st.dataframe(rows, hide_index=True, width="stretch")
+        st.caption("Idade referida à data do dataset; estimativas sintéticas, não cadastro real.")
+        st.markdown(theme.section("Modelo hidráulico de referência — origem Net3"), unsafe_allow_html=True)
+        st.dataframe([{"Campo": readable(k, MODEL_FIELDS), "Valor": display(v)}
+                      for k, v in asset.get("modelo_hidraulico", {}).items()], hide_index=True, width="stretch")
+    with hydraulics:
+        st.markdown(theme.section("Hidráulica liberada — origem simulado", "instante exibido"), unsafe_allow_html=True)
+        if detail["link"] is None:
+            st.info("Dados hidráulicos não disponíveis para este trecho neste instante.")
+        else:
+            link = detail["link"]
+            hydraulic = [{"Grandeza": "Vazão (L/s)", "Valor": display(link.get("flow_ls"))},
+                         {"Grandeza": "Velocidade (m/s)", "Valor": display(link.get("velocity_ms"))}]
+            for node_id in (link["start_node_id"], link["end_node_id"]):
+                hydraulic.append({"Grandeza": "Pressão no nó " + node_id + " (mca)",
+                                  "Valor": display(detail["endpoints"].get(node_id, {}).get("pressure_mca"))})
+            st.dataframe(hydraulic, hide_index=True, width="stretch")
+        st.markdown(theme.section("Histórico e inventário disponíveis — origem mock"), unsafe_allow_html=True)
+        st.caption("Inventário acústico sem medição. Sem leituras SCADA disponíveis.")
+        if detail["history"]:
+            for record in detail["history"]:
+                with st.expander(record["kind"] + " · " + record["record_id"]):
+                    st.json(record["data"])
+        else:
+            st.info("Sem histórico disponível para este trecho no instante liberado.")
 
 
 def render_quick_card(snapshot, selected, layout, assets, service=None, replay=None):
@@ -201,9 +237,9 @@ def render_quick_card(snapshot, selected, layout, assets, service=None, replay=N
         facts.append("DN " + theme.number(model["diametro_mm"], 0) + " mm")
     if model.get("extensao_m") is not None:
         facts.append(theme.number(model["extensao_m"], 0) + " m")
-    with st.container(border=True):
-        st.subheader("Ficha rápida · " + selected)
-        st.markdown(theme.card_head("Tubulação selecionada · Net3", "", " · ".join(facts)), unsafe_allow_html=True)
+    with st.container(border=True, key="aq-card-quick"):
+        st.markdown(theme.card_head("Ficha rápida · Tubulação selecionada · Net3", "Trecho " + selected,
+                                    " · ".join(facts)), unsafe_allow_html=True)
         st.markdown(theme.tiles(card_tiles(detail)), unsafe_allow_html=True)
         st.caption(help_texts.QUICK_CARD)
         st.caption("Cadastro: origem mock · Hidráulica: origem simulado")

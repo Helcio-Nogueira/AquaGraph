@@ -281,9 +281,12 @@ class ComplementaryPostgresTests(unittest.TestCase):
         self.assert_highlight(app, second)
         app.button(key="open-detail").click().run()
         self.assertTrue(any(s.value == "Consulta detalhada — " + second for s in app.subheader))
-        self.assertTrue(any(s.value == "Cadastro complementar — origem mock" for s in app.subheader))
-        hydraulics = app.dataframe[2].value
-        self.assertEqual(hydraulics.loc[hydraulics["Grandeza"] == "Vazão (L/s)", "Valor"].iloc[0], str(expected_link["flow_ls"]))
+        # Uma só manchete; as partes da consulta são seções do tema (TUI-02).
+        self.assertEqual([s.value for s in app.subheader], ["Consulta detalhada — " + second])
+        self.assertTrue(any("Cadastro complementar — origem mock" in m.value for m in app.markdown))
+        hydraulics = next(frame.value for frame in app.dataframe if "Grandeza" in frame.value.columns)
+        self.assertEqual(hydraulics.loc[hydraulics["Grandeza"] == "Vazão (L/s)", "Valor"].iloc[0],
+                         theme.number(expected_link["flow_ls"], 2))  # mesmo valor do instante, em pt-BR
         app.button(key="back-map").click().run()
         self.assertEqual(app.selectbox(key="pipe_choice").value, second)
         self.assertEqual(self.card_values(app), from_list)
