@@ -256,6 +256,14 @@ class ServeWithRiskMonitorTests(unittest.TestCase):
         self.assertEqual((stats["processed"], stats["assessment_errors"], stats["assessed"]), (2, 2, 0))
         self.assertEqual(worker.work_once.call_count, 4)
 
+    def test_estatisticas_preservadas_quando_ctrl_c_interrompe(self):
+        stats = {}
+        scheduler = Mock(schedule=Mock(return_value=1))
+        worker = Mock(work_once=Mock(side_effect=KeyboardInterrupt))
+        with self.assertRaises(KeyboardInterrupt):
+            serve(stop=threading.Event(), iterations=3, scheduler=scheduler, worker=worker, stats=stats)
+        self.assertEqual(stats, {"polls": 0, "scheduled": 1, "processed": 0, "failed_jobs": 0, "transient_errors": 0})
+
     def test_sem_monitor_estatisticas_inalteradas(self):
         stats = serve(stop=threading.Event(), iterations=1, scheduler=Mock(schedule=Mock(return_value=0)),
                       worker=Mock(work_once=Mock(return_value={"processed": False})))

@@ -13,11 +13,13 @@ from src.replay.postgres import ReplayScheduler, ReplayWorker
 
 
 def serve(*, stop: threading.Event, iterations: int | None = None,
-          replay_id: str | None = None, scheduler=None, worker=None, risk_monitor=None) -> dict:
+          replay_id: str | None = None, scheduler=None, worker=None, risk_monitor=None, stats: dict | None = None) -> dict:
+    """`stats` opcional é preenchido no próprio dicionário: o chamador o conserva se Ctrl+C interromper o laço."""
     if iterations is not None and (type(iterations) is not int or iterations < 1):
         raise ValueError("iterations deve ser positivo")
     scheduler, worker = scheduler or ReplayScheduler(), worker or ReplayWorker()
-    stats = {"polls": 0, "scheduled": 0, "processed": 0, "failed_jobs": 0, "transient_errors": 0}
+    stats = {} if stats is None else stats
+    stats.update(polls=0, scheduled=0, processed=0, failed_jobs=0, transient_errors=0)
     if risk_monitor is not None:
         stats.update(assessed=0, assessment_errors=0)
     next_poll = time.monotonic()

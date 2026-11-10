@@ -114,11 +114,12 @@ def main():
                 except ValueError as error:
                     parser.error(str(error))
             monitor = RiskMonitor(args.replay_id,args.dataset_id)
+        stats = {}
         try:
-            result = serve(stop=stop,iterations=args.iterations,replay_id=args.replay_id,risk_monitor=monitor)
+            result = serve(stop=stop,iterations=args.iterations,replay_id=args.replay_id,risk_monitor=monitor,stats=stats)
         except KeyboardInterrupt:
             stop.set()
-            result = {"stopped":True,"note":"Cursor e tarefas permanecem no PostgreSQL; reiniciar serve não reinicia a reprodução."}
+            result = {"stopped":True,"stats":stats,"note":"Cursor e tarefas permanecem no PostgreSQL; reiniciar serve não reinicia a reprodução."}
     print(json.dumps(result,ensure_ascii=False,indent=2))
 
 

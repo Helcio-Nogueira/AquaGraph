@@ -40,6 +40,21 @@ def print_assessment(payload: dict, _result: dict) -> None:
           flush=True)
 
 
+def pause(worker, replay_id: str) -> dict:
+    """Pausa ao sair; se o banco não responder, não mascara o erro original e indica o comando manual."""
+    try:
+        return worker.transition(replay_id, "pause")
+    except (OSError, RuntimeError):
+        pass
+    try:
+        return ReplayReader().status(replay_id)  # concluída ou já parada: estado persistido
+    except (OSError, RuntimeError) as error:
+        manual = f"tools/replay_db.py control {replay_id} pause"
+        print(f"Não foi possível pausar nem consultar a reprodução ({type(error).__name__}). Pausar manualmente: "
+              + manual, flush=True)
+        return {"id": replay_id, "state": "desconhecido", "manual_pause": manual}
+
+
 def main(argv=None) -> dict:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--replay-id", help="ID novo; padrão net3-ao-vivo-<AAAAMMDD-HHMMSS> (horário local)")
@@ -75,20 +90,19 @@ def main(argv=None) -> dict:
     print("Avaliação agendada de riscos: " + ("desligada (--sem-avaliacao)." if monitor is None else
           "ligada, heurística declarada; não é vazamento confirmado."), flush=True)
     print("Para abrir a Tela 1, em outro terminal na raiz do repositório:\n  " + UI_COMMAND, flush=True)
-    print(f"Em http://127.0.0.1:8501, abrir 'Opções técnicas da demonstração', escolher {replay_id} e usar "
-          "'Atualizar consulta' para carregar a amostra mais recente. Ctrl+C encerra e pausa a reprodução.", flush=True)
+    print(f"Em http://127.0.0.1:8501 a Tela 1 abre na reprodução em execução mais recente ({replay_id}) com "
+          "'Acompanhar ao vivo' ligado; para outra reprodução, usar 'Opções técnicas da demonstração'. "
+          "Ctrl+C encerra e pausa a reprodução.", flush=True)
     stop = threading.Event()
-    stats = None
+    stats = {}  # preenchido pelo serve mesmo se Ctrl+C interromper o laço
     try:
-        stats = serve(stop=stop, iterations=args.iterations, replay_id=replay_id, risk_monitor=monitor)
+        serve(stop=stop, iterations=args.iterations, replay_id=replay_id, risk_monitor=monitor, stats=stats)
     except KeyboardInterrupt:
         stop.set()
+        stats["interrupted"] = True
     finally:
         # Também em erro inesperado: a reprodução do lançador não fica "executando" sem serviço.
-        try:
-            final = worker.transition(replay_id, "pause")
-        except RuntimeError:
-            final = ReplayReader().status(replay_id)  # concluída ou já parada: estado persistido
+        final = pause(worker, replay_id)
     result = {"replay_id": replay_id, "dataset_id": dataset["id"], "seconds_per_hour": args.seconds_per_hour,
               "risk_assessment": monitor is not None, "service_stats": stats, "final_state": final,
               "resume": f"tools/replay_db.py control {replay_id} resume; tools/replay_db.py serve --replay-id "

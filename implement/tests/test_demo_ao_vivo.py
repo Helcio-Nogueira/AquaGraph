@@ -81,6 +81,36 @@ class LauncherPostgresTests(unittest.TestCase):
             module.main(["--replay-id", self.replay_id, "--sem-avaliacao"])
         self.assertEqual(self.reader.status(self.replay_id)["state"], "pausada")
 
+    def test_ctrl_c_preserva_estatisticas_e_pausa(self):
+        module = launcher()
+
+        def interrupted(**kwargs):
+            kwargs["stats"].update(polls=7, processed=3)
+            raise KeyboardInterrupt
+
+        with patch.object(module, "serve", side_effect=interrupted), contextlib.redirect_stdout(io.StringIO()):
+            result = module.main(["--replay-id", self.replay_id, "--sem-avaliacao"])
+        self.assertEqual(result["service_stats"], {"polls": 7, "processed": 3, "interrupted": True})
+        self.assertEqual(result["final_state"]["state"], "pausada")
+
+    def test_pausa_que_falha_nao_mascara_erro_original(self):
+        module = launcher()
+        original = module.ReplayWorker.transition
+
+        def no_pause(worker, replay_id, action, **kwargs):
+            if action == "pause":
+                raise RuntimeError("banco indisponível (fixture)")
+            return original(worker, replay_id, action, **kwargs)
+
+        output = io.StringIO()
+        with patch.object(module, "serve", side_effect=RuntimeError("falha sintética do serviço")), \
+                patch.object(module.ReplayWorker, "transition", no_pause), \
+                patch.object(module.ReplayReader, "status", side_effect=RuntimeError("banco indisponível (fixture)")), \
+                contextlib.redirect_stdout(output), self.assertRaisesRegex(RuntimeError, "falha sintética do serviço"):
+            module.main(["--replay-id", self.replay_id, "--sem-avaliacao"])
+        self.assertIn(f"tools/replay_db.py control {self.replay_id} pause", output.getvalue())
+        self.assertEqual(self.reader.status(self.replay_id)["state"], "executando")  # tearDown encerra
+
     def test_lancador_sem_avaliacao_so_libera(self):
         with contextlib.redirect_stdout(io.StringIO()):
             result = launcher().main(["--replay-id", self.replay_id, "--segundos-por-hora", "60", "--sem-avaliacao",
