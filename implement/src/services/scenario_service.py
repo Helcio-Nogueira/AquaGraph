@@ -127,5 +127,8 @@ def run_scenario(origin: dict, intervention, horizon_h: int) -> dict:
         "intervention": result["applied"], "verification": {"reproduction": reproduction, "pre_origin": gap},
         "state_at_origin": result["state_at_origin"],
         "deltas": scenario_deltas(result["reference"], result["alternative"]),
+        # Estados das ligações (1 aberta / 0 fechada) por instante: F06 identifica controles que divergem.
+        "status": {"times_s": list(result["reference"]["times_s"]), "ref": result["reference"]["status"],
+                   "alt": result["alternative"]["status"]},
         "warnings": result["warnings"], "limitations": limitations,
     }

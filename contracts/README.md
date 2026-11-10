@@ -905,6 +905,9 @@ Representa os resultados numéricos de uma simulação hidráulica executada par
 
 Representa uma recomendação gerada pelo sistema para instalação, realocação ou remoção de sensores, com base na análise de cenários de simulação e na capacidade de observabilidade da rede.
 
+> [!NOTE]
+> **Alteração de contrato — 2026-11-10 (F06, DEC-030, provisória):** acrescentado o campo opcional `sem_ganho`, exigido pela §5.2B e pelo CA-008, com invariantes próprias. Compatível: registros e construções anteriores sem o campo continuam válidos (`null` = não avaliado). Consumidores atualizados: `implement/src/domain/models.py`, `implement/src/services/sensor_evaluation.py`, Tela 2 (`implement/src/ui/sensor_planner.py`) e testes `test_sensor_no_gain.py`/`test_virtual_sensor_invariance.py`. No MVP, `cenarios_avaliados` contém os IDs das duas hipóteses executadas na sessão da Tela 2 (origem/`scenario_id` da F05), pois `Cenario` não é persistido (DEC-024).
+
 #### Campos
 
 | Campo | Tipo | Obrigatório | Nulável | Unidade | Descrição |
@@ -917,6 +920,7 @@ Representa uma recomendação gerada pelo sistema para instalação, realocaçã
 | `justificativa` | string | ✅ | ❌ | — | Razão técnica da recomendação |
 | `cenarios_avaliados` | list[string] (FK→Cenário) | ✅ | ❌ | — | Cenários que fundamentaram a análise |
 | `ganho_observabilidade` | float (0.0–1.0) | ❌ | ✅ | — | Ganho estimado de observabilidade com o sensor |
+| `sem_ganho` | boolean | ❌ | ✅ | — | `true` quando a maior diferença prevista entre as hipóteses no ponto fica abaixo do limiar do instrumento: o sensor não melhora a discriminação (**CA-008**); `false` quando a supera; `null` = não avaliado |
 | `prioridade` | enum | ✅ | ❌ | — | Prioridade da recomendação |
 | `criado_em` | datetime ISO 8601 | ✅ | ❌ | — | Data de criação |
 
@@ -932,6 +936,10 @@ Representa uma recomendação gerada pelo sistema para instalação, realocaçã
 - `id` deve ser **único** em todo o sistema.
 - `cenarios_avaliados` deve conter ao menos um cenário válido.
 - Ao menos um entre `localizacao_sugerida_no_id` e `localizacao_sugerida_trecho_id` deve ser preenchido para recomendações de instalação.
+- `sem_ganho = true` exige `ganho_observabilidade` nulo ou `0.0` e `prioridade = baixa`; a `justificativa` declara que a instalação no ponto não melhora a discriminação entre as hipóteses investigadas e não pode sugerir ganho de cobertura (**CA-008**).
+- `sem_ganho = false` não admite `ganho_observabilidade = 0.0`.
+- Sensor virtual altera a observação, não a física: os resultados hidráulicos das hipóteses independem da lista de sensores e dos limiares (F06 T06-06).
+- Na F06 (DEC-030) a localização avaliada permanece preenchida mesmo com `sem_ganho = true`, para identificar qual ponto é inócuo.
 
 #### Exemplo JSON
 
@@ -945,8 +953,27 @@ Representa uma recomendação gerada pelo sistema para instalação, realocaçã
   "justificativa": "A instalação de um sensor de pressão em N-005 permitiria distinguir entre as hipóteses de vazamento em T-003 e demanda anômala na região sul. Atualmente, os cenários CEN-001 e CEN-002 produzem resultados indistinguíveis nos sensores existentes.",
   "cenarios_avaliados": ["CEN-001", "CEN-002"],
   "ganho_observabilidade": 0.68,
+  "sem_ganho": false,
   "prioridade": "alta",
   "criado_em": "2026-10-28T16:00:00-03:00"
+}
+```
+
+#### Exemplo JSON — ponto sem ganho (CA-008)
+
+```json
+{
+  "id": "REC-002",
+  "tipo_recomendacao": "instalacao",
+  "localizacao_sugerida_no_id": "N-020",
+  "localizacao_sugerida_trecho_id": null,
+  "grandeza": "pressão",
+  "justificativa": "A instalação de sensor neste nó não melhora a discriminação entre as hipóteses investigadas. Sensor de pressão no nó N-020: a maior diferença prevista entre H1 (sem evento) e H2 (vazamento de 10,0 L/s no trecho T-010) no horizonte de 6 h é 0,003 mca, abaixo do limiar assumido do instrumento de 0,50 mca. Contexto hidráulico do ponto (topologia do modelo): ligado diretamente ao reservatório R-01 (carga fixada pelo modelo).",
+  "cenarios_avaliados": ["CEN-001", "CEN-002"],
+  "ganho_observabilidade": 0.0,
+  "sem_ganho": true,
+  "prioridade": "baixa",
+  "criado_em": "2026-11-10T14:00:00+00:00"
 }
 ```
 
@@ -1196,7 +1223,9 @@ Para além das entidades persistidas, a interação entre as 6 camadas do AquaGr
 #### B. Observabilidade (`ObservabilityEngine`)
 - **Assinatura:** `evaluate_virtual_sensor(node_id: str, tipo_sensor: str, cenario_ids: list[str]) -> RecomendacaoSensor`
 - **Entrada:** Nó candidato, grandeza observada e lista de cenários sob comparação.
-- **Saída:** Objeto `RecomendacaoSensor` com campo `sem_ganho` (`true`/`false`) e justificativa técnica (**CA-008**).
+- **Saída:** Objeto `RecomendacaoSensor` com campo `sem_ganho` (`true`/`false`) e justificativa técnica (**CA-008**); campo presente no contrato 2.12 desde 2026-11-10.
+- **Implementação MVP (F06, DEC-030, `implement/src/services/sensor_evaluation.py`):** como `Cenario` não é persistido (DEC-024), os cenários são as duas hipóteses executadas na sessão a partir da origem fixada da Tela 2: `simulate_hypotheses(origin, HypothesisPair, horizon_h)` roda H1 × H2 pelo serviço F05 sem nenhum sensor; `evaluate_virtual_sensor(hypotheses, elemento_id, grandeza, thresholds) -> RecomendacaoSensor` avalia um ponto (junção → pressão em mca; tubulação → vazão em L/s) e `evaluate_sensors(hypotheses, sensores, thresholds)` avalia a lista e as 5 sugestões ponto a ponto. Os IDs das hipóteses ocupam `cenarios_avaliados`.
+- **Invariantes:** maior |Δ| entre as hipóteses abaixo do limiar do instrumento (padrão 0,5 mca / 1,0 L/s, assumido) ⇒ `sem_ganho = true`; sensores e limiares nunca entram na simulação; acústica fora do cálculo.
 
 #### C. Risco de Falhas (`RiskEngine`)
 - **Assinatura:** `calculate_preventive_priorities(setor_id: str, reference_time: datetime, model_version: str) -> list[AvaliacaoPrioridade]`
