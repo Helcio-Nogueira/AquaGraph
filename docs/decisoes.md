@@ -280,6 +280,12 @@ Este documento consolida as decisões estruturais, metodológicas e tecnológica
 - **Sem nova dependência:** HTML/CSS via Streamlit e Plotly já pinados.
 - **Pendências:** T04-01/T04-02 (ocorrência com evidências e hipóteses), F10 e
   calibração do limiar continuam pendentes.
+- **Ajuste de apresentação (TUI-02 parte B, 2026-11-10, branch
+  `feature/ui-explicacoes-visual`):** os KPIs saíram da fileira de métricas e foram para o
+  subtítulo do cabeçalho ("117 tubulações · 65,7 km (modelo Net3, não cadastro real)"). O
+  banner do ponto de atenção, os níveis A/B/C e a prioridade de ocorrência gravada (DEC-029)
+  formam o bloco "Área de busca", ao lado do mapa, com um botão "Inspecionar trecho X" por
+  candidato. Cálculo, limiar de 1,0 mca, textos de limitação e invariantes não mudaram.
 
 ### DEC-024: Tela 2 por execução pareada WNTR a partir do snapshot da Tela 1
 
@@ -428,8 +434,9 @@ separadas. A implementação passa a `f07-heuristica-transparente-v2`:
 ### DEC-028: Velocidade de 30 ou 60 s por hora simulada e lançador da Tela 1 ao vivo
 
 - **Data:** 2026-11-10.
-- **Status:** Provisória — aguarda ratificação do PO. Implementada na branch
-  `feature/tela1-ao-vivo` (TAV-01, TAV-04 e TAV-05).
+- **Status:** Provisória — aguarda ratificação do PO (PND-024). Implementada na branch
+  `feature/tela1-ao-vivo` (TAV-01, TAV-04 e TAV-05) e integrada em
+  `feature/ui-explicacoes-visual`, que aguarda integração pelo PO.
 - **Contexto:** No feedback de 10/11/2026 (plano `docs/plano-feedback-po-2026-11-10.md`,
   P1), o PO pediu que a Tela 1 acompanhe a rede "em tempo real", com agendador
   automático e "30 segundos como se fosse uma hora simulada". A DEC-017 fixou 60 s.
@@ -450,8 +457,8 @@ separadas. A implementação passa a `f07-heuristica-transparente-v2`:
   reprodução escolhida está `executando`. Um fragmento Streamlit consulta a cada ~2 s só o
   estado/cursor (`NetworkQueryService.run_status`, papel leitor) e, quando sai amostra
   nova ou o estado muda, recarrega a página inteira (mapa, ficha, painel e cabeçalho no
-  mesmo instante). Reprodução padrão: a `executando` iniciada mais recentemente; senão
-  `net3-integracao-mocks-v1`; valor já escolhido na sessão prevalece. Cabeçalho com selo
+  mesmo instante). Reprodução padrão: ver "Reprodução padrão e serviço parado", abaixo;
+  valor já escolhido na sessão prevalece. Cabeçalho com selo
   "Ao vivo · 1 h simulada a cada N s" e tempo desde a última liberação, com a próxima
   apenas estimada (o agendador pode atrasar cerca de 2 s). Ficha com a evolução do trecho
   nas últimas 24 amostras liberadas até o instante exibido. Painel "Situações mais críticas"
@@ -471,6 +478,12 @@ separadas. A implementação passa a `f07-heuristica-transparente-v2`:
   pausar e retomar, porque o tempo desde a última liberação inclui a pausa (revisão r2,
   corrigido na TUI-02 parte B, 2026-11-10). A avaliação gravada mais nova
   também recarrega a página, então o painel não fica uma amostra atrás.
+- **Code review (2026-11-10, `a644030`):** `run_status` só lê a view de avaliações se ela
+  existir (`to_regclass`); sem a migração 005, `latest_assessed` volta nulo e o
+  acompanhamento continua. A estimativa da próxima amostra (`next_release_in_s`) fica nula
+  quando já passou mais de um período mais 5 s desde a última liberação (pausa ou atraso),
+  porque a view não expõe o tempo ativo; a tela diz "próxima sem estimativa". A evolução do
+  trecho só é relida do banco quando mudam o trecho ou a amostra exibida (`93d6e2f`).
 - **Limites:** PostgreSQL local de desenvolvimento; sem serviço instalado, implantação
   externa ou telemetria real. A tela consulta, nunca avança o relógio nem escreve.
 - **Sem nova dependência.**
@@ -478,8 +491,9 @@ separadas. A implementação passa a `f07-heuristica-transparente-v2`:
 ### DEC-029: Avaliação agendada de riscos operacionais, níveis e limiares
 
 - **Data:** 2026-11-10.
-- **Status:** Provisória — aguarda ratificação do PO. Implementada na branch
-  `feature/tela1-ao-vivo` (TAV-02 e TAV-03).
+- **Status:** Provisória — aguarda ratificação do PO (PND-025). Implementada na branch
+  `feature/tela1-ao-vivo` (TAV-02 e TAV-03) e integrada em
+  `feature/ui-explicacoes-visual`, que aguarda integração pelo PO.
 - **Contexto:** O PO pediu (P3/P4) que "o modelo" rode de forma agendada sobre a
   telemetria simulada gravada no banco e mostre ao operador os riscos, onde dar
   prioridade de atenção e quando acionar a equipe técnica. Até aqui, ponto de atenção
@@ -524,12 +538,21 @@ separadas. A implementação passa a `f07-heuristica-transparente-v2`:
   recusado antes do serviço e, sem cadastro visível, F07/RF ficam `indisponivel` (não
   se grava ranking sem cadastro); queda exibida truncada em 2 casas, sem contradizer o
   nível; lote padrão de 1 amostra por ciclo.
-- **Pendências:** ratificação dos níveis e limiares pelo PO; calibração; F10.
+- **Apresentação revista (TUI-02 parte B, 2026-11-10):** o painel foi dividido. A faixa do
+  nível e o histórico ficam logo abaixo do cabeçalho; a prioridade de ocorrência gravada vai
+  para o bloco "Área de busca", ao lado do mapa, com "Inspecionar trecho X" no lugar de "Ver
+  no mapa"; as listas Top 5 F07 e RF ficam num expander abaixo do mapa; limitações e método
+  em outro expander. O payload gravado não mudou.
+- **Code review (2026-11-10, `93d6e2f`):** a queda exibida é truncada pela representação
+  decimal do valor (0,29 continua 0,29; antes, o cálculo em ponto flutuante dava 0,28), e a
+  lacuna de cadastro é calculada uma vez por avaliação. Nível, `model_id` e limiares não
+  mudaram.
+- **Pendências:** ratificação dos níveis e limiares pelo PO (PND-025); calibração; F10.
 
 ### DEC-030: Avaliação de sensores virtuais por discriminação entre duas hipóteses simuladas (F06)
 
 - **Data:** 2026-11-10; pedido do PO e da equipe (“faltou sensores novos” na intervenção hipotética da Tela 2; “ganho de sensitividade com novos sensores” citado no workshop como diferencial).
-- **Status:** Provisória — aguarda ratificação do PO. Implementada na branch `feature/f06-sensores-virtuais`.
+- **Status:** Provisória — aguarda ratificação do PO (PND-023). Implementada na branch `feature/f06-sensores-virtuais` e integrada em `feature/ui-explicacoes-visual`, que aguarda integração pelo PO.
 - **Contexto:** spec F06 §4 pede medir ΔP/ΔQ previsto entre cenários no ponto e confrontar com o ruído do instrumento; `Cenario` não é persistido no MVP (DEC-024) e a Net3 não tem sensores físicos de pressão ou vazão cadastrados (o mock complementar tem 6 sensores acústicos de inventário desativados, sem coordenadas nem leituras).
 - **Método de discriminação:** a partir da origem fixada da Tela 2, duas hipóteses H1 × H2 no mesmo horizonte (0–24 h, passo 1 h) executadas pelo serviço F05 (`run_scenario`, execução pareada WNTR/EPANET 2.2 com as verificações de reprodução e pré-origem da DEC-024). Modalidades: (a) **detecção** — H1 sem evento × H2 vazamento de Q L/s no trecho de origem; (b) **discriminação** — H1 vazamento no trecho de origem × H2 o mesmo Q em outro trecho aceito para vazamento. Sensor virtual: junção → pressão (mca); tubulação → vazão (L/s). Δ(t) = H2(t) − H1(t); avaliam-se o maior |Δ| e o primeiro instante em que ocorre.
 - **Limiares do instrumento (assumidos, configuráveis na tela):** 0,5 mca para pressão (valor do `plan.md` F06) e 1,0 L/s para vazão. Representam resolução/ruído típico declarado, não medido nem calibrado. O CA-008 cita ΔP < 0,2 mca como “desprezível”; com o limiar padrão de 0,5 mca, diferenças entre 0,2 e 0,5 mca também resultam em `sem_ganho = true` — **decisão do PO:** confirmar 0,5 mca ou adotar 0,2 mca como padrão.
@@ -541,3 +564,4 @@ separadas. A implementação passa a `f07-heuristica-transparente-v2`:
 - **Fora desta decisão:** avaliação em cenários independentes dos usados para escolher (CA-016), outras causas (consumo anômalo, manobras), custo de instalação e viabilidade, nível de tanques e vazão de bombas como candidatos.
 - **Sem nova dependência:** WNTR, networkx, Plotly e Streamlit já pinados.
 - **Correção pós-revisão (2026-11-10):** (1) pisos do limiar no serviço — pressão ≥ 0,2 mca (o CA-008 trata ΔP < 0,2 mca como desprezível) e vazão ≥ 0,1 L/s (limiar de efeito da F05); valores menores são recusados, e a Tela 2 usa o mesmo mínimo. Antes, 0,01 mca classificava 83 junções com |ΔP| < 0,2 mca como “com ganho”, e 0,001 mca chegava à ordem do ruído de convergência (até 1e-2, DEC-024). (2) Só o reservatório tem carga fixa; para o tanque o contexto diz que o nível evolui com o balanço de vazões e amortece variações de pressão nas vizinhanças. (3) A vazão no trecho do vazamento é lida na metade ligada ao nó inicial do INP, que mantém o ID original; o sentido do escoamento pode ser o inverso. (4) A discriminação roda 2 execuções pareadas (4 simulações EPANET): a referência é calculada nas duas e conferida entre si. Foi mantida porque serve de verificação cruzada e custa ~0,2 s. Ratificação: PND-023.
+- **Code review (2026-11-10, `93d6e2f`):** `evaluate_virtual_sensor` avalia só o ponto pedido; antes chamava `evaluate_sensors` e ranqueava os 209 pontos da rede para devolver um. A regra, os limiares e o resultado não mudaram.
