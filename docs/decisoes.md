@@ -406,3 +406,21 @@ separadas. A implementação passa a `f07-heuristica-transparente-v2`:
 - **Fontes técnicas:** [RandomForestClassifier](https://scikit-learn.org/stable/modules/generated/sklearn.ensemble.RandomForestClassifier.html),
   [prevenção de leakage](https://scikit-learn.org/stable/common_pitfalls.html),
   [importância por permutação](https://scikit-learn.org/stable/modules/permutation_importance.html).
+
+### DEC-027: Revisão temporal e fila experimental de inspeções F07
+
+- **Data:** 2026-11-09; autorizada pela revisão solicitada pelo PO.
+- **Protocolo:** spec F07 §10: validação 2022 depois do ajuste 2018–2021;
+  escolha de configuração por top-30 (ganho mínimo dois positivos), desempate
+  por AP; limiar por F2 em validação. Teste 2023 congelado, mais verificação 2024
+  não usada para seleção. Quatro configurações limitadas, sem tuning no teste.
+- **Semântica:** classificação por limiar, capacidade top-K e atenção por
+  cadastro incompleto são medidas distintas e serão reportadas separadamente.
+  Prognóstico 12 meses não é detector F10 nem alerta de vazamento atual.
+- **Integração:** fila RF experimental selecionável por Pipe, protegida por
+  ausências; preservar heurística v2 e referências congeladas. Estado da
+  aplicação registrado em README, docs/pendencias, tasks F07 e relatório usado
+  nesta branch; PROJECT_STATE.md pertence à outra linha e não será importado.
+- **Dados:** ampliar catálogo de evidência hidráulica via adaptador WNTR,
+  mantendo INP e estado observado intactos. Não mudar a relação geradora do
+  benchmark original nem fabricar melhora por rótulos mais fáceis.

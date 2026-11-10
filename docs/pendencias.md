@@ -43,6 +43,19 @@ Este registro mapeia formalmente todas as incertezas, decisões dependentes de a
 
 ## 3. Detalhamento e Histórico de Resolução das Pendências
 
+### Estado da revisão F07 — em execução em 2026-11-09
+
+Branch `feature/f07-modelo-treinado-sintetico`, base `e652661`, sem alterações
+locais ao iniciar. Reproduzido 5 TP/29 FN/1 FP/82 TN (0,50). Candidata escolhida
+na validação foi rejeitada: top-30 bruto de teste caiu de 14 para 11. Árvores
+originais preservadas; política `review-v2` adota corte 0,25 calculado na
+validação: 25 TP/9 FN/41 FP/42 TN, ranking inalterado. Sete testes da revisão
+aprovados. Criado catálogo EPANET com 13 cenários, 9 vazamentos independentes
+e 111.033 observações de Pipes; não são rótulos anuais adicionais. Integração
+da fila está em validação; PND-011 operacional aberta. Estado detalhado:
+`implement/reports/f07-revisao-preditiva.md`. Próximo passo: E2E de seleção
+ranking → mapa → dados do mesmo instante em banco descartável.
+
 ### PND-011 — experimento sintético autorizado em 2026-11-09
 
 O PO autorizou treino sintético explicitamente identificado, registrado na

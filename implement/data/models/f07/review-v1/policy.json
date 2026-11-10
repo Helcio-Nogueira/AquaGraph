@@ -1,0 +1,23 @@
+{
+  "calibrated": false,
+  "dataset_sha256": "3d3a6e47a512b31e97a2fbda6c88a988f31b21877e2d5f857f362d0dac04681e",
+  "illustrative_capacities": [
+    5,
+    10,
+    20,
+    30,
+    50,
+    60
+  ],
+  "model_id": "f07-rf-review-623ec9fb1043",
+  "operational_validation": false,
+  "original_model_id": "f07-random-forest-sintetico-v1-3d3a6e47a512",
+  "runtime_order": "attention_desc,raw_score_desc,asset_id_asc",
+  "selected_configuration": "balanced_shallow",
+  "selection": "Top-30 na validação; ganho mínimo dois positivos versus original; desempate AP",
+  "source": "sintetico",
+  "threshold": 0.45,
+  "threshold_objective": "F2 em validação 2022, grade fixa 0,05..0,95",
+  "version": 1,
+  "weights_preserved": false
+}

@@ -79,6 +79,8 @@ def fit_preprocessing(rows):
             raise ValueError("Treino sem valores observados: " + name)
         medians[name] = float(statistics.median(values))
     counts = Counter(row["features"]["material"].lower() for row in rows if row["features"]["material"] is not None)
+    if not counts:
+        raise ValueError("Treino sem valores observados: material")
     reference = {**medians, "material": sorted(counts, key=lambda key: (-counts[key], key))[0]}
     return dict(numeric_medians=medians, materials=list(MATERIALS), reference=reference,
                 fitted_on="train_only", feature_names=["material=" + m for m in MATERIALS] + list(NUMERIC) + ["ausente=" + n for n in FEATURES])
@@ -216,4 +218,11 @@ def load_experiment(directory):
         files[name] = json.loads(content)
     if files["model.json"]["dataset_sha256"] != digest(files["dataset.json"]):
         raise ValueError("Modelo não pertence ao dataset")
+    model, report = files["model.json"], files["evaluation.json"]
+    if (model.get("source") != "sintetico" or report.get("source") != "sintetico"
+            or report.get("operational_validation") is not False or report.get("calibrated") is not False
+            or report.get("model_id") != model.get("model_id")
+            or report.get("dataset_sha256") != model.get("dataset_sha256")
+            or manifest.get("model_id") != model.get("model_id")):
+        raise ValueError("Metadados do experimento inconsistentes")
     return files["model.json"], files["evaluation.json"]

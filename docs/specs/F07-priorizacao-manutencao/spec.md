@@ -130,3 +130,35 @@ e que métricas do teste sintético não validam o trecho exibido. Artefato ause
 ou inválido não pode bloquear monitoramento/simulação. PND-011 real permanece
 aberta; nenhum indicador é denominado acurácia operacional.
 
+## 10. Revisão de inspeções por capacidade — 2026-11-09
+
+Solicitação do PO: reproduzir 5/34, diagnosticar falsos negativos, comparar
+modelos/limiares escolhidos **na validação**, preservar o teste original e
+validar lista → mapa → ficha. Target permanece prognóstico de falha reparada
+nos 12 meses seguintes; não misturar com detecção de vazamento já ativo (F10).
+
+Protocolo pré-fixado: ajuste em origens 2018–2021, validação em 2022 e teste
+original de 2023. Labels de ajuste terminam até a origem da validação. Usar
+2024 como verificação temporal adicional, sem escolher parâmetros por ela.
+O teste original já foi divulgado: é benchmark de regressão, não teste cego.
+Comparar quatro configurações RF pré-declaradas: original, balanceada,
+balanceada com profundidade 10/folha 3 e balanceada com profundidade 4/folha 10.
+Escolher pelo número de positivos em K=30 na validação, depois AP, preservando
+a configuração original se a candidata não ganhar ao menos dois positivos em
+K=30. K=5/10/20/30/50/60 são capacidades ilustrativas, não capacidade aprovada.
+Limiar escolhido pelo F2 na validação sobre grade fixa 0,05..0,95; não otimizar
+o teste nem afirmar que o limiar melhora ranking. Reajuste final usa 2018–2022.
+
+Inventariar variabilidade e ampliar evidência hidráulica com cenários WNTR
+isolados de consumo/manobra e desfechos posteriores. Pressão aleatória escalar
+do benchmark antigo não é resultado EPANET. Não substituir esse benchmark
+silenciosamente por outra distribuição para alegar ganho. Intensidade/duração
+de vazamento ativo servem como testes de estresse, não features do prognóstico.
+
+Na UI: fila experimental com trecho, escore RF, atenção por ausência e indicação
+do corte experimental. Ordenar atenção conservadora e usar RF para desempate;
+reportar métricas top-K também nessa ordenação, além do escore bruto. Botão
+de seleção deve sincronizar mapa/lista/ficha, mesmo snapshot, sem gravar banco.
+Ausência de modelo/política não bloqueia o resto da aplicação. Manter ranking
+heurístico identificado e avisos sintético/não calibrado/não validado.
+
