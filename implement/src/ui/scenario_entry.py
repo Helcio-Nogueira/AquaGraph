@@ -1,7 +1,9 @@
-"""Tela 2 — Simulação e Testes de Rede (F05, T05-08 a T05-11): apenas apresentação.
+"""Tela 2 — Simulação e Testes de Rede (F05, T05-08 a T05-11; F06 T06-03): apenas apresentação.
 
-Cálculos hidráulicos e deltas ficam em src/services/scenario_service.py; esta
-tela não consulta o banco, não altera o snapshot da Tela 1 e não avança o relógio.
+Cálculos hidráulicos e deltas ficam em src/services/scenario_service.py; a
+avaliação de sensores virtuais (terceiro tipo de intervenção) fica em
+src/services/sensor_evaluation.py e é desenhada por src/ui/sensor_planner.py.
+Esta tela não consulta o banco, não altera o snapshot da Tela 1 e não avança o relógio.
 """
 from datetime import datetime, timedelta
 
@@ -11,10 +13,11 @@ import streamlit as st
 from src.services.scenario_diff import rows_at, summary_at
 from src.services.scenario_service import (LeakIntervention, PumpIntervention, ScenarioBlocked, capture_origin,
                                            max_horizon_h, pumps, run_scenario)
-from src.ui import theme
+from src.ui import sensor_planner, theme
 from src.ui.schematic_map import delta_map_figure
 
 HORIZONS = [0, 1, 3, 6, 12, 24]
+KINDS = ["Manobra de bomba", "Vazamento hipotético no trecho", sensor_planner.KIND]
 
 
 def open_scenario():
@@ -31,6 +34,7 @@ def open_scenario():
         st.session_state["scenario_pending_reason"] = None
     st.session_state["scenario_result"] = None
     st.session_state["scenario_error"] = None
+    sensor_planner.clear()
     st.session_state["screen"] = "simulacao"
 
 
@@ -41,6 +45,7 @@ def back_to_monitoring():
 def clear_result():
     st.session_state["scenario_result"] = None
     st.session_state["scenario_error"] = None
+    sensor_planner.clear()  # tipo/horizonte mudaram: hipóteses de sensores voltam a pendente
 
 
 def clock(origin: dict, offset_s: int) -> str:
@@ -79,9 +84,11 @@ def render_form(origin: dict, catalog: list[dict]):
     st.markdown(theme.section("Intervenção hipotética", "revisada antes do cálculo"), unsafe_allow_html=True)
     left, right = st.columns([1.2, 1], gap="medium")
     with left:
-        kind = st.radio("Tipo de intervenção", ["Manobra de bomba", "Vazamento hipotético no trecho"],
-                        key="scenario_kind", horizontal=True, on_change=clear_result)
-        if kind == "Manobra de bomba":
+        kind = st.radio("Tipo de intervenção", KINDS, key="scenario_kind", horizontal=True, on_change=clear_result)
+        sensor_catalog = None
+        if kind == sensor_planner.KIND:
+            sensor_catalog = sensor_planner.render_controls(origin)
+        elif kind == "Manobra de bomba":
             ids = [item["pump_id"] for item in catalog]
             st.session_state.setdefault("scenario_pump", "10" if "10" in ids else ids[0])
             pump_id = st.selectbox("Bomba", ids, key="scenario_pump", on_change=clear_result,
@@ -111,6 +118,9 @@ def render_form(origin: dict, catalog: list[dict]):
         st.select_slider("Horizonte comparado (h)", horizons, key="scenario_horizon", on_change=clear_result,
                          help=f"Limitado à duração do modelo Net3 (168 h): até {limit} h a partir desta origem.")
     with right:
+        if kind == sensor_planner.KIND:
+            sensor_planner.render_review(origin, sensor_catalog)
+            return
         intervention = intervention_from_state(origin)
         if isinstance(intervention, PumpIntervention):
             text = (f"Bomba {intervention.pump_id} → {intervention.status} a partir de {clock(origin, 0)}; "
@@ -242,6 +252,9 @@ def render(layout: dict, nodes: dict):
         st.error("Catálogo de bombas indisponível: " + str(error))
         return
     render_form(origin, catalog)
+    if st.session_state.get("scenario_kind") == sensor_planner.KIND:
+        sensor_planner.render_outcome(layout, nodes)
+        return
     if st.session_state.get("scenario_error"):
         st.error("Execução bloqueada: " + st.session_state["scenario_error"])
     result = st.session_state.get("scenario_result")

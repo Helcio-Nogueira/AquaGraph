@@ -103,6 +103,106 @@ def map_figure(layout: dict, selected_pipe: str | None, *, nodes: dict | None = 
     return _layout(figure)
 
 
+SENSOR_CLASSES = [  # (chave, legenda, cor) — classe vem do serviço (sem_ganho/prioridade), não é recalculada aqui
+    ("alta", "Ganho alto (prioridade alta)", "#3ddc84"),
+    ("media", "Ganho médio (prioridade média)", "#b6e35a"),
+    ("baixa", "Ganho baixo (marginal)", "#f5b83d"),
+    ("sem_ganho", "Sem ganho (abaixo do limiar)", "#8fa3b3"),
+]
+SUGGESTION_COLOR = "#c39bff"
+
+
+def _midpoint(coordinates: list) -> list:
+    """Ponto a meia extensão da polilinha de desenho (posição visual do sensor de vazão)."""
+    segments = list(zip(coordinates, coordinates[1:]))
+    remaining = sum(math.dist(a, b) for a, b in segments) / 2
+    for start, end in segments:
+        length = math.dist(start, end)
+        if length and remaining <= length:
+            return [start[axis] + (end[axis] - start[axis]) * remaining / length for axis in (0, 1)]
+        remaining -= length
+    return list(coordinates[-1])
+
+
+def sensor_map_figure(layout: dict, nodes: dict, sensors: list[dict], suggestions: list[dict],
+                      event_pipes: list | tuple = ()) -> go.Figure:
+    """Tela 2 / F06: sensores virtuais coloridos pela classe de ganho e sugestões S1–S5 destacadas.
+
+    sensors/suggestions: dicts com grandeza ("pressão" | "vazão"), elemento_id, classe e hover já
+    formatado (ganho e |Δ| calculados no serviço). Hit-points das tubulações ("trecho:<id>") e
+    junções ("no:<id>") permitem acrescentar sensores por clique; posições de desenho, sem CRS.
+    """
+    figure = go.Figure()
+    step = _step(layout)
+    if step is None:
+        return figure
+    events = set(event_pipes)
+    flow_class = {item["elemento_id"]: item["classe"] for item in sensors if item["grandeza"] == "vazão"}
+    colors = {key: color for key, _, color in SENSOR_CLASSES}
+    for ident, item in sorted(layout.items()):
+        points = _pipe_points(item["coordinates"], step)
+        if ident in events:
+            color, width = SELECTED, 5
+        elif ident in flow_class:
+            color, width = colors[flow_class[ident]], 4
+        else:
+            color, width = "rgba(39,199,232,0.35)", 1.5
+        figure.add_trace(go.Scatter(
+            x=[p[0] for p in points], y=[p[1] for p in points], mode="lines+markers", name=ident,
+            customdata=["trecho:" + ident] * len(points), line={"color": color, "width": width},
+            marker={"size": 9, "color": "rgba(39,199,232,0.01)"},
+            selected={"marker": {"opacity": 0.01}}, unselected={"marker": {"opacity": 0.01}},
+            hovertemplate="Trecho " + ident + " · clique: sensor de vazão<extra></extra>", showlegend=False,
+        ))
+    for node_type, (label, symbol, size, color) in NODE_STYLE.items():
+        members = sorted(ident for ident, item in nodes.items() if item["node_type"] == node_type)
+        if not members:
+            continue
+        clickable = node_type == "Junction"
+        figure.add_trace(go.Scatter(
+            x=[nodes[i]["coordinates"][0] for i in members], y=[nodes[i]["coordinates"][1] for i in members],
+            mode="markers", name=label, text=members, marker={"symbol": symbol, "size": size, "color": color},
+            customdata=["no:" + i for i in members] if clickable else None,
+            hovertemplate="Nó %{text} · clique: sensor de pressão<extra></extra>" if clickable else None,
+            hoverinfo=None if clickable else "skip", showlegend=True,
+            selected={"marker": {"opacity": 1}}, unselected={"marker": {"opacity": 1}},
+        ))
+
+    def position(item: dict):
+        if item["grandeza"] == "pressão":
+            node = nodes.get(item["elemento_id"])
+            return node["coordinates"] if node else None
+        pipe = layout.get(item["elemento_id"])
+        return _midpoint(pipe["coordinates"]) if pipe else None
+
+    for key, label, color in SENSOR_CLASSES:
+        members = [(item, position(item)) for item in sensors if item["classe"] == key]
+        members = [(item, point) for item, point in members if point is not None]
+        if not members:
+            continue
+        figure.add_trace(go.Scatter(
+            x=[p[0] for _, p in members], y=[p[1] for _, p in members], mode="markers", name=label,
+            customdata=[("no:" if i["grandeza"] == "pressão" else "trecho:") + i["elemento_id"] for i, _ in members],
+            text=[i["hover"] for i, _ in members], hovertemplate="%{text}<extra></extra>",
+            marker={"symbol": ["circle" if i["grandeza"] == "pressão" else "diamond" for i, _ in members],
+                    "size": 15, "color": color, "line": {"color": "#071b2c", "width": 1.5}},
+            selected={"marker": {"opacity": 1}}, unselected={"marker": {"opacity": 1}},
+        ))
+    marked = [(item, position(item)) for item in suggestions]
+    marked = [(item, point) for item, point in marked if point is not None]
+    if marked:
+        figure.add_trace(go.Scatter(
+            x=[p[0] for _, p in marked], y=[p[1] for _, p in marked], mode="markers+text",
+            name="Sugestões S1–S5 (ponto a ponto)", text=[f"S{i['posicao']}" for i, _ in marked],
+            textposition="top center", textfont={"color": SUGGESTION_COLOR, "size": 12},
+            customdata=[("no:" if i["grandeza"] == "pressão" else "trecho:") + i["elemento_id"] for i, _ in marked],
+            hovertext=[i["hover"] for i, _ in marked], hovertemplate="%{hovertext}<extra></extra>",
+            marker={"symbol": "circle-open", "size": 26, "color": SUGGESTION_COLOR, "line": {"width": 2.5}},
+            selected={"marker": {"opacity": 1}}, unselected={"marker": {"opacity": 1}},
+        ))
+    return _layout(figure, height=540)
+
+
 def delta_map_figure(layout: dict, nodes: dict, delta_by_node: dict, selected_pipe: str | None) -> go.Figure:
     """Tela 2: traçado neutro e nós coloridos por ΔP (mca); valores calculados fora da UI."""
     figure = go.Figure()
