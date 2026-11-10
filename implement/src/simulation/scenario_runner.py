@@ -224,9 +224,11 @@ def element_catalog(inp: Path, provenance: Path) -> dict:
                 facts.append(f"adjacente à bomba {link_name} ({link.start_node_name} → {link.end_node_name})")
             elif link.link_type == "Valve":
                 facts.append(f"adjacente à válvula {link_name}")
-            if other in sources:
-                facts.append(f"ligado diretamente ao {sources[other]} {other} (carga fixada pelo modelo) "
-                             f"pela ligação {link_name}")
+            if other in network.reservoir_name_list:
+                facts.append(f"ligado diretamente ao reservatório {other} (carga fixa no modelo) pela ligação {link_name}")
+            elif other in network.tank_name_list:
+                facts.append(f"ligado diretamente ao tanque {other} pela ligação {link_name} (o nível do tanque evolui "
+                             "com o balanço de vazões e amortece variações de pressão nas vizinhanças)")
         node_context[junction] = facts
     graph = nx.MultiGraph()
     for name, link in network.links():
@@ -238,7 +240,9 @@ def element_catalog(inp: Path, provenance: Path) -> dict:
     for pipe_name in sorted(network.pipe_name_list, key=_natural):
         pipe = network.get_link(pipe_name)
         start, end = pipe.start_node_name, pipe.end_node_name
-        facts = [f"liga o {sources[node]} {node} à rede" for node in (start, end) if node in sources]
+        facts = [f"liga o reservatório {node} (carga fixa no modelo) à rede" if node in network.reservoir_name_list
+                 else f"liga o tanque {node} à rede (nível evolui com o balanço de vazões)"
+                 for node in (start, end) if node in sources]
         if frozenset((start, end)) in bridges:
             cut = simple.copy()
             cut.remove_edge(start, end)

@@ -9,7 +9,7 @@ import hashlib
 from pathlib import Path
 import unittest
 
-from src.services.scenario_service import capture_origin
+from src.services.scenario_service import LeakIntervention, capture_origin, run_scenario
 from src.services.sensor_evaluation import (DETECTION, DISCRIMINATION, FLOW, PRESSURE, HypothesisPair, VirtualSensor,
                                             candidates, evaluate_sensors, evaluate_virtual_sensors, simulate_hypotheses)
 from test_scenario_from_monitoring import prepared_snapshot
@@ -76,6 +76,25 @@ class VirtualSensorInvarianceTests(unittest.TestCase):
         self.assertEqual(sha(INP), inp_before)
         self.assertEqual(model_parameters(), parameters_before)
 
+    def test_series_sao_as_de_run_scenario_sem_sensores(self):
+        """As séries avaliadas são exatamente as da execução F05 direta, que não conhece sensores."""
+        sensors = [VirtualSensor(PRESSURE, ident) for ident in self.catalog["junctions"]]
+        detection = evaluate_virtual_sensors(self.origin, HypothesisPair(DETECTION, 10.0), 6, sensors)["hypotheses"]
+        discrimination = evaluate_virtual_sensors(self.origin, HypothesisPair(DISCRIMINATION, 10.0, "177"), 6,
+                                                  sensors)["hypotheses"]
+        leak_101 = run_scenario(self.origin, LeakIntervention("101", 10.0), 6)["deltas"]
+        leak_177 = run_scenario(self.origin, LeakIntervention("177", 10.0), 6)["deltas"]
+        cases = ((detection, (leak_101, "ref"), (leak_101, "alt")),
+                 (discrimination, (leak_101, "alt"), (leak_177, "alt")))
+        for hypotheses, (first, first_key), (second, second_key) in cases:
+            with self.subTest(modality=hypotheses["modality"]):
+                self.assertEqual(hypotheses["times_s"], first["times_s"])
+                for table, kind in (("pressure_mca", "pressure"), ("flow_ls", "flow")):
+                    self.assertTrue(hypotheses[table])
+                    for ident, (h1, h2) in hypotheses[table].items():
+                        self.assertEqual(h1, first[kind][ident][first_key], (table, ident))
+                        self.assertEqual(h2, second[kind][ident][second_key], (table, ident))
+
     def test_avaliacao_e_funcao_pura_sobre_as_hipoteses(self):
         hypotheses = simulate_hypotheses(self.origin, HypothesisPair(DETECTION, 10.0), 6)
         frozen = deepcopy(hypotheses)
@@ -91,7 +110,7 @@ class VirtualSensorInvarianceTests(unittest.TestCase):
         result = evaluate_virtual_sensors(self.origin, HypothesisPair(DETECTION, 10.0), 3,
                                           [VirtualSensor(PRESSURE, "60"), VirtualSensor(FLOW, "101")])
         hypotheses = result["hypotheses"]
-        # Únicas alterações do modelo na cópia: o ponto do vazamento e a metade de jusante do trecho.
+        # Únicas alterações do modelo na cópia: o ponto do vazamento e a metade ligada ao nó final do INP.
         self.assertEqual(hypotheses["excluded"]["exclusive_to_one_hypothesis"], ["101-VZ", "101-VZ-B"])
         intervention = hypotheses["executions"][0]["intervention"]
         self.assertEqual((intervention["kind"], intervention["pipe_id"], intervention["flow_ls"]), ("vazamento", "101", 10.0))

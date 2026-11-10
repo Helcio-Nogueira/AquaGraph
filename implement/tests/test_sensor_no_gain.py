@@ -13,7 +13,8 @@ import unittest
 
 from src.domain.models import RecomendacaoSensor
 from src.services.scenario_service import capture_origin
-from src.services.sensor_evaluation import (DETECTION, DISCRIMINATION, FLOW, PRESSURE, HypothesisPair, ScenarioBlocked,
+from src.services.sensor_evaluation import (DETECTION, DISCRIMINATION, FLOW, MIN_FLOW_THRESHOLD_LS,
+                                            MIN_PRESSURE_THRESHOLD_MCA, PRESSURE, HypothesisPair, ScenarioBlocked,
                                             Thresholds, VirtualSensor, evaluate_sensors, evaluate_virtual_sensor,
                                             simulate_hypotheses)
 from test_scenario_from_monitoring import prepared_snapshot
@@ -103,17 +104,44 @@ class SensorNoGainTests(unittest.TestCase):
         self.assertTrue(evaluate_sensors(self.hypotheses, [VirtualSensor(PRESSURE, "101")])["rows"][0]["sem_ganho"])
 
     def test_limiar_configuravel_muda_so_a_classificacao(self):
-        default = evaluate_sensors(self.hypotheses, [VirtualSensor(PRESSURE, "60")])["rows"][0]
-        fine = evaluate_sensors(self.hypotheses, [VirtualSensor(PRESSURE, "60")], Thresholds(pressao_mca=0.001))["rows"][0]
-        self.assertEqual(default["pico_abs"], fine["pico_abs"])
-        self.assertTrue(default["sem_ganho"])
-        self.assertFalse(fine["sem_ganho"])
-        self.assertEqual(fine["limiar"], 0.001)
+        rows = {limit: evaluate_sensors(self.hypotheses, [VirtualSensor(PRESSURE, "10"), VirtualSensor(PRESSURE, "60")],
+                                        Thresholds(pressao_mca=limit))["rows"] for limit in (0.5, 0.3, 0.2)}
+        for limit, (node_10, node_60) in rows.items():
+            with self.subTest(limit=limit):
+                self.assertEqual(node_10["pico_abs"], rows[0.5][0]["pico_abs"])  # leitura não depende do limiar
+                self.assertEqual(node_10["limiar"], limit)
+                self.assertTrue(node_60["sem_ganho"])  # 0,0033 mca segue desprezível até no piso (CA-008)
+        self.assertTrue(rows[0.5][0]["sem_ganho"])   # nó 10: 0,383 mca < 0,5
+        self.assertFalse(rows[0.3][0]["sem_ganho"])  # e ≥ 0,3
         coarse = evaluate_sensors(self.hypotheses, [VirtualSensor(FLOW, "101")], Thresholds(vazao_ls=10.0))["rows"][0]
         self.assertTrue(coarse["sem_ganho"])
-        for invalid in (0, -1.0, float("nan")):
-            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
-                Thresholds(pressao_mca=invalid)
+
+    def test_limiar_abaixo_do_piso_e_recusado(self):
+        # Piso DEC-030: 0,2 mca (CA-008) e 0,1 L/s (F05); abaixo disso o Δ se confunde com ruído de convergência.
+        self.assertEqual((MIN_PRESSURE_THRESHOLD_MCA, MIN_FLOW_THRESHOLD_LS), (0.2, 0.1))
+        Thresholds(pressao_mca=0.2, vazao_ls=0.1)
+        for kwargs in ({"pressao_mca": 0.19}, {"pressao_mca": 0.001}, {"pressao_mca": 0}, {"pressao_mca": -1.0},
+                       {"pressao_mca": float("nan")}, {"vazao_ls": 0.05}, {"vazao_ls": float("inf")}):
+            with self.subTest(kwargs=kwargs), self.assertRaisesRegex(ValueError, "piso|finito"):
+                Thresholds(**kwargs)
+
+    def test_contexto_de_tanque_nao_e_carga_fixa(self):
+        # Período estendido: o nível do tanque 3 evolui; o nó 20 (junto ao tanque) varia e sai com ganho.
+        hypotheses = simulate_hypotheses(origin_at(5, "177"), HypothesisPair(DETECTION, 30.0), 24)
+        rows = {row["elemento_id"]: row for row in evaluate_sensors(
+            hypotheses, [VirtualSensor(PRESSURE, "20"), VirtualSensor(PRESSURE, "60")])["rows"]}
+        tank, reservoir = rows["20"], rows["60"]
+        self.assertGreater(tank["pico_abs"], 0.5)
+        self.assertFalse(tank["sem_ganho"])
+        self.assertIn("ligado diretamente ao tanque 3", tank["justificativa"])
+        self.assertIn("o nível do tanque evolui com o balanço de vazões", tank["justificativa"])
+        self.assertNotIn("carga fix", tank["justificativa"])
+        self.assertIn("reservatório River (carga fixa no modelo)", reservoir["justificativa"])
+        context = hypotheses["context"]
+        tank_facts = [fact for facts in list(context["nodes"].values()) + list(context["pipes"].values())
+                      for fact in facts if "tanque" in fact and "ramal" not in fact]
+        self.assertTrue(tank_facts)
+        self.assertFalse([fact for fact in tank_facts if "carga fix" in fact])
 
     def test_regra_do_ganho_nos_limites(self):
         cases = {"abaixo": (0.4999, True, 0.0, "baixa"), "no_limiar": (0.5, False, 0.2, "baixa"),

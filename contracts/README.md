@@ -968,7 +968,7 @@ Representa uma recomendação gerada pelo sistema para instalação, realocaçã
   "localizacao_sugerida_no_id": "N-020",
   "localizacao_sugerida_trecho_id": null,
   "grandeza": "pressão",
-  "justificativa": "A instalação de sensor neste nó não melhora a discriminação entre as hipóteses investigadas. Sensor de pressão no nó N-020: a maior diferença prevista entre H1 (sem evento) e H2 (vazamento de 10,0 L/s no trecho T-010) no horizonte de 6 h é 0,003 mca, abaixo do limiar assumido do instrumento de 0,50 mca. Contexto hidráulico do ponto (topologia do modelo): ligado diretamente ao reservatório R-01 (carga fixada pelo modelo).",
+  "justificativa": "A instalação de sensor neste nó não melhora a discriminação entre as hipóteses investigadas. Sensor de pressão no nó N-020: a maior diferença prevista entre H1 (sem evento) e H2 (vazamento de 10,0 L/s no trecho T-010) no horizonte de 6 h é 0,003 mca, abaixo do limiar assumido do instrumento de 0,50 mca. Contexto hidráulico do ponto (topologia do modelo): ligado diretamente ao reservatório R-01 (carga fixa no modelo).",
   "cenarios_avaliados": ["CEN-001", "CEN-002"],
   "ganho_observabilidade": 0.0,
   "sem_ganho": true,
@@ -1225,7 +1225,7 @@ Para além das entidades persistidas, a interação entre as 6 camadas do AquaGr
 - **Entrada:** Nó candidato, grandeza observada e lista de cenários sob comparação.
 - **Saída:** Objeto `RecomendacaoSensor` com campo `sem_ganho` (`true`/`false`) e justificativa técnica (**CA-008**); campo presente no contrato 2.12 desde 2026-11-10.
 - **Implementação MVP (F06, DEC-030, `implement/src/services/sensor_evaluation.py`):** como `Cenario` não é persistido (DEC-024), os cenários são as duas hipóteses executadas na sessão a partir da origem fixada da Tela 2: `simulate_hypotheses(origin, HypothesisPair, horizon_h)` roda H1 × H2 pelo serviço F05 sem nenhum sensor; `evaluate_virtual_sensor(hypotheses, elemento_id, grandeza, thresholds) -> RecomendacaoSensor` avalia um ponto (junção → pressão em mca; tubulação → vazão em L/s) e `evaluate_sensors(hypotheses, sensores, thresholds)` avalia a lista e as 5 sugestões ponto a ponto. Os IDs das hipóteses ocupam `cenarios_avaliados`.
-- **Invariantes:** maior |Δ| entre as hipóteses abaixo do limiar do instrumento (padrão 0,5 mca / 1,0 L/s, assumido) ⇒ `sem_ganho = true`; sensores e limiares nunca entram na simulação; acústica fora do cálculo.
+- **Invariantes:** maior |Δ| entre as hipóteses abaixo do limiar do instrumento (padrão 0,5 mca / 1,0 L/s, assumido; piso 0,2 mca / 0,1 L/s, abaixo do qual o limiar é recusado) ⇒ `sem_ganho = true`; sensores e limiares nunca entram na simulação; acústica fora do cálculo.
 
 #### C. Risco de Falhas (`RiskEngine`)
 - **Assinatura:** `calculate_preventive_priorities(setor_id: str, reference_time: datetime, model_version: str) -> list[AvaliacaoPrioridade]`

@@ -10,7 +10,10 @@ Método (DEC-030, provisória — aguarda ratificação do PO):
 - Sensor virtual: junção → pressão (mca); tubulação → vazão (L/s).
   Δ(t) = H2(t) − H1(t) nos instantes do horizonte; pico = max |Δ(t)| e o
   primeiro instante em que ocorre.
-- Limiar do instrumento L (assumido, configurável): 0,5 mca e 1,0 L/s.
+- Limiar do instrumento L (assumido, configurável): 0,5 mca e 1,0 L/s, com piso de
+  0,2 mca (CA-008: ΔP < 0,2 mca é desprezível) e 0,1 L/s (limiar de efeito da F05);
+  abaixo disso a diferença se confunde com o ruído de convergência da execução
+  pareada (até 1e-2, DEC-024) e o limiar é recusado.
 - sem_ganho = pico < L; ganho = 0 se sem_ganho, senão min(1, pico / (5·L)).
 - Prioridade: alta se ganho ≥ 0,6 (pico ≥ 3L); média se ganho ≥ 0,4 (pico ≥ 2L);
   baixa nos demais casos, inclusive sem ganho.
@@ -34,6 +37,7 @@ from pathlib import Path
 import uuid
 
 from src.domain.models import RecomendacaoSensor
+from src.services.scenario_diff import SIGNIFICANT_LS
 from src.services.scenario_service import (REFERENCE_DIR, TOLERANCE_FLOW_LS, TOLERANCE_PRESSURE_MCA,
                                            LeakIntervention, ScenarioBlocked, run_scenario)
 from src.simulation.scenario_runner import STEP_S, element_catalog
@@ -43,8 +47,18 @@ PRESSURE, FLOW = "pressão", "vazão"
 UNITS = {PRESSURE: "mca", FLOW: "L/s"}
 DETECTION, DISCRIMINATION = "sem_evento_x_vazamento", "vazamento_x_vazamento"
 OBJECTIVES = {DETECTION: "detecção", DISCRIMINATION: "discriminação"}
+# Custo de cada modalidade: execuções pareadas da F05 (cada uma = referência + alternativa desde t=0).
+EXECUTION_PLANS = {
+    DETECTION: "1 execução pareada (2 simulações EPANET: H1 é a referência, H2 a alternativa)",
+    DISCRIMINATION: "2 execuções pareadas (4 simulações EPANET: a referência é calculada nas duas e conferida "
+                    "entre si; H1 e H2 são as alternativas)",
+}
 DEFAULT_PRESSURE_THRESHOLD_MCA = 0.5  # plan.md F06; resolução/ruído assumido, não medido
 DEFAULT_FLOW_THRESHOLD_LS = 1.0       # DEC-030; resolução/ruído assumido, não medido
+# Pisos (DEC-030): CA-008 trata ΔP < 0,2 mca como desprezível; 0,1 L/s é o limiar de efeito da F05.
+# Abaixo deles o Δ se confunde com o ruído de convergência da execução pareada (≤ 1e-2, DEC-024).
+MIN_PRESSURE_THRESHOLD_MCA = 0.2
+MIN_FLOW_THRESHOLD_LS = SIGNIFICANT_LS
 GAIN_SATURATION_MULTIPLE = 5          # ganho = 1 quando o pico atinge 5 × o limiar
 HIGH_GAIN, MEDIUM_GAIN = 0.6, 0.4
 SUGGESTIONS = 5
@@ -53,7 +67,8 @@ GAIN_RULE = ("sem_ganho quando o maior |Δ| entre as hipóteses no horizonte fic
              f"{HIGH_GAIN:g} (|Δ| ≥ 3L), média se ≥ {MEDIUM_GAIN:g} (|Δ| ≥ 2L), baixa nos demais casos.")
 ACOUSTIC_INVENTORY = Path(__file__).resolve().parents[3] / "mocks" / "net3-complementar" / "v1" / "sensores_acusticos.json"
 
-__all__ = ["DETECTION", "DISCRIMINATION", "FLOW", "PRESSURE", "HypothesisPair", "ScenarioBlocked", "Thresholds",
+__all__ = ["DETECTION", "DISCRIMINATION", "EXECUTION_PLANS", "FLOW", "MIN_FLOW_THRESHOLD_LS", "MIN_PRESSURE_THRESHOLD_MCA", "PRESSURE",
+           "HypothesisPair", "ScenarioBlocked", "Thresholds",
            "VirtualSensor", "candidates", "default_sensors", "evaluate_sensors", "evaluate_virtual_sensor",
            "evaluate_virtual_sensors", "hypothesis_labels", "recommendation_record", "simulate_hypotheses"]
 
@@ -77,15 +92,20 @@ class VirtualSensor:
 
 @dataclass(frozen=True)
 class Thresholds:
-    """Limiar do instrumento (resolução/ruído assumido, não medido)."""
+    """Limiar do instrumento (resolução/ruído assumido, não medido), recusado abaixo do piso declarado."""
 
     pressao_mca: float = DEFAULT_PRESSURE_THRESHOLD_MCA
     vazao_ls: float = DEFAULT_FLOW_THRESHOLD_LS
 
     def __post_init__(self):
-        for value in (self.pressao_mca, self.vazao_ls):
-            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value <= 0:
-                raise ValueError("Limiar do instrumento deve ser número positivo.")
+        for value, floor, unit in ((self.pressao_mca, MIN_PRESSURE_THRESHOLD_MCA, "mca"),
+                                   (self.vazao_ls, MIN_FLOW_THRESHOLD_LS, "L/s")):
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+                raise ValueError("Limiar do instrumento deve ser número finito.")
+            if value < floor:
+                raise ValueError(f"Limiar de {_number(value, 3)} {unit} abaixo do piso de {_number(floor, 1)} {unit}: "
+                                 "diferenças menores são desprezíveis (CA-008) ou se confundem com o ruído de "
+                                 "convergência da simulação; limiar recusado (DEC-030).")
 
     def of(self, grandeza: str) -> float:
         return float(self.pressao_mca if grandeza == PRESSURE else self.vazao_ls)
@@ -224,7 +244,7 @@ def simulate_hypotheses(origin: dict, pair: HypothesisPair, horizon_h: int) -> d
         "flow_ls": {ident: [flows[0][ident], flows[1][ident]] for ident in pipes},
         "control_divergence": _divergence(status[0], status[1], times),
         "verification_summary": {
-            "executions": len(runs),
+            "executions": len(runs), "simulations": 2 * len(runs), "plan": EXECUTION_PLANS[pair.modalidade],
             "reproduction_pressure_mca": max(v["reproduction"]["max_pressure_mca"] for v in verification),
             "reproduction_flow_ls": max(v["reproduction"]["max_flow_ls"] for v in verification),
             "pre_origin_pressure_mca": max(v["pre_origin"]["pressure_mca"] for v in verification),
@@ -327,8 +347,9 @@ def transparency(hypotheses: dict, thresholds: Thresholds) -> dict:
     limitations = [
         "Acústica não é simulada pelo EPANET e fica fora do cálculo; sensores acústicos não são avaliados.",
         f"Limiar do instrumento assumido ({_number(thresholds.pressao_mca, 2)} mca para pressão, "
-        f"{_number(thresholds.vazao_ls, 2)} L/s para vazão): resolução/ruído típico declarado, não medido nem "
-        "calibrado em campo; deriva, falhas de comunicação e erro de instalação não modelados.",
+        f"{_number(thresholds.vazao_ls, 2)} L/s para vazão; piso {_number(MIN_PRESSURE_THRESHOLD_MCA, 1)} mca / "
+        f"{_number(MIN_FLOW_THRESHOLD_LS, 1)} L/s): resolução/ruído típico declarado, não medido nem calibrado em "
+        "campo; deriva, falhas de comunicação e erro de instalação não modelados.",
         "Modelo demand-driven: o vazamento é demanda fixa no ponto médio do trecho, sem dependência de pressão; "
         "consumos seguem os padrões do Net3.",
         "Sugestões avaliam um ponto por vez, sem otimização combinatória: ganhos não se somam e pontos redundantes "
@@ -337,7 +358,8 @@ def transparency(hypotheses: dict, thresholds: Thresholds) -> dict:
         "pendente) nem outras causas (consumo anômalo, manobras, ruptura).",
         f"Diferenças lidas no passo do modelo ({hypotheses['step_s'] // 3600} h); transientes entre passos não "
         "são representados.",
-        "Vazão no trecho do vazamento é lida na metade de montante do trecho dividido (ID original).",
+        "Vazão no trecho do vazamento é lida na metade ligada ao nó inicial do INP (ID original) do trecho "
+        "dividido; o sentido do escoamento pode ser o inverso do traçado do INP.",
         "Dados sintéticos Net3: a avaliação compara hipóteses simuladas, não telemetria real; não é validação "
         "operacional.",
     ]
@@ -357,8 +379,8 @@ def transparency(hypotheses: dict, thresholds: Thresholds) -> dict:
         + ") e válvulas (" + ", ".join(excluded["valves"] or ["nenhuma"]) + ").",
     ]
     if excluded["exclusive_to_one_hypothesis"]:
-        absences.append("Elementos criados só numa hipótese (ponto do vazamento e metade de jusante) não são "
-                        "candidatos: " + ", ".join(excluded["exclusive_to_one_hypothesis"]) + ".")
+        absences.append("Elementos criados só numa hipótese (ponto do vazamento e metade ligada ao nó final do "
+                        "INP) não são candidatos: " + ", ".join(excluded["exclusive_to_one_hypothesis"]) + ".")
     return {"method": [GAIN_RULE, f"Objetivo: {hypotheses['objective']}; modalidade {hypotheses['modality']}; "
                                   f"horizonte {hypotheses['horizon_h']} h; vazamento {_number(hypotheses['leak_ls'], 1)} L/s."],
             "limitations": limitations + [item for item in hypotheses["limitations"] if item not in limitations],

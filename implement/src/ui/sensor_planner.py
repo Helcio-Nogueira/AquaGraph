@@ -12,7 +12,8 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from src.services.sensor_evaluation import (DEFAULT_FLOW_THRESHOLD_LS, DEFAULT_PRESSURE_THRESHOLD_MCA, DETECTION,
-                                            DISCRIMINATION, FLOW, PRESSURE, HypothesisPair, ScenarioBlocked, Thresholds,
+                                            DISCRIMINATION, EXECUTION_PLANS, FLOW, MIN_FLOW_THRESHOLD_LS, MIN_PRESSURE_THRESHOLD_MCA,
+                                            PRESSURE, HypothesisPair, ScenarioBlocked, Thresholds,
                                             VirtualSensor, candidates, default_sensors, evaluate_sensors,
                                             hypothesis_labels, recommendation_record, simulate_hypotheses)
 from src.ui import theme
@@ -131,12 +132,16 @@ def render_controls(origin: dict) -> dict | None:
     st.multiselect("Sensores virtuais de vazão (trechos)", list(catalog["pipes"]), key="sensor_pipes",
                    format_func=lambda ident: "Trecho " + ident, help="Padrão: o próprio trecho de origem.")
     left, right = st.columns(2, gap="small")
-    left.number_input("Limiar do instrumento · pressão (mca)", min_value=0.01, max_value=20.0,
+    left.number_input("Limiar do instrumento · pressão (mca)", min_value=MIN_PRESSURE_THRESHOLD_MCA, max_value=20.0,
                       value=DEFAULT_PRESSURE_THRESHOLD_MCA, step=0.1, key="sensor_threshold_mca",
-                      help="Resolução/ruído assumido do instrumento, não medido (DEC-030).")
-    right.number_input("Limiar do instrumento · vazão (L/s)", min_value=0.01, max_value=100.0,
+                      help=f"Resolução/ruído assumido do instrumento, não medido (DEC-030). Piso "
+                           f"{theme.number(MIN_PRESSURE_THRESHOLD_MCA, 1)} mca: abaixo disso a diferença é "
+                           "desprezível (CA-008).")
+    right.number_input("Limiar do instrumento · vazão (L/s)", min_value=MIN_FLOW_THRESHOLD_LS, max_value=100.0,
                        value=DEFAULT_FLOW_THRESHOLD_LS, step=0.5, key="sensor_threshold_ls",
-                       help="Resolução/ruído assumido do instrumento, não medido (DEC-030).")
+                       help=f"Resolução/ruído assumido do instrumento, não medido (DEC-030). Piso "
+                            f"{theme.number(MIN_FLOW_THRESHOLD_LS, 1)} L/s: abaixo disso a diferença se confunde "
+                            "com o ruído de convergência da simulação.")
     return catalog
 
 
@@ -146,7 +151,8 @@ def render_review(origin: dict, catalog: dict | None):
     horizon = int(st.session_state.get("scenario_horizon", 6))
     nodes, pipes = len(st.session_state.get("sensor_nodes") or []), len(st.session_state.get("sensor_pipes") or [])
     text = (f"H1: {first}. H2: {second}. A partir de {clock(origin, 0)}, horizonte {horizon} h "
-            f"({clock(origin, 0)} → {clock(origin, horizon * 3600)}), passo 1 h, WNTR/EPANET 2.2. "
+            f"({clock(origin, 0)} → {clock(origin, horizon * 3600)}), passo 1 h, WNTR/EPANET 2.2: "
+            f"{EXECUTION_PLANS.get(pair.modalidade, '—')}. "
             f"{nodes} sensor(es) de pressão e {pipes} de vazão; limiar assumido "
             f"{theme.number(st.session_state.get('sensor_threshold_mca', DEFAULT_PRESSURE_THRESHOLD_MCA))} mca / "
             f"{theme.number(st.session_state.get('sensor_threshold_ls', DEFAULT_FLOW_THRESHOLD_LS))} L/s. "
@@ -261,7 +267,7 @@ def render_result(hypotheses: dict, evaluation: dict, layout: dict, nodes: dict)
                               f"{hypotheses['engine']}"), unsafe_allow_html=True)
     st.markdown(theme.levels([
         ("✓", "done", "Reprodução da amostra liberada",
-         f"{verification['executions']} execução(ões) pareada(s): máx. |ΔP| "
+         f"{verification['plan']}: máx. |ΔP| "
          f"{theme.number(verification['reproduction_pressure_mca'], 4)} mca · máx. |ΔQ| "
          f"{theme.number(verification['reproduction_flow_ls'], 4)} L/s (tolerância 0,001).", "Verificada", "ok"),
         ("✓", "done", "Pré-origem idêntica",
@@ -269,8 +275,8 @@ def render_result(hypotheses: dict, evaluation: dict, layout: dict, nodes: dict)
          f"{theme.number(verification['pre_origin_pressure_mca'], 4)} mca · |ΔQ| "
          f"{theme.number(verification['pre_origin_flow_ls'], 4)} L/s (tolerância 0,01).", "Verificada", "ok"),
         ("i", "", "Física inalterada pelos sensores",
-         "Hipóteses simuladas uma vez, sem sensores; a seleção só escolhe onde ler as séries. Tela 1 e reprodução "
-         "preservadas.", "Isolado", "out"),
+         "Hipóteses simuladas sem sensores, só ao executar; a seleção só escolhe onde ler as séries. Tela 1 e "
+         "reprodução preservadas.", "Isolado", "out"),
     ]), unsafe_allow_html=True)
     columns = st.columns(2, gap="medium")
     for column, item in zip(columns, hypotheses["hypotheses"]):
@@ -348,6 +354,6 @@ def render_outcome(layout: dict, nodes: dict):
     try:
         evaluation = current_evaluation(hypotheses)
     except ValueError as error:
-        st.error("Seleção de sensores inválida: " + str(error))
+        st.error("Seleção de sensores ou limiar inválido: " + str(error))
         return
     render_result(hypotheses, evaluation, layout, nodes)
