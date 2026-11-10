@@ -27,6 +27,14 @@ depender de navegador. O esquema aplicado e suas permissões estão documentados
 em contracts/replay-temporal.md. O CLI `tools/replay_db.py` inicia o serviço
 explicitamente, com fator 60 e cadência-alvo de 1 s compensada pelo custo de SQL.
 
-Trata-se de backend local de desenvolvimento, sem UI integrada, implantação
-externa ou telemetria real. CA-019 foi verificado no limite backend; o E2E das
+**Velocidade e avaliação agendada (DEC-028/DEC-029, provisórias).** No PostgreSQL,
+a reprodução pode ser criada a 30 s por hora simulada (fator 120) ou 60 s (padrão);
+`ReplayClock` permanece no fator 60 como núcleo de referência. `serve` aceita um
+`risk_monitor` opcional (`src/services/risk_monitor.py`): após liberar, avalia até 2
+amostras pendentes por ciclo e grava pela função do worker; falha de avaliação é
+contada em `assessment_errors` sem impedir a liberação. Sem `risk_monitor`, as
+estatísticas e o comportamento são os anteriores. Lançador: `tools/demo_ao_vivo.py`.
+
+Trata-se de backend local de desenvolvimento, sem modo ao vivo na UI (TAV-05
+pendente), implantação externa ou telemetria real. CA-019 foi verificado no limite backend; o E2E das
 telas e disponibilidade contínua permanecem fora desta evidência.

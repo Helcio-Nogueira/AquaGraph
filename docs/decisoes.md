@@ -424,3 +424,70 @@ separadas. A implementação passa a `f07-heuristica-transparente-v2`:
 - **Dados:** ampliar catálogo de evidência hidráulica via adaptador WNTR,
   mantendo INP e estado observado intactos. Não mudar a relação geradora do
   benchmark original nem fabricar melhora por rótulos mais fáceis.
+
+### DEC-028: Velocidade de 30 ou 60 s por hora simulada e lançador da Tela 1 ao vivo
+
+- **Data:** 2026-11-10.
+- **Status:** Provisória — aguarda ratificação do PO. Implementada na branch
+  `feature/tela1-ao-vivo` (TAV-01 e TAV-04).
+- **Contexto:** No feedback de 10/11/2026 (plano `docs/plano-feedback-po-2026-11-10.md`,
+  P1), o PO pediu que a Tela 1 acompanhe a rede "em tempo real", com agendador
+  automático e "30 segundos como se fosse uma hora simulada". A DEC-017 fixou 60 s.
+- **Decisão:** A velocidade é escolhida na criação da reprodução: 60 s reais por hora
+  simulada (fator 60, padrão, DEC-017 preservada) ou 30 s (fator 120). Migração
+  `004_replay_speed.sql`: constraint `acceleration IN (60,120)`, `transition` com o
+  fator da própria reprodução em aritmética inteira (resultado idêntico para 60),
+  sobrecarga `create_replay(id, preparação, seconds_per_hour)` só para o worker e
+  coluna `seconds_per_hour` em `aq_operational.runs`. CLI `create --segundos-por-hora`.
+  Lançador `implement/tools/demo_ao_vivo.py`: importa preparação e mocks
+  (idempotente), cria `net3-ao-vivo-<AAAAMMDD-HHMMSS>` (padrão 30 s/h), inicia, roda o
+  serviço com avaliação agendada até Ctrl+C e pausa a reprodução ao sair.
+- **Invariantes:** Assinaturas e retornos anteriores preservados; reproduções
+  existentes continuam a 60 s. Outro valor é recusado pelo banco. A consulta não
+  avança o relógio; a liberação continua só pelo worker. O núcleo isolado
+  `ReplayClock` permanece no fator 60. A 30 s/h, as 169 amostras terminam em 84 minutos.
+- **Limites:** PostgreSQL local de desenvolvimento; sem serviço instalado, implantação
+  externa ou telemetria real. O modo ao vivo da interface (TAV-05) não faz parte desta
+  decisão de backend.
+- **Sem nova dependência.**
+
+### DEC-029: Avaliação agendada de riscos operacionais, níveis e limiares
+
+- **Data:** 2026-11-10.
+- **Status:** Provisória — aguarda ratificação do PO. Implementada na branch
+  `feature/tela1-ao-vivo` (TAV-02 e TAV-03).
+- **Contexto:** O PO pediu (P3/P4) que "o modelo" rode de forma agendada sobre a
+  telemetria simulada gravada no banco e mostre ao operador os riscos, onde dar
+  prioridade de atenção e quando acionar a equipe técnica. Até aqui, ponto de atenção
+  e ranking F07 eram calculados só ao abrir a página, sem registro. F10 (detector) e a
+  calibração de limiares não existem.
+- **Decisão:** O serviço agendado (`serve --avaliar-riscos`) avalia, depois de cada
+  liberação, as amostras liberadas ainda sem avaliação (até 2 por ciclo) e grava uma
+  avaliação por (reprodução, amostra, modelo). Modelo `risco-operacional-limiar-v1`,
+  **heurística declarada, não modelo treinado**. Nível sobre a maior queda de pressão de
+  junção em relação à média das amostras liberadas, pelo mesmo cálculo do ponto de
+  atenção da DEC-023 (`attention_service.pressure_attention`, reutilizado):
+  **Monitorar** (queda < 10 mca), **Atenção do operador** (10 ≤ queda < 20) e
+  **Acionar equipe técnica** (queda ≥ 20). Com menos de 2 amostras liberadas, o
+  registro é `indisponivel`. O payload traz amostra e instante simulado, nível, motivo,
+  recomendação, nó/queda/pressão/média, trechos candidatos, limiares, as 5 primeiras
+  prioridades F07 (heurística v2, DEC-025) e as 5 primeiras da fila RF experimental
+  sintética (DEC-026/DEC-027), ou `indisponivel` com motivo, e as limitações.
+- **Persistência:** migração `005_risk_assessments.sql`: tabela privada append-only,
+  função `aq_api.record_risk_assessment` do worker (só amostra liberada, idempotente,
+  primeira avaliação prevalece, marca `analyzed_at`) e views do leitor
+  `aq_operational.risk_assessments` e `risk_pending`, limitadas às amostras liberadas.
+- **Invariantes:** Não é detecção F10 nem vazamento confirmado. A série Net3 de
+  referência não contém vazamento injetado: os níveis refletem demanda e manobras de
+  bombas e reservatórios. Limiares não calibrados, para demonstrar o mecanismo. A
+  prioridade preventiva (F07, 12 meses) fica em lista separada e não se soma ao nível
+  de ocorrência. Falha na avaliação é contada e registrada em log, sem impedir a
+  liberação de amostras. Nada da Tela 2 entra na avaliação ou no treino (P6).
+- **Resultado na série Net3 completa (169 amostras, teste
+  `test_serie_net3_completa_avaliada_sem_falhas_e_distribuicao_dos_niveis`):** 1
+  indisponível (amostra 0), 90 monitorar, 73 atenção e 5 acionar equipe (amostra 5, nó
+  61; amostras 15 a 18, nó 10). A queda passa de 10 mca em 78 das 168 amostras
+  comparáveis e de 20 mca em 5; maior queda 23,8 mca (amostra 15).
+- **Sem nova dependência.**
+- **Pendências:** ratificação dos níveis e limiares pelo PO; calibração; F10; painel
+  "Situações mais críticas" na Tela 1 (TAV-05).

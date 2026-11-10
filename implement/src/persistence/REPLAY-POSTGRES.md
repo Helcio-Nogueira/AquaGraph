@@ -14,15 +14,16 @@ Na instância de desenvolvimento já preparada, em `implement`:
 ..\.venv\Scripts\python.exe -B tools/replay_db.py import data/prepared/net3/reference-v1
 ```
 
-`apply` cria papéis de aplicação sem privilégios elevados e aplica a migração
-001 e 002 em ordem, cada uma atomicamente. O proprietário do schema é `aquagraph_replay_owner`, NOLOGIN.
+`apply` cria papéis de aplicação sem privilégios elevados e aplica as migrações
+001 a 005 em ordem, cada uma atomicamente. O proprietário do schema é `aquagraph_replay_owner`, NOLOGIN.
 As senhas aleatórias ficam somente no pgpass do diretório privado LOCALAPPDATA
 configurado anteriormente; não são argumentos de processo nem arquivos Git.
 As credenciais administrativas são usadas apenas na aplicação/validação.
 
 - `aquagraph_preparer`: executa apenas a função de importação.
 - `aquagraph_scheduler`: agenda tarefas, sem acesso aos resultados.
-- `aquagraph_worker`: cria/controla reproduções e processa tarefas.
+- `aquagraph_worker`: cria/controla reproduções, processa tarefas e grava
+  avaliações de risco por `aq_api.record_risk_assessment` (migração 005).
 - `aquagraph_reader`: SELECT apenas nas views `aq_operational`.
 
 Nenhum desses quatro papéis lê tabelas `aq_private` ou modifica a referência.
@@ -63,7 +64,8 @@ Workers reivindicam jobs com FOR UPDATE SKIP LOCKED. Uma conexão interrompida
 antes do commit não confirma cursor, liberações ou consumo da tarefa.
 
 Disponibilizada e ingerida são registradas após aceitar a amostra preparada;
-analisada permanece NULL, pois F07/F10 não são executadas neste incremento.
+analisada permanece NULL até o serviço com `--avaliar-riscos` gravar a avaliação
+da amostra (DEC-029). F10 não é executada.
 Erro de processamento grava falha no job e na reprodução, preservando histórico.
 Instantes injetados existem apenas na API de worker para testes determinísticos;
 o CLI normal e o agendador usam o relógio do servidor após obter o bloqueio.
@@ -89,12 +91,44 @@ carrega WNTR nem recalcula a hidráulica. Ctrl+C encerra o processo de serviço,
 preservando cursor e jobs; não pausa automaticamente o relógio. Para congelar
 o tempo, usar pause antes de interromper. Na retomada do worker sem pausa, o
 tempo transcorrido é processado em ordem. Ao fim das 169 amostras, a reprodução
-fica concluida, sem loop. A última amostra vence em 168 minutos ativos reais.
+fica concluida, sem loop. A última amostra vence em 168 minutos ativos reais
+(84 minutos a 30 s por hora simulada).
 
 Também existem comandos schedule/work separados para executar os dois papéis
 em processos distintos. O processamento ocorre em lotes limitados, com espera
 interrompível de 1 s. Falhas transitórias de conexão são reconsultadas no próximo
 poll; o banco mantém o estado autoritativo. Não há serviço automático instalado.
+
+## Velocidade e avaliação agendada — DEC-028/DEC-029 (provisórias)
+
+A migração 004 permite escolher, na criação, 60 s (padrão, DEC-017) ou 30 s reais
+por hora simulada; o banco recusa outro valor. A 30 s/h, a amostra 1 vence aos
+30 s ativos e a 2 aos 60 s. `aq_operational.runs.seconds_per_hour` mostra a
+velocidade. A migração 005 cria a tabela append-only de avaliações, a função do
+worker que só aceita amostra liberada (idempotente, marca `analyzed_at`) e as views
+`risk_assessments`/`risk_pending` do leitor, limitadas às amostras liberadas.
+
+```powershell
+..\.venv\Scripts\python.exe -B tools/replay_db.py create minha-reproducao-30s net3-preparation-c27d1b287d984975aaf955f37bf10eed --segundos-por-hora 30
+..\.venv\Scripts\python.exe -B tools/replay_db.py control minha-reproducao-30s start
+..\.venv\Scripts\python.exe -B tools/replay_db.py serve --replay-id minha-reproducao-30s --avaliar-riscos
+```
+
+Em um comando (importação idempotente, reprodução nova a 30 s/h, início, serviço
+com avaliação até Ctrl+C e pausa ao sair):
+
+```powershell
+..\.venv\Scripts\python.exe -B tools/demo_ao_vivo.py
+..\.venv\Scripts\python.exe -B tools/demo_ao_vivo.py --segundos-por-hora 60 --sem-avaliacao
+```
+
+A avaliação (`src/services/risk_monitor.py`) lê pelo papel leitor o snapshot da
+amostra pendente e grava pela função do worker, até 2 amostras por ciclo, depois
+da liberação. Falha na avaliação entra em `assessment_errors` e no log, sem
+impedir liberações; após 3 falhas, a amostra fica sem avaliação naquele processo.
+O nível é heurístico, com limiares não calibrados de 10 e 20 mca sobre a maior
+queda de pressão em relação à média das amostras liberadas. Não é detecção F10
+nem vazamento confirmado; a série Net3 não tem vazamento injetado.
 
 ## Validação
 

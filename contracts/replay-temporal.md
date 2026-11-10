@@ -1,9 +1,12 @@
-# Preparação hidráulica e reprodução temporal — versão 1.1
+# Preparação hidráulica e reprodução temporal — versão 1.2
 
 Escopo autorizado pelo Product Owner em 2026-11-01: preparar séries completas
 da Net3 e registrar o esquema de persistência antes da liberação temporal.
 Configuração aprovada: 1 hora simulada equivale a 60 segundos reais, consulta a
 cada segundo, pausa/retomada explícitas e término sem reinício automático.
+O adendo 1.2 acrescenta a velocidade opcional de 30 s por hora simulada (DEC-028,
+provisória) e as avaliações agendadas de risco (DEC-029, provisória); 60 s continua
+o padrão.
 
 ## Artefato de preparação (TNET3-03)
 
@@ -39,10 +42,12 @@ operacionais. Consumidores devem exigir status passed e conferir os hashes.
 
 ## Relógio determinístico (TNET3-04)
 
-- Passo amostral: 3600 s simulados; fator: 60; consulta: 1 s real.
+- Passo amostral: 3600 s simulados; fator: 60 (padrão, DEC-017) ou 120 no PostgreSQL
+  (30 s por hora, DEC-028, adendo 1.2); consulta: 1 s real. O núcleo isolado
+  `ReplayClock` permanece no fator 60.
 - Estados: pendente, executando, pausada, concluida ou falhou.
 - Cursor inicial -1: nenhuma amostra liberada. Ao iniciar, amostra 0 é liberada.
-- Tempo ativo exclui pausas. Índice devido = floor(segundos_ativos / 60), limitado
+- Tempo ativo exclui pausas. Índice devido = floor(segundos_ativos / segundos_por_hora), limitado
   à última amostra. A liberação ocorre apenas por tick do worker, nunca pela UI.
 - Tick atrasado libera o intervalo contíguo devido; tick repetido não duplica.
 - Consulta lê somente índices <= cursor persistido. O relógio atual não concede
@@ -69,7 +74,7 @@ isolados não substituem banco, agendador, worker ou controle de acesso.
 4. hydraulic_link_results: (preparation_id, sample_index, link_id) PK, FK para
    hydraulic_samples, tipo/endpoints e grandezas canônicas de links.csv.
 5. replay_runs: id PK, preparation_id FK, state, started_at, last_real_at,
-   active_elapsed_us, cursor, acceleration=60, poll_interval_s=1,
+   active_elapsed_us, cursor, acceleration IN (60,120) (migração 004), poll_interval_s=1,
    revision (controle otimista), erro opcional. Restart cria outro id.
 6. replay_releases: (replay_id FK, sample_index) PK, preparation_id,
    available_at, ingested_at nullable, analyzed_at nullable, FK para amostra.
@@ -134,7 +139,7 @@ da consulta, sincronizada com seus clientes Python, CLI e testes.
   como falhou, com reprodução parada e histórico preservado. Conexão interrompida
   antes do commit reverte também o consumo do job, permitindo reconsulta.
 - available_at e ingested_at registram o aceite da amostra no worker; analyzed_at
-  permanece NULL porque as análises F07/F10 não foram executadas.
+  permanece NULL até haver avaliação registrada (adendo 1.2). F10 não é executada.
 
 ### Consultas e execução
 - Views security_barrier unem obrigatoriamente as liberações ao cursor e à
@@ -161,3 +166,66 @@ da consulta, sincronizada com seus clientes Python, CLI e testes.
   após 61,328325 s reais, sem acesso à amostra futura. Manifestos anteriores
   de schema 1 são históricos e não comprovam o estado atual.
   A latência do processo/SQL pode atrasar a liberação, nunca autoriza antecipá-la.
+
+## Adendo 1.2 — velocidade e avaliações agendadas (DEC-028, DEC-029; provisórias)
+
+Compatibilidade: assinaturas, colunas e retornos anteriores preservados. Arquivos e
+hashes das migrações 001–003 inalterados; `004_replay_speed.sql` e
+`005_risk_assessments.sql` aplicadas no `aquagraph_dev` local (schema versão 5).
+
+### Velocidade (TAV-01, migração 004)
+- `replay_runs.acceleration` aceita 60 (60 s reais por hora simulada, padrão
+  DEC-017) ou 120 (30 s reais por hora simulada). Outro valor viola a constraint
+  `replay_runs_acceleration_check`.
+- `create_replay(id, preparation_id)` continua criando fator 60. Nova sobrecarga
+  `create_replay(id text, preparation_id text, seconds_per_hour integer)`, EXECUTE
+  só para `aquagraph_worker`: aceita apenas 30 ou 60 e recusa outro valor ou NULL
+  com `Velocidade invalida`.
+- `transition` usa o fator da própria reprodução, em aritmética inteira:
+  índice devido = tempo_ativo_us / (3.600.000.000 / fator), limitado à última
+  amostra. Para fator 60 o resultado é idêntico ao da 001. A 30 s/h, a amostra 1
+  vence aos 30 s ativos, a 2 aos 60 s e a última (168) aos 84 minutos.
+- `aq_operational.runs` ganha a coluna final `seconds_per_hour` (30 ou 60).
+- Clientes: `ReplayWorker.create(..., seconds_per_hour=None)` e
+  `tools/replay_db.py create <id> <preparação> --segundos-por-hora {30,60}`.
+
+### Avaliações agendadas de risco (TAV-02/TAV-03, migração 005)
+- `aq_private.risk_assessments`: PK (replay_id, sample_index, model_id), FK para
+  `replay_releases`, `level` em monitorar/atencao/acionar_equipe/indisponivel,
+  `assessed_at` (relógio do servidor) e `payload` jsonb objeto. Append-only:
+  trigger bloqueia UPDATE, DELETE e TRUNCATE.
+- `record_risk_assessment(replay text, sample integer, model text, risk_level text,
+  body jsonb)`, SECURITY DEFINER, EXECUTE só para `aquagraph_worker`. Exige
+  `body.model_id`, `body.level` e `body.sample_index` iguais aos argumentos
+  (`Avaliacao invalida`) e liberação existente da amostra (`Amostra nao liberada`).
+  Repetição não duplica: a primeira avaliação prevalece e o retorno traz
+  `already_present` e `divergent`. Marca `analyzed_at` com o `assessed_at` da
+  primeira avaliação, sem sobrescrever.
+- Views do leitor (security_barrier, juntas às amostras liberadas pelo cursor):
+  `aq_operational.risk_assessments` (replay_id, sample_index, simulated_at,
+  available_at, model_id, level, assessed_at, payload) e
+  `aq_operational.risk_pending` (amostras liberadas com analyzed_at nulo).
+- `NetworkQueryService.snapshot(replay, dataset, sample_index=None)`: sem índice,
+  última amostra liberada; com índice, a amostra liberada indicada, e índice futuro
+  devolve sample null e listas vazias. `risk_pending` e `risk_assessments` leem as
+  views acima pelo papel leitor.
+- Serviço: `serve(..., risk_monitor=None)` preserva o comportamento anterior; com
+  `RiskMonitor`, depois da liberação, cada ciclo avalia até 2 amostras pendentes
+  (lote configurável). Falha de avaliação é contada em `stats["assessment_errors"]`
+  e registrada em log, sem interromper liberações. CLI:
+  `tools/replay_db.py serve --replay-id <id> --avaliar-riscos [--dataset-id <id>]`.
+- Payload `schema_version` 1, `model_id` `risco-operacional-limiar-v1`:
+  amostra/instante simulado, nível, rótulo, motivo, recomendação, limiares (10 e
+  20 mca), `pressure_point` (saída de `pressure_attention` com `drop_mca`, nó,
+  pressão, média e trechos candidatos), `priorities_f07` (5 primeiras da
+  heurística v2), `experiment_rf` (5 primeiras da fila RF sintética, ou
+  `indisponivel` com motivo) e `limitations`.
+- Nível heurístico declarado, não calibrado: maior queda < 10 mca = monitorar;
+  10 a < 20 = atencao; ≥ 20 = acionar_equipe; menos de 2 amostras liberadas =
+  indisponivel. Não é detecção F10 nem vazamento confirmado.
+
+### Lançador (TAV-04)
+`tools/demo_ao_vivo.py` importa preparação e mocks (idempotente), cria reprodução
+nova `net3-ao-vivo-<AAAAMMDD-HHMMSS>` (padrão 30 s/h), inicia, roda `serve` com
+avaliação até Ctrl+C e pausa a reprodução ao sair. `--sem-avaliacao` desliga a
+avaliação. Restrito ao PostgreSQL local de desenvolvimento.
