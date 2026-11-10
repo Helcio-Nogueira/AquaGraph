@@ -278,11 +278,14 @@ def chart_layout(figure, height: int, *, axes: bool = True, **extra):
 
 
 def number(value, digits: int = 2) -> str:
-    """Formata número em pt-BR; None vira traço (o chamador decide o rótulo de ausência)."""
+    """Formata número em pt-BR; None vira traço (o chamador decide o rótulo de ausência).
+
+    Negativo usa o sinal tipográfico "−" (U+2212), como `signed`, em vez do hífen.
+    """
     if value is None:
         return "—"
     text = f"{value:,.{digits}f}"
-    return text.replace(",", "§").replace(".", ",").replace("§", ".")
+    return text.replace(",", "§").replace(".", ",").replace("§", ".").replace("-", "−")
 
 
 def signed(value, digits: int = 2) -> str:
