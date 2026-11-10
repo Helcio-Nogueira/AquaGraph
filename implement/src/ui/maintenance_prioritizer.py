@@ -4,7 +4,7 @@ import streamlit as st
 from src.services.priority_service import ELEVATED_BADGE, MODEL_ID
 from src.ui import help_texts, theme
 
-CATEGORY_LABEL = {"critica": "Crítica", "alta": "Alta", "media": "Média", "baixa": "Baixa", "insignificante": "Insignificante"}
+CATEGORY_LABEL = theme.F07_LABEL  # com acento; o mesmo do painel agendado e da legenda do mapa
 ELEVATED = ("alta", "indeterminada")
 
 
@@ -19,8 +19,10 @@ def _select(pipe_id):
 
 
 def render(evaluations):
+    # Horizonte na nota da seção (antes uma métrica fixa "12 meses").
     st.markdown(theme.section("Priorização preventiva · F07",
-                              "propensão relativa em 12 meses · heurística transparente, não modelo treinado"),
+                              "horizonte 12 meses · propensão relativa, não probabilidade calibrada (PND-011) · "
+                              "heurística transparente, não modelo treinado"),
                 unsafe_allow_html=True)
     st.caption(help_texts.PRIORITY_SUMMARY)
     if not evaluations:
@@ -28,12 +30,11 @@ def render(evaluations):
         return
     elevated = [item for item in evaluations if item.incerteza_cadastral in ELEVATED]
     with st.container(key="aq-kpis-f07"):  # 2 colunas no celular (CSS do tema)
-        columns = st.columns(4, gap="small")
+        columns = st.columns(3, gap="small")
         columns[0].metric("Trechos avaliados", len(evaluations), help=help_texts.priority_metric("evaluated"))
         columns[1].metric("Críticos ou altos", sum(item.categoria in ("critica", "alta") for item in evaluations),
                           help=help_texts.priority_metric("high"))
         columns[2].metric("Incerteza elevada", len(elevated), help=help_texts.priority_metric("elevated"))
-        columns[3].metric("Horizonte", "12 meses", help=help_texts.priority_metric("horizon"))
     only_elevated = st.toggle("Somente " + ELEVATED_BADGE.lower(), key="priority_only_elevated", persist_state="page",
                               help=help_texts.priority_metric("only_elevated"))
     help_texts.render_explainer(help_texts.PRIORITY_EXPLAINER_TOPIC, help_texts.priority_explainer())

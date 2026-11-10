@@ -146,7 +146,7 @@ class ScreenExplanationAppTests(unittest.TestCase):
         # Tela 1: topo, painel agendado, ponto de atenção, mapa/camada F07, ficha, evolução e ranking F07.
         self.assert_top_help(app, help_texts.monitoring_guide())
         captions = [item.value for item in app.caption]
-        for text in (help_texts.risk_panel(), help_texts.attention(), help_texts.MAP_LEGEND, help_texts.QUICK_CARD,
+        for text in (help_texts.risk_panel(), help_texts.attention(), help_texts.MAP_HINT, help_texts.QUICK_CARD,
                      help_texts.HISTORY, help_texts.PRIORITY_SUMMARY, help_texts.RF_QUEUE):
             self.assertIn(text, captions)
         self.assertIn("mca", help_texts.QUICK_CARD)
@@ -154,8 +154,24 @@ class ScreenExplanationAppTests(unittest.TestCase):
         self.assertIn("30 ou 60 s reais", app.toggle(key="live_follow").help)
         self.assertTrue(any(item.label == help_texts.EXPLAINER_PREFIX + help_texts.PRIORITY_EXPLAINER_TOPIC
                             for item in app.expander))
-        self.assertEqual(next(m for m in app.metric if m.label == "Amostra liberada").help,
-                         help_texts.kpi_sample(before))
+        # As ajudas das antigas métricas do topo seguem junto dos mesmos números (TUI-02 parte B):
+        # instante e amostra na linha curta (help=), tubulações e extensão no subtítulo (title=).
+        line = next(item for item in app.caption if item.value.startswith("Instante exibido "))
+        self.assertEqual(line.proto.help, help_texts.instant_line(before))
+        self.assertIn(help_texts.kpi_sample(before), line.proto.help)
+        header = next(item.value for item in app.markdown if 'class="aq-header"' in item.value)
+        self.assertIn(f'title="{help_texts.KPI_PIPES} {help_texts.KPI_LENGTH}"', header)
+        # Legenda do mapa em chips só do modo ativo: sem F07 nenhuma categoria; ligada, as cinco e sem o azul base.
+        legend = next(item.value for item in app.markdown if 'class="aq-legend"' in item.value)
+        self.assertIn("Demais tubulações", legend)
+        self.assertNotIn("F07 crítica", legend)
+        app.toggle(key="priority_layer").set_value(True).run()
+        self.assert_clean(app)
+        legend = next(item.value for item in app.markdown if 'class="aq-legend"' in item.value)
+        for label in ("F07 crítica", "F07 alta", "F07 média", "F07 baixa", "F07 insignificante", "Tracejado"):
+            self.assertIn(label, legend)
+        self.assertNotIn("Demais tubulações", legend)
+        app.toggle(key="priority_layer").set_value(False).run()
 
         # Tela 2: origem congelada, horizonte comparado e revisão antes de executar.
         app.button(key="open-scenario").click().run()

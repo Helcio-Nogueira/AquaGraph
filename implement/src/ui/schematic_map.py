@@ -61,7 +61,7 @@ def _node_traces(figure: go.Figure, nodes: dict, attention_node: str | None) -> 
         figure.add_trace(go.Scatter(
             x=[point[0]], y=[point[1]], mode="markers", name="Ponto de atenção", text=[attention_node],
             # Mesma cor da área de busca (trechos candidatos e banner F04): um conceito, uma cor.
-            marker={"size": 20, "color": "rgba(255,122,89,0.25)", "line": {"color": CANDIDATE, "width": 2}},
+            marker={"size": 20, "color": theme.SEARCH_RING, "line": {"color": CANDIDATE, "width": 2}},
             line={"color": "rgba(0,0,0,0)", "width": 0}, hoverinfo="skip", showlegend=True,
             unselected={"marker": {"opacity": 1}},
         ))
@@ -76,6 +76,16 @@ def map_figure(layout: dict, selected_pipe: str | None, *, nodes: dict | None = 
     if step is None:
         return figure
     candidates = set(candidates)
+    if priority is not None:
+        # Camada F07 ligada: a cor F07 cobre o laranja dos candidatos; um halo laranja largo por baixo
+        # mantém a área de busca visível. Desenhado antes (fica sob as linhas) e sem hover/clique.
+        for ident in sorted(candidates - {selected_pipe}):
+            if ident in layout:
+                coordinates = layout[ident]["coordinates"]
+                figure.add_trace(go.Scatter(
+                    x=[p[0] for p in coordinates], y=[p[1] for p in coordinates], mode="lines",
+                    name="Área de busca · " + ident, line={"color": theme.SEARCH_HALO, "width": 9},
+                    hoverinfo="skip", showlegend=False))
     for ident, item in sorted(layout.items()):
         points = _pipe_points(item["coordinates"], step)
         dash = "solid"
@@ -99,6 +109,21 @@ def map_figure(layout: dict, selected_pipe: str | None, *, nodes: dict | None = 
     if nodes:
         _node_traces(figure, nodes, attention_node)
     return _layout(figure)
+
+
+def legend_items(priority: bool, search: bool) -> list[tuple[str, str, str]]:
+    """Legenda do modo ativo do mapa (as mesmas cores do desenho); tipos de nó ficam na legenda do gráfico."""
+    items = [(SELECTED, "Trecho selecionado", "line")]
+    if priority:
+        items += [(PRIORITY_COLORS[key], "F07 " + label.lower(), "line") for key, label in theme.F07_LABEL.items()]
+        items.append(("", "Tracejado: incerteza cadastral elevada", "dash"))
+        if search:
+            items.append((theme.SEARCH_HALO, "Halo laranja: área de busca (trechos candidatos e anel no nó)", "halo"))
+    else:
+        items.append((PIPE, "Demais tubulações", "line"))
+        if search:
+            items.append((CANDIDATE, "Área de busca: trechos candidatos e anel no nó", "line"))
+    return items
 
 
 SENSOR_CLASSES = [  # (chave, legenda, cor) — classe vem do serviço (sem_ganho/prioridade), não é recalculada aqui

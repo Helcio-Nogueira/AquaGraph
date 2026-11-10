@@ -90,8 +90,8 @@ def status_pill(status: dict | None, follow: bool, stalled: bool = False) -> tup
         return ("paused", "Monitoramento Operacional · reprodução " + STATE_LABEL.get(state, state or "indisponível"))
     if not follow:
         return ("paused", "Reprodução em execução · acompanhamento ao vivo desligado")
-    if stalled:
-        return ("paused", "Ao vivo · sem amostra nova — serviço de reprodução parado?")
+    if stalled:  # classe própria: âmbar tracejado com ponto vazado (TUI-02 P2.5), distinto da pausa deliberada
+        return ("stalled", "Ao vivo · sem amostra nova — serviço de reprodução parado?")
     seconds = status.get("seconds_per_hour")
     return ("live", f"Ao vivo · 1 h simulada a cada {seconds} s" if seconds else "Ao vivo")
 
@@ -170,7 +170,8 @@ def history_figure(history: dict) -> go.Figure:
                                     line={"color": series["color"], "width": 1.5, "dash": series["dash"]}, mode="lines"))
     theme.chart_layout(figure, 240, margin={"l": 4, "r": 4, "t": 4, "b": 4}, legend={"orientation": "h", "y": -0.22},
                        yaxis={"title": "L/s"}, yaxis2={"title": "mca", "overlaying": "y", "side": "right"},
-                       xaxis={"nticks": 4, "type": "date", "tickformat": "%d/%m %Hh", "tickangle": 0},
+                       xaxis={"nticks": 4, "type": "date", "tickformat": "%d/%m %Hh", "tickangle": 0,
+                              "hoverformat": "%d/%m/%Y %H:%M"},  # pt-BR; vírgula decimal via theme.CHART
                        hovermode="x unified", uirevision="pipe-history:" + ",".join(history["node_ids"]))
     figure.update_layout(yaxis2={"showgrid": False})
     return figure

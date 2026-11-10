@@ -17,6 +17,7 @@ import uuid
 
 from unittest.mock import Mock
 
+from src.ui import theme
 from src.ui.live_monitor import (default_replay, is_stale, poll_decision, shown_view, status_pill, stopped_text,
                                  timing_text)
 
@@ -67,7 +68,7 @@ class LiveHelpersTests(unittest.TestCase):
         running = {"state": "executando", "seconds_per_hour": 30}
         self.assertEqual(status_pill(running, True), ("live", "Ao vivo · 1 h simulada a cada 30 s"))
         self.assertEqual(status_pill(running, False), ("paused", "Reprodução em execução · acompanhamento ao vivo desligado"))
-        self.assertEqual(status_pill(running, True, stalled=True)[0], "paused")
+        self.assertEqual(status_pill(running, True, stalled=True)[0], "stalled")  # estilo próprio (TUI-02 P2.5)
         self.assertIn("serviço de reprodução parado?", status_pill(running, True, stalled=True)[1])
         self.assertEqual(status_pill({"state": "concluida"}, True), ("paused", "Monitoramento Operacional · reprodução concluída"))
         self.assertEqual(status_pill(None, False), ("paused", "Monitoramento Operacional · reprodução indisponível"))
@@ -81,6 +82,43 @@ class LiveHelpersTests(unittest.TestCase):
         stalled = timing_text({"stalled": True, "since_release_s": 900.4, "seconds_per_hour": 30})
         self.assertIn("Sem amostra nova há 900 s (esperada a cada 30 s)", stalled)
         self.assertNotIn("próxima", stalled)
+
+    def test_estilo_do_selo_faixa_e_badges_f07(self):
+        """TUI-02 parte B: cores do selo, contraste da célula neutra da faixa e cor F07 igual à do mapa."""
+        def luminance(hex_color):
+            channels = [int(hex_color[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+            linear = [c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in channels]
+            return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+
+        def contrast(a, b):
+            high, low = sorted((luminance(a), luminance(b)), reverse=True)
+            return (high + 0.05) / (low + 0.05)
+
+        tokens = theme.TOKENS
+        self.assertGreaterEqual(contrast(tokens["on-brand"], tokens["neutral"]), 4.5)  # célula "indisponível"
+        for kind in ("ok", "warn", "alert"):
+            self.assertGreaterEqual(contrast(tokens["on-brand"], tokens[kind]), 4.5)
+        self.assertGreaterEqual(contrast(tokens["ok-text"], tokens["ok-deep"]), 4.5)  # selo ao vivo
+        self.assertGreaterEqual(contrast(tokens["warn-text"], tokens["warn-tint"]), 4.5)  # pausada / serviço parado
+        for rule in (".aq-pill.live{", ".aq-pill.paused{", ".aq-pill.stalled{", ".aq-strip span.neutral{"):
+            self.assertIn(rule, theme.CSS)
+        for category, color in theme.F07.items():
+            self.assertIn(f".aq-badge.f07-{category}::before{{", theme.CSS)
+            self.assertIn(f"background:{color};margin-right", theme.CSS)  # mesmo hex da camada do mapa
+        self.assertEqual(theme.F07_LABEL["critica"], "Crítica")
+
+    def test_area_de_busca_usa_a_avaliacao_gravada_sem_recalcular(self):
+        from src.ui import risk_panel
+        point = {"node_id": "61", "drop_mca": 22.456, "pressure_mca": 30.0, "mean_pressure_mca": 52.4,
+                 "released_samples": 6, "search_km": 0.62, "total_km": 65.7, "candidate_pipes": ["329", "333"]}
+        overview = {"current": {"sample_index": 5, "level": "acionar_equipe", "payload": {"pressure_point": point}}}
+        html, candidates = risk_panel.operational(overview)
+        self.assertEqual(candidates, ["329", "333"])
+        self.assertIn("Prioridade de ocorrência · avaliação agendada da amostra 5", html)
+        self.assertIn("queda 22,45 mca", html)  # truncado como o motivo gravado
+        self.assertIn('class="aq-badge alert">maior queda<', html)  # cor do nível gravado
+        self.assertEqual(risk_panel.operational(None), ("", []))
+        self.assertEqual(risk_panel.operational({"current": None}), ("", []))
 
     def test_decisao_do_fragmento(self):
         snapshot = {"status": {"state": "executando"}, "sample": {"sample_index": 3}}
@@ -148,6 +186,38 @@ class LiveScreenTests(unittest.TestCase):
     def card(self, app):
         table = app.dataframe[0].value
         return dict(zip(table["Grandeza"], table["Valor"]))
+
+    def sequence(self, node, out=None):
+        """Elementos na ordem de desenho (colunas da esquerda para a direita): (tipo, texto ou rótulo)."""
+        out = [] if out is None else out
+        children = getattr(node, "children", None)
+        if getattr(node, "type", "") == "expander":
+            out.append(("expander", node.label))
+        elif not children:
+            value = getattr(node, "value", "")
+            out.append((getattr(node, "type", ""), value if isinstance(value, str) else ""))
+        for child in (children or {}).values():
+            self.sequence(child, out)
+        return out
+
+    def assert_first_fold_order(self, app):
+        """TUI-02 P1.1: nível gravado → mapa | área de busca, ficha, evolução → Top 5 → F07 → RF → limitações."""
+        items = self.sequence(app.main)
+
+        def at(kind, text):
+            return next(i for i, (k, v) in enumerate(items) if k == kind and text in v)
+
+        steps = [at("markdown", 'class="aq-header"'), at("markdown", 'class="aq-note"'),
+                 at("caption", "Instante exibido "), at("markdown", 'class="aq-risk '),
+                 at("markdown", 'class="aq-strip"'), at("plotly_chart", ""), at("markdown", 'class="aq-alert search"'),
+                 at("markdown", "Ficha rápida"), at("markdown", "Evolução nas amostras liberadas"),
+                 at("expander", "Prioridade preventiva gravada nesta avaliação · Top 5 F07 e RF"),
+                 at("markdown", "Priorização preventiva · F07"), at("expander", "Modelo treinado F07"),
+                 at("expander", "Limitações e método da avaliação agendada")]
+        self.assertEqual(steps, sorted(steps))
+        self.assertEqual(len(set(steps)), len(steps))
+        self.assertFalse([m for m in app.metric if m.label in ("Total de tubulações", "Extensão monitorada",
+                                                               "Instante simulado", "Amostra liberada", "Horizonte")])
 
     def test_reproducao_executando_vira_padrao_com_ao_vivo_ligado(self):
         self.tick(0, "start")
@@ -218,9 +288,15 @@ class LiveScreenTests(unittest.TestCase):
         self.assertTrue(any("não modelo treinado" in c.value for c in app.caption))
         self.assertTrue(any("sintéticos" in c.value for c in app.caption))
         self.assertTrue(any("Limitações e método" in e.label for e in app.expander))
+        # Top 5 F07 com rótulo acentuado e a classe da categoria (ponto na mesma cor da camada do mapa).
+        first = current["payload"]["priorities_f07"]["items"][0]
+        self.assertIn(f'class="aq-badge f07-{first["category"]}">{theme.F07_LABEL[first["category"]]}<', text)
+        self.assert_first_fold_order(app)
+        # Um só conjunto de botões de trecho candidato (F04 + avaliação gravada), no bloco "Área de busca".
+        self.assertFalse([b for b in app.button if (b.key or "").startswith("risk-pipe-")])
         before = self.reader.status(self.replay_id)
         target = current["payload"]["pressure_point"]["candidate_pipes"][-1]
-        app.button(key="risk-pipe-" + target).click().run()
+        app.button(key="candidate-" + target).click().run()
         self.assertFalse(app.exception)
         self.assertEqual(app.selectbox(key="pipe_choice").value, target)
         self.assertEqual(self.card(app)["Identificador"], target)
@@ -344,6 +420,10 @@ class LiveScreenTests(unittest.TestCase):
         flow = next(t for t in traces if t["name"] == "Vazão (L/s)")
         self.assertEqual(flow["y"], [p["flow_ls"] for p in future["points"]])
         self.assertEqual(sorted(t["name"] for t in traces), ["Pressão nó 123 (mca)", "Pressão nó 61 (mca)", "Vazão (L/s)"])
+        layout = json.loads(chart.proto.spec)["layout"]
+        self.assertEqual(layout["separators"], ",.")  # vírgula decimal nos eixos (pt-BR)
+        kind, ends = layout["uirevision"].split(":", 1)  # por trecho, estável entre recargas ao vivo
+        self.assertEqual((kind, sorted(ends.split(","))), ("pipe-history", sorted(nodes)))
 
 
 if __name__ == "__main__":

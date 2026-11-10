@@ -22,6 +22,7 @@ TOKENS = {
     "brand": "#27c7e8", "brand-strong": "#1aa6c4", "brand-soft": "#7fd4ff", "brand-tint": "#0f2f44",
     "on-brand": "#04121d", "select": "#f5b83d",
     "ok": "#3ddc84", "ok-tint": "#14432c", "ok-deep": "#0d2a22", "ok-border": "#2f8f5b", "ok-strong": "#2ecc71",
+    "ok-text": "#9ff0c0",
     "warn": "#f5b83d", "warn-text": "#f5d68b", "warn-tint": "#2b2410", "warn-border": "#5b4a1d", "warn-icon": "#3d2f12",
     "alert": "#ff5a5f", "alert-text": "#ff7a7f", "alert-soft": "#ffb3b5", "alert-tint": "#3a1a20", "alert-bg": "#2a1418",
     "alert-border": "#4a2228",
@@ -33,6 +34,8 @@ TOKENS = {
 
 # Codificações de dados (nunca reaproveitam o dourado de seleção).
 F07 = {"critica": "#ff4d6d", "alta": "#ff8c42", "media": "#9b8cff", "baixa": "#6fa8c7", "insignificante": "#5a7488"}
+# Rótulo com acento por categoria F07 (painel, tabela, legenda do mapa): a chave crua fica só no dado.
+F07_LABEL = {"critica": "Crítica", "alta": "Alta", "media": "Média", "baixa": "Baixa", "insignificante": "Insignificante"}
 F07_BADGE = {"critica": ("#ff8fa3", "#3a1a26"), "alta": ("#ffad7a", "#3a2414"), "media": ("#b9adff", "#241f45"),
              "baixa": ("#9cc8e0", "#12304a"), "insignificante": ("#9fb3c8", "#1b2733")}
 SENSOR_GAIN = {"alta": "#3ddc84", "media": "#8ee0c0", "baixa": "#7fa38f", "sem_ganho": "#8fa3b3"}
@@ -58,6 +61,8 @@ ALERT = TOKENS["alert"]
 CANDIDATE = TOKENS["search"]
 SUGGESTION = TOKENS["hypothesis"]
 PIPE_BASE = "rgba(39,199,232,0.6)"  # traçado de fundo da Tela 2 (ciano a 60%, ≥ 3:1 contra o mapa)
+SEARCH_HALO = "rgba(255,122,89,0.35)"  # halo da área de busca sob a cor F07 (camada ligada)
+SEARCH_RING = "rgba(255,122,89,0.25)"  # preenchimento do anel do ponto de atenção
 
 
 def _root() -> str:
@@ -115,21 +120,28 @@ RULES = """
 [data-testid="stAlertContentWarning"],[data-testid="stAlertContentWarning"] p{color:var(--aq-warn-text)}
 [data-testid="stAlertContentError"],[data-testid="stAlertContentError"] p{color:var(--aq-alert-soft)}
 .aq-note{border:1px solid var(--aq-warn-border);background:var(--aq-warn-tint);color:var(--aq-warn-text);
-  border-radius:var(--aq-radius-control);padding:6px 12px;font-size:.8125rem;line-height:1.4}
+  border-radius:var(--aq-radius-control);padding:6px 12px;font-size:.8125rem;line-height:1.4;margin-bottom:4px}
 /* Cabeçalho e pílulas. */
 .aq-header{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;
   border-bottom:1px solid var(--aq-border-subtle);padding:4px 0 14px;margin-bottom:10px}
-.aq-brand{display:flex;align-items:center;gap:14px;min-width:0}
+/* Marca encolhe (subtítulo quebra em 2 linhas) para as pílulas caberem na mesma linha a 1440 px. */
+.aq-brand{display:flex;align-items:center;gap:14px;min-width:0;flex:1 1 420px}
 .aq-logo{width:42px;height:42px;border-radius:var(--aq-radius-card);background:#0e2a3d;border:1px solid var(--aq-border);
   color:var(--aq-brand);display:flex;align-items:center;justify-content:center;font-size:1.35rem;flex:none}
 .aq-title{font-size:var(--aq-fs-title);font-weight:700;color:var(--aq-text-strong);line-height:1.2}
 .aq-sub{font-size:.82rem;color:var(--aq-text-muted)}
-.aq-pills{display:flex;gap:8px;flex-wrap:wrap}
+.aq-pills{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
 .aq-pill{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--aq-border);background:var(--aq-surface);
   color:var(--aq-text-soft);border-radius:var(--aq-radius-pill);padding:5px 12px;font-size:.78rem;white-space:nowrap}
 .aq-pill i{width:8px;height:8px;border-radius:50%;background:var(--aq-text-muted);display:inline-block;flex:none}
+/* Selo único de estado (P2.5): ao vivo verde, pausada/sem acompanhamento âmbar, serviço parado âmbar tracejado
+   com ponto vazado (pista sem depender só da cor). */
+.aq-pill.live{border-color:var(--aq-ok-border);background:var(--aq-ok-deep);color:var(--aq-ok-text)}
 .aq-pill.live i{background:var(--aq-ok);box-shadow:0 0 0 3px rgba(61,220,132,.18)}
+.aq-pill.paused{border-color:var(--aq-warn-border);background:var(--aq-warn-tint);color:var(--aq-warn-text)}
 .aq-pill.paused i{background:var(--aq-warn)}
+.aq-pill.stalled{border:1px dashed var(--aq-warn);background:var(--aq-warn-tint);color:var(--aq-warn-text)}
+.aq-pill.stalled i{background:transparent;border:2px solid var(--aq-warn);width:9px;height:9px;box-sizing:border-box}
 .aq-pill.synthetic{border-color:var(--aq-warn-border);color:var(--aq-warn-text)}
 /* Alertas do tema: kind alert (vermelho), warn (âmbar), search (área de busca), info (ciano), neutral. */
 .aq-alert{display:flex;gap:14px;align-items:flex-start;background:linear-gradient(90deg,var(--aq-alert-bg),var(--aq-surface) 60%);
@@ -153,6 +165,27 @@ RULES = """
 .aq-alert.search{background:linear-gradient(90deg,var(--aq-search-tint),var(--aq-surface) 60%);
   border-color:var(--aq-search-border);border-left-color:var(--aq-search)}
 .aq-alert.search .aq-alert-icon{background:var(--aq-search-icon);color:var(--aq-search-text)}
+/* Bloco "Área de busca" (Tela 1): níveis A/B/C em chips e prioridade de ocorrência dentro do mesmo alerta. */
+.aq-alert-extra{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.aq-alert-extra .aq-chips,.aq-alert-extra .aq-rows{margin:0}
+.aq-alert-extra .aq-chip{font-size:var(--aq-fs-label);padding:3px 10px}
+.aq-alert-extra .aq-kicker{margin-top:4px}
+.aq-alert-note{color:var(--aq-text-muted);font-size:.8125rem}
+/* Título do mapa e chave da camada F07 na mesma linha, alinhados pelo centro. */
+.st-key-aq-map-head{margin-top:var(--aq-space-5)}
+.st-key-aq-map-head .aq-section,.st-key-aq-map-head [data-testid="stMarkdownContainer"]{margin:0}
+/* Linha de status ao vivo (instante exibido + acompanhamento): duas legendas próximas. */
+.st-key-aq-live-status{gap:.25rem!important}
+/* Legenda do mapa: chips só do modo ativo, com a amostra da cor/traço usada no desenho. */
+.aq-legend{display:flex;flex-wrap:wrap;gap:6px 8px;margin:6px 0 4px}
+.aq-legend span{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--aq-border-subtle);
+  background:var(--aq-surface);color:var(--aq-text-soft);border-radius:var(--aq-radius-pill);padding:3px 10px;
+  font-size:var(--aq-fs-label)}
+.aq-legend i{display:inline-block;width:18px;height:0;border-top:3px solid var(--c);flex:none}
+.aq-legend i.dash{border-top-style:dotted;border-top-color:var(--aq-text-2)}
+.aq-legend i.halo{height:9px;border:none;border-radius:5px;background:var(--c)}
+.aq-legend i.ring{width:12px;height:12px;border:2px solid var(--c);border-radius:50%;background:transparent}
+.aq-legend i.dot{width:10px;height:10px;border:none;border-radius:50%;background:var(--c)}
 /* Níveis de localização e verificações. */
 .aq-levels{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-bottom:10px}
 .aq-level{display:flex;gap:12px;align-items:flex-start;background:var(--aq-surface);border:1px solid var(--aq-border-subtle);
@@ -231,6 +264,7 @@ RULES = """
 /* Celular (390 px): componentes do tema sem rolagem horizontal; métricas em 2 colunas. */
 @media (max-width:640px){
   .aq-title{font-size:1.2rem}.aq-sub{font-size:.75rem}.aq-logo{display:none}
+  .aq-pills{justify-content:flex-start}
   .aq-pill{font-size:.72rem;padding:4px 10px;white-space:normal}
   .aq-alert{padding:12px}.aq-alert-icon{display:none}
   .aq-tiles.cols-3{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -246,6 +280,10 @@ RULES = """
 
 def _badge_rules() -> str:
     rules = [f".aq-badge.f07-{key}{{color:{fg};background:{bg}}}" for key, (fg, bg) in F07_BADGE.items()]
+    # Ponto com a cor exata da camada F07 do mapa: painel e mapa usam a mesma cor por categoria
+    # (o texto do badge segue o tom claro, para contraste ≥ 4,5:1).
+    rules += [f'.aq-badge.f07-{key}::before{{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;'
+              f'background:{F07[key]};margin-right:5px;vertical-align:0}}' for key in F07_BADGE]
     rules += [f".aq-badge.gain-{key}{{color:{fg};background:{bg}}}" for key, (fg, bg) in SENSOR_GAIN_BADGE.items()]
     return "\n".join(rules)
 
@@ -256,8 +294,9 @@ RISK_BADGE = {"ok": "ok", "warn": "warn", "alert": "alert", "neutral": "out"}
 ALERT_KINDS = ("alert", "warn", "search", "info", "neutral")
 _ALERT_ICON = {"alert": "!!", "warn": "!", "search": "&#9678;", "info": "i", "neutral": "i"}
 
-# Plotly: mesmo fundo, fonte mínima de 11 px, rótulo flutuante e grades do tema.
-CHART = {"paper_bgcolor": MAP_BACKGROUND, "plot_bgcolor": MAP_BACKGROUND,
+# Plotly: mesmo fundo, fonte mínima de 11 px, rótulo flutuante e grades do tema; números em pt-BR
+# (`separators`: vírgula decimal, ponto de milhar) nos eixos e rótulos de todos os gráficos.
+CHART = {"paper_bgcolor": MAP_BACKGROUND, "plot_bgcolor": MAP_BACKGROUND, "separators": ",.",
          "font": {"color": TOKENS["text-soft"], "size": 12},
          "hoverlabel": {"bgcolor": TOKENS["surface"], "bordercolor": TOKENS["brand"],
                         "font": {"color": TOKENS["text"], "size": 12}},
@@ -296,10 +335,12 @@ def signed(value, digits: int = 2) -> str:
     return ("+" if value > 0 else "−" if value < 0 else "") + number(abs(value), digits)
 
 
-def header(title: str, subtitle: str, pills: list[tuple[str, str]]) -> str:
+def header(title: str, subtitle: str, pills: list[tuple[str, str]], detail: str = "") -> str:
+    """`detail`: explicação do subtítulo em `title` (dica ao passar o mouse)."""
     chips = "".join(f'<span class="aq-pill {escape(kind)}"><i></i>{escape(text)}</span>' for kind, text in pills)
+    hint = f' title="{escape(detail)}"' if detail else ""
     return (f'<div class="aq-header"><div class="aq-brand"><div class="aq-logo">&#9672;</div><div>'
-            f'<div class="aq-title">{escape(title)}</div><div class="aq-sub">{escape(subtitle)}</div></div></div>'
+            f'<div class="aq-title">{escape(title)}</div><div class="aq-sub"{hint}>{escape(subtitle)}</div></div></div>'
             f'<div class="aq-pills">{chips}</div></div>')
 
 
@@ -312,17 +353,39 @@ def note(text: str) -> str:
     return f'<div class="aq-note" role="note">{escape(text)}</div>'
 
 
-def alert(title: str, text: str, tag: str, neutral: bool = False, kind: str | None = None) -> str:
+def alert(title: str, text: str, tag: str, neutral: bool = False, kind: str | None = None, extra: str = "") -> str:
     """kind: alert (vermelho, só acionar equipe/erro), warn, search (área de busca), info ou neutral.
 
     Sem `kind`, `neutral=True` vira "neutral" e o padrão continua "alert" (assinatura compatível).
+    `extra`: HTML já escapado, gerado por outros ajudantes deste módulo (chips, linhas), dentro do mesmo bloco.
     """
     kind = kind or ("neutral" if neutral else "alert")
     if kind not in ALERT_KINDS:
         raise ValueError("kind de alerta desconhecido: " + kind)
+    more = f'<div class="aq-alert-extra">{extra}</div>' if extra else ""
     return (f'<div class="aq-alert {kind}"><div class="aq-alert-icon" aria-hidden="true">{_ALERT_ICON[kind]}</div>'
             f'<div class="aq-alert-body"><div class="aq-alert-head"><span class="aq-alert-title">{escape(title)}</span>'
-            f'<span class="aq-tag">{escape(tag)}</span></div><div class="aq-alert-text">{escape(text)}</div></div></div>')
+            f'<span class="aq-tag">{escape(tag)}</span></div><div class="aq-alert-text">{escape(text)}</div>{more}'
+            f'</div></div>')
+
+
+def kicker(text: str) -> str:
+    return f'<div class="aq-kicker">{escape(text)}</div>'
+
+
+def alert_note(text: str) -> str:
+    return f'<div class="aq-alert-note">{escape(text)}</div>'
+
+
+LEGEND_STYLES = ("line", "dash", "halo", "ring", "dot")
+
+
+def legend(items: list[tuple[str, str, str]]) -> str:
+    """Legenda em chips: (cor do tema, rótulo, estilo da amostra: line/dash/halo/ring/dot)."""
+    body = "".join(f'<span role="listitem"><i class="{style if style in LEGEND_STYLES else "line"}" '
+                   f'style="--c:{escape(color)}" aria-hidden="true"></i>{escape(text)}</span>'
+                   for color, text, style in items)
+    return f'<div class="aq-legend" role="list">{body}</div>'
 
 
 def levels(items: list[tuple[str, str, str, str, str, str]]) -> str:

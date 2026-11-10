@@ -6,7 +6,8 @@ import unittest
 import json
 
 from src.adapters.net3_inventory import pipe_layout, pipe_inventory
-from src.ui.schematic_map import map_figure
+from src.ui import theme
+from src.ui.schematic_map import legend_items, map_figure
 
 ROOT = Path(__file__).resolve().parents[1]
 NET = ROOT / "data/reference/net3"
@@ -45,6 +46,32 @@ class SchematicMapTests(unittest.TestCase):
         self.assertEqual(set(trace.customdata), {"P"})
         self.assertEqual([t.name for t in figure.data if t.line.width == 6], ["P"])
         self.assertNotIn("geo", figure.to_plotly_json()["data"][0])
+
+    def test_halo_da_area_de_busca_so_com_camada_f07_e_sem_clique(self):
+        layout = {ident: {"coordinates": [[n, 0], [n, 10]]} for n, ident in enumerate(("A", "B", "C", "S"))}
+        priority = {ident: ("baixa", False) for ident in layout}
+        plain = map_figure(layout, "S", candidates=("A", "S"))
+        self.assertFalse([t for t in plain.data if (t.name or "").startswith("Área de busca")])
+        self.assertEqual(next(t for t in plain.data if t.name == "A").line.color, theme.CANDIDATE)
+        layered = map_figure(layout, "S", candidates=("A", "S"), priority=priority)
+        halos = [t for t in layered.data if (t.name or "").startswith("Área de busca")]
+        self.assertEqual([t.name for t in halos], ["Área de busca · A"])  # o selecionado fica só dourado
+        self.assertEqual((halos[0].line.color, halos[0].line.width, halos[0].hoverinfo), (theme.SEARCH_HALO, 9, "skip"))
+        self.assertIsNone(halos[0].customdata)  # não seleciona tubulação no clique
+        names = [t.name for t in layered.data]
+        self.assertLess(names.index("Área de busca · A"), names.index("A"))  # halo por baixo da cor F07
+        self.assertEqual(next(t for t in layered.data if t.name == "A").line.color, theme.F07["baixa"])
+
+    def test_legenda_em_chips_so_do_modo_ativo(self):
+        base = legend_items(False, True)
+        self.assertIn((theme.CANDIDATE, "Área de busca: trechos candidatos e anel no nó", "line"), base)
+        self.assertFalse([item for item in base if item[1].startswith("F07")])
+        layered = legend_items(True, True)
+        self.assertEqual([item[0] for item in layered if item[1].startswith("F07")], list(theme.F07.values()))
+        self.assertIn("F07 crítica", [item[1] for item in layered])
+        self.assertIn("halo", [item[2] for item in layered])
+        self.assertNotIn("halo", [item[2] for item in legend_items(True, False)])
+        self.assertNotIn(theme.PIPE, [item[0] for item in layered])  # azul base não aparece com a camada ligada
 
 
 if __name__ == "__main__":

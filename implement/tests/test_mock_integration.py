@@ -207,7 +207,9 @@ class ComplementaryPostgresTests(unittest.TestCase):
         app.selectbox[1].select(self.dataset_id).run()
         self.assertFalse(app.exception)
         self.assertFalse(app.error)
-        self.assertEqual(app.metric[0].value, "117")
+        # Números do modelo no subtítulo do cabeçalho (TUI-02 parte B; antes, a 1ª métrica do topo).
+        header = next(m.value for m in app.markdown if 'class="aq-header"' in m.value)
+        self.assertIn("117 tubulações · 65,7 km (modelo Net3, não cadastro real)", header)
         self.assertIn("Desconhecido", app.dataframe[0].value["Valor"].tolist())
         self.assertTrue(any("simulado" in c.value for c in app.caption))
         snapshot = self.query.snapshot(self.replay_id, self.dataset_id)
@@ -349,7 +351,11 @@ class ComplementaryPostgresTests(unittest.TestCase):
         self.assertIn("AquaGraph · Centro Operacional", text)
         self.assertIn("Monitoramento Operacional · reprodução pausada", text)
         self.assertIn("Snapshot exibido · amostra 0", text)
-        self.assertEqual([m.value for m in app.metric[:4]], ["117", "65,7 km", "01/11/2026 00:00 UTC", "0"])
+        # Antes 4 métricas no topo; agora os números estáticos vão no subtítulo e instante/amostra numa linha curta.
+        header = next(m.value for m in app.markdown if 'class="aq-header"' in m.value)
+        self.assertIn("117 tubulações · 65,7 km (modelo Net3, não cadastro real)", header)
+        self.assertTrue(any(c.value.startswith("Instante exibido 01/11/2026 00:00 UTC · amostra 0 ·") for c in app.caption))
+        self.assertFalse([m for m in app.metric if m.label in ("Total de tubulações", "Amostra liberada")])
         self.assertIn("Ponto de atenção investigativo indisponível", text)
         self.advance(2)
         app.button(key="refresh_snapshot").click().run()

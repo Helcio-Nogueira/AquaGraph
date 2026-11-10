@@ -14,7 +14,7 @@ from src.services.priority_service import prioritize
 from src.services.risk_monitor import MODEL_ID as RISK_MODEL_ID
 from src.ui import (help_texts, live_monitor, maintenance_prioritizer, priority_experiment_panel, risk_panel,
                     scenario_entry, theme, ui_state)
-from src.ui.schematic_map import map_figure
+from src.ui.schematic_map import legend_items, map_figure
 
 
 # Rótulos de apresentação da consulta detalhada (campos do contrato em snake_case ficam intactos no dado).
@@ -110,7 +110,8 @@ def select_from_map():
             return
 
 
-def render_header(slot, status: dict | None, sample: dict | None, screen: str = "monitoramento", pill=None):
+def render_header(slot, status: dict | None, sample: dict | None, screen: str = "monitoramento", pill=None,
+                  summary: dict | None = None):
     if screen == "simulacao":
         origin = st.session_state.get("scenario_origin") or {}
         # O título já diz qual é a tela; "paused" (âmbar) fica só para reprodução pausada.
@@ -125,59 +126,69 @@ def render_header(slot, status: dict | None, sample: dict | None, screen: str = 
     if sample is not None:
         pills.append(("", f"Snapshot exibido · amostra {sample['sample_index']}"))
     pills.append(("synthetic", "Dados sintéticos Net3 — não é telemetria real"))
-    slot.markdown(theme.header("AquaGraph · Centro Operacional",
-                               "Sistema Nervoso Digital da Água Urbana · Rede Net3 · setor único", pills),
-                  unsafe_allow_html=True)
+    subtitle, detail = "Sistema Nervoso Digital da Água Urbana · Rede Net3 · setor único", ""
+    if summary:
+        # Números estáticos do modelo (antes uma fileira de métricas) no subtítulo; a ajuda fica no title.
+        subtitle += (f" · {summary['pipes']} tubulações · {theme.number(summary['length_km'], 1)} km "
+                     "(modelo Net3, não cadastro real)")
+        detail = help_texts.KPI_PIPES + " " + help_texts.KPI_LENGTH
+    slot.markdown(theme.header("AquaGraph · Centro Operacional", subtitle, pills, detail), unsafe_allow_html=True)
 
 
-def render_kpis(summary: dict, sample: dict, status: dict):
-    with st.container(key="aq-kpis"):  # chave: 2 colunas no celular (CSS do tema)
-        columns = st.columns(4, gap="small")
-        columns[0].metric("Total de tubulações", summary["pipes"], help=help_texts.KPI_PIPES)
-        columns[1].metric("Extensão monitorada", theme.number(summary["length_km"], 1) + " km", help=help_texts.KPI_LENGTH)
-        columns[2].metric("Instante simulado", instant(sample["simulated_at"]), help=help_texts.KPI_INSTANT)
-        columns[3].metric("Amostra liberada", sample["sample_index"], help=help_texts.kpi_sample(status))
+def technical_caption(snapshot: dict) -> str:
+    """Legenda técnica completa do instante exibido (fica em "Opções técnicas")."""
+    sample, state = snapshot["sample"], (snapshot.get("status") or {}).get("state")
+    return (f"Instante exibido: {instant(sample['simulated_at'])} · Amostra {sample['sample_index']} · Estado: "
+            f"{live_monitor.STATE_LABEL.get(state, state or 'indisponível')} · Origem hidráulica: {sample['source']} · "
+            f"Disponibilizada em: {theme.instant(sample['available_at'], seconds=True)} · Mapa, ficha e detalhes usam "
+            "este mesmo instante; ao vivo ou Atualizar consulta carregam a última amostra liberada.")
 
 
-def render_attention(attention: dict):
-    """Banner F04 descritivo; o cálculo está em attention_service."""
+def render_search(attention: dict, overview: dict | None):
+    """Área de busca: banner F04 do instante exibido + prioridade de ocorrência gravada, num só bloco.
+
+    Um só conjunto de botões de trecho candidato (F04 e, se diferirem, os da avaliação gravada).
+    """
+    recorded_html, recorded = risk_panel.operational(overview)
+    st.markdown(theme.section("Área de busca", "ponto de atenção F04 · área de busca, não ponto exato"),
+                unsafe_allow_html=True)
+    candidates = []
     if attention["status"] == "indisponivel":
         st.markdown(theme.alert("Ponto de atenção investigativo indisponível", attention["reason"] +
-                                " A consulta não inicia nem avança o relógio.", "Heurística descritiva", neutral=True),
-                    unsafe_allow_html=True)
-        st.caption(help_texts.attention())
-        return
-    if attention["status"] == "sem_desvio_relevante":
+                                " A consulta não inicia nem avança o relógio.", "Heurística descritiva", neutral=True,
+                                extra=recorded_html), unsafe_allow_html=True)
+    elif attention["status"] == "sem_desvio_relevante":
         st.markdown(theme.alert("Sem ponto de atenção no instante exibido",
                                 f"Nenhuma junção com queda de pressão acima do limiar heurístico de "
                                 f"{theme.number(attention['threshold_mca'], 1)} mca em relação à média das "
                                 f"{attention['released_samples']} amostras liberadas.", "Heurística descritiva",
-                                neutral=True), unsafe_allow_html=True)
-        st.caption(help_texts.attention())
-        return
-    candidates = attention["candidate_pipes"]
-    st.markdown(theme.alert(
-        f"Ponto de atenção investigativo · nó {attention['node_id']}",
-        f"Maior queda de pressão em relação à média das {attention['released_samples']} amostras liberadas: "
-        f"{theme.signed(attention['deviation_mca'])} mca (atual {theme.number(attention['pressure_mca'])} · média "
-        f"{theme.number(attention['mean_pressure_mca'])} mca). Anomalia descritiva — não é vazamento confirmado nem "
-        "detecção F10; a série Net3 de referência não contém vazamento injetado.", "Heurística descritiva",
-        kind="search"), unsafe_allow_html=True)  # laranja da área de busca; vermelho fica para "Acionar equipe"
-    area = ("área não calculada" if attention["search_km"] is None else
-            f"{theme.number(attention['search_km'], 2)} km de {theme.number(attention['total_km'], 1)} km")
-    st.markdown(theme.levels([
-        ("A", "done", "Nível A — por setor", "Net3 · setor único do MVP (DEC-016).", "Alcançado", "ok"),
-        ("B", "active" if candidates else "", "Nível B — por trecho: área de busca delimitada",
-         f"{len(candidates)} trecho(s) candidato(s) adjacentes ao nó {attention['node_id']} · {area}.",
-         "Alcançado" if candidates else "Não sustentado", "ok" if candidates else "out"),
-        ("C", "", "Nível C — ponto exato", "Ponto exato na tubulação.", "Fora do escopo", "out"),
-    ]), unsafe_allow_html=True)
+                                neutral=True, extra=recorded_html), unsafe_allow_html=True)
+    else:
+        candidates = attention["candidate_pipes"]
+        node = attention["node_id"]
+        area = ("área não calculada" if attention["search_km"] is None else
+                f"{theme.number(attention['search_km'], 2)} km de {theme.number(attention['total_km'], 1)} km")
+        reach = f"{len(candidates)} trecho(s) candidato(s) adjacentes ao nó {node} · {area}"
+        levels = theme.chips([
+            ("A", "Nível A — por setor · Alcançado", "ok", "Net3 · setor único do MVP (DEC-016)."),
+            ("B", "Nível B — por trecho: área de busca delimitada · " + ("Alcançado" if candidates else "Não sustentado"),
+             "ok" if candidates else "out", reach + "."),
+            ("C", "Nível C — ponto exato · Fora do escopo", "out", "Ponto exato na tubulação."),
+        ])
+        st.markdown(theme.alert(
+            f"Ponto de atenção investigativo · nó {node}",
+            f"Maior queda de pressão em relação à média das {attention['released_samples']} amostras liberadas: "
+            f"{theme.signed(attention['deviation_mca'])} mca (atual {theme.number(attention['pressure_mca'])} · média "
+            f"{theme.number(attention['mean_pressure_mca'])} mca). Área de busca: {reach}. Anomalia descritiva — não é "
+            "vazamento confirmado nem detecção F10; a série Net3 de referência não contém vazamento injetado.",
+            "Heurística descritiva", kind="search", extra=levels + recorded_html), unsafe_allow_html=True)
     st.caption(help_texts.attention())
-    if candidates:
-        columns = st.columns(min(len(candidates), 6))
-        for column, ident in zip(columns, candidates):
-            column.button("Inspecionar trecho " + ident, key="candidate-" + ident, on_click=select_pipe, args=(ident,),
-                          width="stretch")
+    pipes = list(dict.fromkeys([*candidates, *recorded]))
+    if pipes:
+        with st.container(horizontal=True, gap="small", key="aq-search-pipes"):
+            for ident in pipes:
+                st.button("Inspecionar trecho " + ident, key="candidate-" + ident, on_click=select_pipe, args=(ident,),
+                          width="content")
 
 
 def render_full_detail(snapshot, pipe_id, layout):
@@ -257,6 +268,37 @@ def render_scenario(service):
     scenario_entry.render(layout, nodes)
 
 
+def render_problems(snapshot: dict):
+    problems = [r for r in snapshot["records"] if r["sem_vinculo"] or r["conflito"]]
+    if problems:
+        with ui_state.tracked_expander("Registros sem vínculo ou com conflito", "exp_problems"):
+            st.json(problems)
+
+
+def render_map(layout, nodes, selected, attention, evaluations, pipe_ids):
+    """Mapa à esquerda da linha principal: título e camada F07 numa linha, legenda em chips do modo ativo."""
+    with st.container(horizontal=True, vertical_alignment="center", gap="medium", key="aq-map-head"):
+        # Nota curta: título e chave da camada F07 cabem numa linha (~720 px a 1440).
+        st.markdown(theme.section("Mapa operacional", "Net3 · esquemático, sem fundo cartográfico"),
+                    unsafe_allow_html=True, width="content")
+        priority_layer = st.toggle("Camada de prioridade preventiva (F07)", key="priority_layer", persist_state="page",
+                                   help=help_texts.PRIORITY_LAYER)
+    searching = attention["status"] == "atencao"
+    if layout:
+        st.plotly_chart(map_figure(layout, selected, nodes=nodes, candidates=attention.get("candidate_pipes", ()),
+                                   attention_node=attention.get("node_id") if searching else None,
+                                   priority=maintenance_prioritizer.layer(evaluations) if priority_layer else None),
+                        width="stretch", key="schematic-map", on_select=select_from_map, selection_mode="points",
+                        config={"displayModeBar": False})
+    else:
+        st.info("Sem coordenadas de desenho válidas. Consulta por lista disponível.")
+    st.markdown(theme.legend(legend_items(bool(priority_layer), searching)), unsafe_allow_html=True)
+    st.caption(help_texts.MAP_HINT)
+    st.session_state["pipe_choice"] = selected
+    st.selectbox("Consulta alternativa por lista", pipe_ids, key="pipe_choice", on_change=select_from_list,
+                 persist_state="page")
+
+
 def main():
     st.set_page_config(page_title="AquaGraph | Centro Operacional", layout="wide")
     st.markdown(theme.CSS, unsafe_allow_html=True)
@@ -270,13 +312,19 @@ def main():
         return
     runs = service.replays()
     # O cabeçalho só é redesenhado depois do snapshot (sem piscar "indisponível" a cada recarga).
-    st.info("Demonstração sintética. Os dados não representam operação real de concessionária.")
-    help_texts.render_screen_help("monitoramento")
+    # Ordem da Tela 1 (TUI-02 P1.1): cabeçalho → nota sintética → linha de controles (ao vivo, opções, ajuda) →
+    # status ao vivo → nível gravado → linha do mapa (mapa | área de busca, ficha, evolução) → listas, F07, RF
+    # e limitações. Objetivo: nível, mapa e ficha na primeira dobra a 1440 × 900.
+    st.markdown(theme.note("Demonstração sintética. Os dados não representam operação real de concessionária."),
+                unsafe_allow_html=True)
+    follow_column, options_column, guide_column, terms_column = st.columns([0.85, 1.25, 1, 1], gap="small",
+                                                                           vertical_alignment="center")
+    help_texts.render_screen_help("monitoramento", (guide_column, terms_column))
     if not runs:
         render_header(header_slot, None, None)
         st.warning("Nenhuma reprodução disponível. Prepare o replay pelo procedimento de integração.")
         return
-    with ui_state.tracked_expander("Opções técnicas da demonstração", "exp_options"):
+    with options_column, ui_state.tracked_expander("Opções técnicas da demonstração", "exp_options"):
         choices = [r["replay_id"] for r in runs]
         # Padrão: reprodução em execução mais recente; senão a de integração. Valor já presente na
         # sessão (inclusive ao voltar da Tela 2) prevalece sobre o padrão.
@@ -299,7 +347,8 @@ def main():
         dataset = st.selectbox("Dataset complementar", datasets, key="dataset_choice", help=help_texts.DATASET_CHOICE,
                                persist_state="page")
         refresh = st.button("Atualizar consulta", key="refresh_snapshot", help=help_texts.REFRESH)
-    follow_column, status_column = st.columns([1, 3], gap="small", vertical_alignment="center")
+        technical = st.empty()  # legenda técnica completa do instante, preenchida depois do snapshot
+    status_column = st.container(key="aq-live-status")  # linha curta do instante + texto do acompanhamento
     with follow_column:
         follow = live_monitor.follow_toggle(replay, next((r for r in runs if r["replay_id"] == replay), None))
     context = (replay, dataset)
@@ -316,72 +365,63 @@ def main():
         st.session_state["detail_open"] = False
     snapshot = st.session_state["monitoring_snapshot"]
     sample = snapshot["sample"]
+    # Traçado e resumo (cache por hash do INP) antes do cabeçalho: os números do modelo vão no subtítulo.
+    layout, nodes, summary, drawing_failed = {}, {}, None, False
+    if sample is not None:
+        try:
+            layout = service.schematic_layout(sample["network_sha256"])
+            nodes = service.schematic_nodes(sample["network_sha256"])
+            summary = service.network_summary(sample["network_sha256"])
+        except (OSError, ValueError, KeyError):
+            drawing_failed = True
     # Avaliação mostrada pelo painel: o fragmento recarrega quando sai uma avaliação mais nova.
     overview = risk_panel.load(service, replay, RISK_MODEL_ID, sample["sample_index"]) if sample else None
     stalled = None if status is None else bool(status.get("stalled"))
     view = live_monitor.shown_view(snapshot, risk_panel.shown_assessment(overview) if sample else None, stalled)
     render_header(header_slot, snapshot["status"], sample,
-                  pill=live_monitor.status_pill(snapshot["status"], follow, bool(stalled)))
+                  pill=live_monitor.status_pill(snapshot["status"], follow, bool(stalled)), summary=summary)
     with status_column:
+        if sample is not None:
+            # Linha curta fora de "Opções técnicas"; a legenda completa (origem, disponibilização) fica lá.
+            st.caption(f"Instante exibido {instant(sample['simulated_at'])} · amostra {sample['sample_index']} · mapa, "
+                       "ficha e detalhes usam este instante.", help=help_texts.instant_line(snapshot["status"]))
         live_monitor.render_status(service, replay, view, follow, RISK_MODEL_ID)
     if sample is None:
         st.warning("Nenhuma amostra liberada. A consulta não inicia nem avança o relógio.")
         return
-    st.caption(f"Instante exibido: {sample['simulated_at']} · Amostra {sample['sample_index']} · Estado: {snapshot['status']['state']} · "
-               f"Origem hidráulica: {sample['source']} · Disponibilizada em: {sample['available_at']} · "
-               "Mapa, ficha e detalhes usam este mesmo instante; ao vivo ou Atualizar consulta carregam a última amostra liberada.")
-    st.session_state.setdefault("detail_open", False)
-    problems = [r for r in snapshot["records"] if r["sem_vinculo"] or r["conflito"]]
-    if problems:
-        with ui_state.tracked_expander("Registros sem vínculo ou com conflito", "exp_problems"):
-            st.json(problems)
-    assets = [r for r in snapshot["records"] if r["kind"] == "atributos" and not r["sem_vinculo"] and not r["conflito"]]
-    layout, nodes, summary = {}, {}, None
-    try:
-        layout = service.schematic_layout(sample["network_sha256"])
-        nodes = service.schematic_nodes(sample["network_sha256"])
-        summary = service.network_summary(sample["network_sha256"])
-    except (OSError, ValueError, KeyError):
+    technical.caption(technical_caption(snapshot))
+    if drawing_failed:
         st.warning("Traçado esquemático indisponível para esta referência. Use a consulta por lista.")
+    st.session_state.setdefault("detail_open", False)
+    assets = [r for r in snapshot["records"] if r["kind"] == "atributos" and not r["sem_vinculo"] and not r["conflito"]]
     pipe_ids = sorted(set(layout) | {r["trecho_id"] for r in assets})
     if not pipe_ids:
         st.warning("Nenhuma tubulação disponível neste contexto.")
         return
-    render_kpis(summary or {"pipes": len(pipe_ids), "length_km": None}, sample, snapshot["status"])
     st.session_state["allowed_pipe_ids"] = pipe_ids
     if st.session_state.get("selected_pipe") not in pipe_ids:
         st.session_state["selected_pipe"] = pipe_ids[0]
     if st.session_state.get("detail_open"):
         st.button("Voltar ao mapa", key="back-map", on_click=set_detail, args=(False,))
         render_full_detail(snapshot, st.session_state["selected_pipe"], layout)
+        render_problems(snapshot)
         return
-    risk_panel.render(overview, sample["sample_index"], select_pipe)
+    risk_panel.render_band(overview, sample["sample_index"])
     attention = pressure_attention(snapshot, layout, (summary or {}).get("lengths_m"))
-    render_attention(attention)
     evaluations = prioritize(snapshot, layout, dataset)
     selected = st.session_state["selected_pipe"]
-    map_column, card_column = st.columns([3, 1.25], gap="medium")
+    # Mapa com ~727 px a 1440 (rede inteira sem perder escala); à direita, busca, ficha e evolução (~537 px).
+    map_column, side_column = st.columns([2.3, 1.7], gap="medium")
     with map_column:
-        st.markdown(theme.section("Mapa operacional", "Net3 · traçado esquemático de desenho · sem fundo cartográfico"),
-                    unsafe_allow_html=True)
-        priority_layer = st.toggle("Camada de prioridade preventiva (F07)", key="priority_layer", persist_state="page",
-                                   help=help_texts.PRIORITY_LAYER)
-        if layout:
-            st.plotly_chart(map_figure(layout, selected, nodes=nodes, candidates=attention.get("candidate_pipes", ()),
-                                       attention_node=attention.get("node_id") if attention["status"] == "atencao" else None,
-                                       priority=maintenance_prioritizer.layer(evaluations) if priority_layer else None),
-                            width="stretch", key="schematic-map", on_select=select_from_map, selection_mode="points",
-                            config={"displayModeBar": False})
-        else:
-            st.info("Sem coordenadas de desenho válidas. Consulta por lista disponível.")
-        st.caption(help_texts.MAP_LEGEND)
-        st.session_state["pipe_choice"] = selected
-        st.selectbox("Consulta alternativa por lista", pipe_ids, key="pipe_choice", on_change=select_from_list,
-                     persist_state="page")
-    with card_column:
+        render_map(layout, nodes, selected, attention, evaluations, pipe_ids)
+    with side_column:
+        render_search(attention, overview)
         render_quick_card(snapshot, selected, layout, assets, service, replay)
+    risk_panel.render_lists(overview)
     maintenance_prioritizer.render(evaluations)
     priority_experiment_panel.render(snapshot, selected, layout)
+    risk_panel.render_limits(overview)
+    render_problems(snapshot)
 
 
 if __name__ == "__main__":

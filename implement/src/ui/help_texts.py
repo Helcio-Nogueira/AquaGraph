@@ -42,9 +42,9 @@ agora e quais trechos merecem manutenção preventiva.
 
 **Como ler, passo a passo**
 1. Cabeçalho: confira se a reprodução está ao vivo e qual amostra (hora simulada) está na tela.
-2. Situações mais críticas: leia o nível da avaliação agendada e as listas de prioridade.
-3. Ponto de atenção e mapa: veja o nó com a maior queda de pressão e os trechos candidatos. Ligue a camada \
-F07 para ver a prioridade preventiva.
+2. Situações mais críticas: leia o nível da avaliação agendada e a faixa das últimas amostras avaliadas.
+3. Mapa e área de busca (ao lado do mapa): veja o nó com a maior queda de pressão e os trechos candidatos. \
+Ligue a camada F07 para ver a prioridade preventiva; as listas Top 5 gravadas ficam logo abaixo do mapa.
 4. Clique numa tubulação do mapa, ou escolha na lista, para abrir a ficha rápida e a evolução do trecho.
 5. Para testar uma hipótese, use **Simular intervenção a partir deste instante**. A Tela 2 abre com esse \
 trecho e essa amostra.
@@ -148,12 +148,13 @@ def glossary_markdown() -> str:
     return "\n".join(f"- **{term}** — {text}" for term, text in glossary())
 
 
-def render_screen_help(screen: str) -> None:
+def render_screen_help(screen: str, columns=None) -> None:
     """Topo das telas: “Como ler esta tela” e “Glossário”, fechados por padrão.
 
+    `columns`: duas colunas já criadas (a Tela 1 põe as opções técnicas na mesma linha); sem elas, cria duas.
     Expanders com estado no servidor (`ui_state`): abertos, não fecham na recarga ao vivo da Tela 1.
     """
-    guide, terms = st.columns(2, gap="small")
+    guide, terms = columns or st.columns(2, gap="small")
     with guide:
         with ui_state.tracked_expander(GUIDE_LABEL, "exp_guide_" + screen, icon=":material/help:"):
             st.markdown(monitoring_guide() if screen == "monitoramento" else simulation_guide())
@@ -192,6 +193,11 @@ def kpi_sample(status: dict) -> str:
             f"{status['cursor']} · estado {status['state']}.")
 
 
+def instant_line(status: dict) -> str:
+    """Ajuda da linha curta "Instante exibido … · amostra N" (antes nas métricas do topo)."""
+    return KPI_INSTANT + " Amostra: " + kpi_sample(status)
+
+
 def follow(poll_seconds: int) -> str:
     return (f"Liga a atualização automática: a cada ~{poll_seconds} s a tela confere o cursor da reprodução e, "
             "quando sai amostra nova, recarrega mapa, ficha e painéis. Velocidade: 1 hora simulada a cada 30 ou "
@@ -226,12 +232,11 @@ def attention() -> str:
 
 
 PRIORITY_LAYER = ("Pinta cada tubulação pela categoria do índice de prioridade preventiva F07 (manutenção nos "
-                  "próximos 12 meses). Não indica vazamento. Tracejado = incerteza cadastral elevada. Ligada, as "
-                  "cores F07 cobrem o laranja dos trechos candidatos.")
-MAP_LEGEND = ("Clique na linha de uma tubulação para abrir a ficha. Azul: demais tubulações · dourado: trecho "
-              "selecionado · laranja: área de busca do ponto de atenção (trechos candidatos e anel no nó) · camada "
-              "F07 ligada: vermelho crítica, laranja-claro alta, lilás média, azul-acinzentado baixa, cinza-ardósia "
-              "insignificante; tracejado = incerteza cadastral elevada.")
+                  "próximos 12 meses). Não indica vazamento. Tracejado = incerteza cadastral elevada. Ligada, os "
+                  "trechos candidatos da área de busca ganham um halo laranja por baixo da cor F07.")
+# A legenda de cores do mapa é desenhada em chips, só do modo ativo (schematic_map.legend_items).
+MAP_HINT = ("Clique na linha de uma tubulação para abrir a ficha. Cores do modo ativo nos chips acima; tipos de "
+            "nó na legenda do próprio mapa.")
 QUICK_CARD = ("Vazão (L/s): água que passa no trecho; negativa = do nó final para o inicial. Velocidade (m/s): "
               "rapidez da água no tubo. Pressão (mca) em cada ponta do trecho; 10 mca ≈ 1 bar. Valores do "
               "instante exibido.")
@@ -263,8 +268,6 @@ def priority_metric(name: str) -> str:
         "high": f"Trechos nas categorias crítica ou alta (índice ≥ {_n(high)}).",
         "elevated": (f"{priority_service.ELEVATED_BADGE}: incerteza cadastral alta ou indeterminada. Esses trechos "
                      "nunca ficam abaixo da categoria média."),
-        "horizon": ("Período a que a prioridade preventiva se refere. Índice relativo; não é probabilidade "
-                    "calibrada (PND-011)."),
         "only_elevated": "Mostra só os trechos com incerteza cadastral alta ou indeterminada.",
         "detail": "Escolha um trecho para ver cada fator, seu valor normalizado e seu peso.",
     }[name]

@@ -78,23 +78,19 @@ def shown_assessment(overview: dict | None) -> int | None:
     return -1 if current is None else current["sample_index"]
 
 
-def render(overview: dict | None, shown_sample: int, on_select):
-    """Apresenta; `overview` None (consulta falhou) degrada só o painel."""
+def render_band(overview: dict | None, shown_sample: int):
+    """Faixa do nível gravado e faixa de histórico (topo da Tela 1); `overview` None degrada só o painel."""
     if overview is None:
         st.markdown(theme.section("Situações mais críticas · avaliação agendada", "consulta indisponível"),
                     unsafe_allow_html=True)
         st.info("Avaliações agendadas indisponíveis nesta consulta. Conferir o PostgreSQL e a migração 005 "
                 "(tools/replay_db.py apply). O restante da Tela 1 segue funcionando.")
         return
-    _render(overview, shown_sample, on_select)
-
-
-def _render(overview: dict, shown_sample: int, on_select):
     st.markdown(theme.section("Situações mais críticas · avaliação agendada",
                               "gravada pelo serviço a cada amostra liberada · heurística declarada, não modelo treinado"),
                 unsafe_allow_html=True)
     st.caption(help_texts.risk_panel())
-    current = (overview or {}).get("current")
+    current = overview.get("current")
     if current is None:
         st.markdown(theme.alert("Sem avaliação agendada gravada para esta reprodução",
                                 "Nenhuma amostra liberada até a exibida foi avaliada pelo serviço agendado. " + LAUNCH_HINT,
@@ -109,7 +105,7 @@ def _render(overview: dict, shown_sample: int, on_select):
     if current["sample_index"] < shown_sample:
         st.caption(f"A amostra exibida ({shown_sample}) ainda não foi avaliada pelo serviço; mostrando a avaliação "
                    f"mais recente até ela (amostra {current['sample_index']}).")
-    history = (overview or {}).get("history") or []
+    history = overview.get("history") or []
     if history:
         cells = [(_style(item["level"]), str(item["sample_index"]),
                   f"Amostra {item['sample_index']} · {theme.instant(item['simulated_at'])} · {item.get('level_label') or item['level']}",
@@ -117,28 +113,42 @@ def _render(overview: dict, shown_sample: int, on_select):
         st.markdown(theme.risk_strip(cells), unsafe_allow_html=True)
         st.caption(f"Níveis gravados nas últimas {len(history)} amostras avaliadas · verde monitorar · âmbar atenção do "
                    "operador · vermelho acionar equipe técnica · cinza indisponível.")
-    operational, preventive = st.columns([1, 1.35], gap="medium")
-    with operational:
-        st.markdown("**Prioridade de ocorrência · atenção operacional agora**")
-        st.caption(help_texts.RISK_OPERATIONAL)
-        point = payload.get("pressure_point") or {}
-        rows = _operational_rows(point, style)
-        if rows:
-            st.markdown(theme.risk_rows(rows), unsafe_allow_html=True)
-        candidates = point.get("candidate_pipes") or []
-        if candidates:
-            st.caption("Trechos candidatos (área de busca, não ponto exato):")
-            for ident in candidates:
-                st.button("Ver no mapa · trecho " + ident, key="risk-pipe-" + ident, on_click=on_select, args=(ident,),
-                          width="stretch")
-        elif not rows:
-            st.caption("Sem ponto operacional nesta avaliação.")
-    with preventive:
+
+
+def operational(overview: dict | None) -> tuple[str, list[str]]:
+    """Prioridade de ocorrência gravada (para o bloco "Área de busca"): HTML do tema e trechos candidatos."""
+    current = (overview or {}).get("current")
+    if current is None:
+        return "", []
+    point = current["payload"].get("pressure_point") or {}
+    rows = _operational_rows(point, _style(current["level"]))
+    body = theme.risk_rows(rows) if rows else theme.alert_note("Sem ponto operacional nesta avaliação.")
+    head = theme.kicker(f"Prioridade de ocorrência · avaliação agendada da amostra {current['sample_index']}")
+    return head + theme.alert_note(help_texts.RISK_OPERATIONAL) + body, list(point.get("candidate_pipes") or [])
+
+
+def render_lists(overview: dict | None):
+    """Top 5 preventivos gravados (F07 e RF), num expander logo abaixo do mapa: não somam ao nível."""
+    current = (overview or {}).get("current")
+    if current is None:
+        return
+    payload = current["payload"]
+    with ui_state.tracked_expander("Prioridade preventiva gravada nesta avaliação · Top 5 F07 e RF", "exp_risk_preventive"):
         st.markdown("**Prioridade preventiva · 12 meses (lista separada, não soma ao nível)**")
         st.caption(help_texts.risk_preventive())
-        _preventive("Top 5 · F07 heurística", payload.get("priorities_f07") or {}, _f07_rows)
-        _preventive("Top 5 · fila RF experimental", payload.get("experiment_rf") or {}, _rf_rows)
-    # Estado aberto/fechado guardado no servidor: não fecha na recarga ao vivo.
+        f07, rf = st.columns(2, gap="medium")
+        with f07:
+            _preventive("Top 5 · F07 heurística", payload.get("priorities_f07") or {}, _f07_rows)
+        with rf:
+            _preventive("Top 5 · fila RF experimental", payload.get("experiment_rf") or {}, _rf_rows)
+
+
+def render_limits(overview: dict | None):
+    """Limitações e método da avaliação agendada (fim da Tela 1); estado aberto guardado no servidor."""
+    current = (overview or {}).get("current")
+    if current is None:
+        return
+    payload = current["payload"]
     with ui_state.tracked_expander("Limitações e método da avaliação agendada", "exp_risk_limits"):
         thresholds = payload.get("thresholds_mca") or {}
         st.markdown(f"Método `{payload.get('method')}` · classificação `{payload.get('classification')}` · limiares "
