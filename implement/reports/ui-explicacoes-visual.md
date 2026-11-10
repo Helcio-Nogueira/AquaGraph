@@ -100,3 +100,170 @@ compartilhado (`AQUAGRAPH_POSTGRES_TESTS=1`):
 - Os rótulos existentes que já trazem números (por exemplo "Nós com |ΔP| ≥ 0,1 mca" e
   "tolerância 0,001" nas verificações) não foram alterados. As ajudas novas leem os
   mesmos valores das constantes.
+
+## TUI-02 — revisão visual (parte A)
+
+Data: 2026-11-10. Base `271b4e3`. Fonte: relatório do revisor de front-end
+(`RELATORIO-TUI-02.md`, sobre `4334b24`) e as capturas "antes" na mesma pasta do
+scratchpad da sessão (`visual-review\`). Só apresentação: nenhum limiar, regra de risco,
+cálculo hidráulico ou campo de contrato mudou; nenhuma dependência nova; nenhum aviso de
+dado sintético, mock, heurística ou limitação foi removido.
+
+### Coordenação com a correção ao vivo (parte B)
+
+Outro agente corrige, em `feature/tela1-ao-vivo`, o mecanismo ao vivo da Tela 1. Para não
+conflitar, esta parte **não alterou**: a ordem e a estrutura do `main()` da Tela 1 em
+`app.py`, as pílulas e os estados do cabeçalho da Tela 1, nem a lógica de
+`live_monitor.py` (ali só mudou `history_figure`: cor, traço, altura e `uirevision` das
+séries). Atenção no merge: `theme.py` foi reestruturado (tokens + CSS gerado com `var()`).
+As regras `.aq-pill*` ficaram com os mesmos valores, agora em tokens; ajustes de CSS da
+outra branch precisam ser reaplicados nas regras novas.
+
+### O que foi aplicado
+
+| Item | Onde | O que mudou |
+|---|---|---|
+| (c) Tokens | `theme.py` | `TOKENS` (neutros, texto, marca/foco, níveis, área de busca, hipótese), `F07`, `F07_BADGE`, `SENSOR_GAIN(_BADGE)`, `DELTA_P`, `SERIES`, `NODES`, `TYPE`, `SPACE`, `RADIUS`, `MIN_FONT_PX`; CSS = `:root{--aq-…}` + regras com `var()` + badges gerados. Regra no docstring: dourado = seleção/intervenção, nunca categoria de dado; vermelho só "Acionar equipe técnica" e erros. Nenhum hex de cor fora de `theme.py` nos módulos da UI. |
+| P1.2 | `theme.py`, `app.py`, `maintenance_prioritizer.py`, `scenario_entry.py`, `sensor_planner.py` | `.aq-levels` `auto-fit minmax(220px,1fr)`; `alert()` com tag na linha do título e corpo `min-width:0`; `.aq-section` com wrap e margem 24/8 px; cabeçalho, pílulas e alertas no celular; fileiras de métricas em `st.container(key="aq-kpis*")` → 2 colunas a 390 px (valor e rótulo quebram linha em vez de "…"). |
+| P1.3 | `theme.alert(kind=…)` | `alert`/`warn`/`search`/`info`/`neutral`, compatível com `neutral=`. Banner F04 → `search`; "Nenhum sensor selecionado distingue…" → `warn`; detalhe F07 → `warn` com incerteza elevada, senão `neutral`. Nenhum `alert()` vermelho restou fora de erro. |
+| P1.4 | `schematic_map.py`, `live_monitor.py`, `help_texts.py`, `sensor_planner.py`, `scenario_entry.py` | Sensores: média `#8ee0c0`, baixa `#7fa38f`, sem ganho com símbolos vazados (`circle-open`/`diamond-open`, linha 2). ΔP: `#ff6b5e → #5a7186 → #4da3ff` e nota "escala relativa ±X mca" no título do mapa (X = o mesmo limite da cor, `delta_scale_bound`). F07: baixa `#6fa8c7`, insignificante `#5a7488`. Anel do ponto de atenção `#ff7a59`. Evolução: pressões `#e9f3fa` pontilhada e `#9fb3c8` tracejada. Traçado base da Tela 2 em ciano a 60 %. Curvas da Tela 2 mantêm ciano/dourado. Legendas em texto (`MAP_LEGEND`, `HISTORY`, `DELTA_MAP`, mapa de sensores) atualizadas. |
+| P2.1 | `theme.py`, `app.py` | Rótulo de métrica sem caixa alta (`.8125rem`, 600, `#a9c6d8`: "L/s" e "mca" corretos); valor 1,75rem tabular; `.aq-card-title` 1,25rem; `.aq-risk-level` 1,25rem; rótulos de tile/kicker .75rem; strip 28–44 × 26 px, .6875rem, texto escuro também no cinza e pista "!"/"!!" em atenção/acionar; legendas `#8fb3c9` sem opacidade; ficha rápida com `card_head` ("Trecho X") no lugar do `st.subheader` de 28 px; `st.subheader` restantes em 1,25rem. |
+| P2.2 | `theme.py` | `st.info/warning/error` no tema (`stAlertContainer` + `:has(stAlertContent…)`); estilo `.aq-note` e ajudante `theme.note()` criados (não usados ainda: o lugar no topo da Tela 1 é parte B). |
+| P2.3 | `app.py`, `scenario_entry.py`, `sensor_planner.py`, `priority_experiment_panel.py`, `theme.number` | Consulta detalhada em pt-BR (2 casas, instantes dd/mm/aaaa); maiores variações e avaliação por sensor com `theme.number/signed`; fila RF com `NumberColumn("%.3f")` (segue numérica e ordenável), métricas, corte, ablação, avaliação temporal e comparação em pt-BR; `theme.number` usa "−" (U+2212) nos negativos. |
+| P2.4 | `theme.chart_layout` | Layout Plotly único (fundo, fonte 12/11 px, `hoverlabel`, grades) usado no mapa da Tela 1, mapas de ΔP e sensores, evolução (240 px, legenda `y=-0.22`, `uirevision` por trecho) e curvas da Tela 2 (`tickangle 0` com `nticks 4`: com os 7 propostos, os rótulos se sobrepunham a 390 px); colorbar com fonte 11/12 px. |
+| P2.5 (só Tela 2) | `app.render_header` | Sem a pílula "Tela 2 · Simulação…" (repetia o título) e sem a classe `paused` para identificar a tela. |
+| P2.6 | `risk_panel.py`, `theme.py` | Top 5 F07 com `CATEGORY_LABEL` ("Crítica") e `.aq-badge.f07-<categoria>`; "acima do corte" RF como `info`; "maior queda" com a classe do nível gravado. |
+| P2.7 | `theme.py` | Tags do multiselect `#e9f3fa` sobre `#12304a` com borda ciano; trilho do toggle desligado `#52748a`; bordas de seletor, multiselect e campo numérico `#4f7d98`, voltando à marca no foco. |
+| P3 Tela 2 | `scenario_entry.py`, `sensor_planner.py`, `theme.py` | Verificações em linha de chips, com os números em "Detalhe das verificações" (expander) e no `title`; legenda das tolerâncias mantida. `tiles(cols=3)` e acento lateral ciano (referência, H1) / dourado (alternativa, H2). Sugestões S1–S5 como linhas com badge de ganho na cor da classe e botão ao lado; rótulos S1–S5 no mapa com `textposition` alternado. Painel de justificativas `key="aq-transparency"`, 540 px, texto .875rem. Instante de captura da origem formatado. |
+| P3 consulta detalhada | `app.render_full_detail`, `priority_experiment_panel.py` | Uma manchete + `theme.section`; duas colunas (cadastro e modelo \| hidráulica e histórico); rótulos legíveis (`ASSET_FIELDS`, `MODEL_FIELDS`) no lugar de snake_case. `st.json` das partições RF virou tabela pequena + legenda "validação operacional: não · calibrado: não". |
+
+### Seletores validados no DOM do Streamlit 1.67
+
+Medidos com Playwright (`dom_probe_a.py`, `dom_probe_c.py` no scratchpad), antes de
+escrever as regras:
+
+- Seletor, multiselect e campo numérico usam react-aria, não BaseWeb: a regra antiga
+  `[data-baseweb="select"] > div` não casava mais nenhum elemento. Regras novas:
+  `[data-testid=stSelectbox|stMultiSelect] .react-aria-ComboBox>[role=group]` e
+  `[data-testid=stNumberInputContainer]` (medido depois: `rgb(79,125,152)`).
+- Tags do multiselect: `[data-testid=stMultiSelectTagsContainer] [data-tag]` (o fundo
+  ciano estava no próprio `span[data-tag]`).
+- Trilho do toggle: `label:has(input[role=switch]:not(:checked))>div:first-of-type`
+  (medido depois: `rgb(82,116,138)`).
+- Não existe mais `stVerticalBlockBorderWrapper`: a borda de `st.container(border=True)`
+  fica no próprio `stVerticalBlock`, que recebe a classe `st-key-<chave>`. Por isso os
+  cartões ganharam chaves `aq-card-*` (fundo `#0b2030`, borda `#15344a`, raio 12 px).
+- Métricas em 2 colunas: `[class*="st-key-aq-kpis"] [data-testid=stColumn]` → 2 × 171 px
+  a 390 px, `scrollWidth` 390 (sem rolagem horizontal).
+- Alertas: `stAlertContainer` com `stAlertContentInfo|Warning|Error` como filho
+  (medido depois: info `#0b2030` com borda esquerda ciano 4 px e texto `#cfe6f3`).
+
+### Contraste antes e depois (pares do item (d) que mudaram)
+
+Recalculado com `visual-review\contrast.py` (WCAG 2.x; ΔE2000; deuteranopia de Machado).
+"Antes" do relatório do revisor, ou recalculado com as cores do 1.67 quando indicado.
+
+| Par | Antes | Depois |
+|---|---|---|
+| `st.caption` sobre o fundo `#071522` | `#8f9aa4` (opacidade .6), 6,43 | `#8fb3c9`, **8,30** |
+| `st.caption` sobre o cartão `#0b2030` | 6,11 | 7,49 |
+| Rótulo de métrica | `#8fb3c9`/`#0b2030` a 11,5 px, 7,49 | `#a9c6d8` a 13 px, **9,30** |
+| Tag do multiselect | `#fff`/`#27c7e8`, **2,02 (reprova)** | `#e9f3fa`/`#12304a`, **12,06** (borda ciano 8,25) |
+| Chip "indisponível" da strip | `#e9f3fa`/`#5f86a0` a 9,9 px, **3,45 (reprova)** | `#04121d`/`#5f86a0` a 11 px, **4,87** |
+| `st.info` | `#85b8f8`/`#1e2a3d`, 7,02 (fora da paleta) | `#cfe6f3`/`#0b2030`, 12,87 |
+| `st.warning` | `#fbd54f`/`#302917`, 10,12 | `#f5d68b`/`#2b2410`, 10,92 |
+| `st.error` | (padrão do Streamlit) | `#ffb3b5`/`#2a1418`, 10,21 |
+| Trilho do toggle desligado (≥ 3:1) | `rgba(233,243,250,.2)`: 1,76 no fundo / 1,81 no cartão, **reprova** | `#52748a`: **3,71** / 3,34 |
+| Borda de campo (≥ 3:1) | 1.67: `rgba(233,243,250,.2)` sobre o campo = `#374a58`, **2,00** no fundo / 1,81 no cartão (o revisor mediu `#1d4a63`, 1,94) | `#4f7d98`: **4,14** / 3,74 / 3,49 no tile |
+| F07 insignificante contra o mapa (≥ 3:1) | `#41586b`, **2,36 (reprova)** | `#5a7488`, **3,57** (baixa `#6fa8c7`: 6,74) |
+| Traçado base da Tela 2 | ciano a 35 % (`#12576e`), **2,17 (reprova)** | ciano a 60 % (`#1a829d`), **3,93** |
+| Nó com ΔP ≈ 0 | `#41586b`, 2,36 | `#5a7186`, 3,44 |
+
+Pares novos, todos acima de 4,5:1 para texto: badges F07 7,05–7,98 (crítica 7,16; alta
+7,98; média 7,73; baixa 7,59; insignificante 7,05); badge info 8,45; badges de ganho
+6,30–8,09; texto do alerta sobre o tom `search` 10,74 e `warn` 9,90; ícones 7,16 / 7,32;
+chips 12,87 (símbolo ✓ 9,31); `.aq-note` 10,92. Marcas de gráfico contra o mapa (≥ 3:1):
+séries `#e9f3fa` 15,53 e `#9fb3c8` 8,12; sensores média 11,29, baixa 6,27, sem ganho 6,70;
+anel `#ff7a59` 6,80; extremos de ΔP 6,25 e 6,65.
+
+| Distinção (ΔE2000) | Visão | Antes | Depois |
+|---|---|---|---|
+| Seleção × sensor "baixa" | normal | **0,0** (mesmo hex) | 33,0 |
+| Seleção × âmbar da escala ΔP | normal | 5,8 | âmbar removido |
+| Anel × trechos candidatos | normal | 10,3 | mesma cor, de propósito (área de busca) |
+| F07 baixa × crítica | deuteranopia | 5,0 | **36,4** |
+| Extremos da escala ΔP | deuteranopia | 9,0 | **53,0** |
+| Sensor média × dourado | deuteranopia | 3,7 | **23,4** |
+| Pressões da evolução × seleção / área de busca | normal | 0,0 (mesmos hex) | 34,2 / 36,8 |
+| Strip verde × vermelho | deuteranopia | 9,0 | cor mantida; "!"/"!!" é a pista sem cor |
+
+### Ficou para a parte B (depois do merge da correção ao vivo)
+
+- **P1.1** inteira: nova ordem da Tela 1 (nível e mapa na primeira dobra), mover KPIs
+  estáticos para o subtítulo, mover a legenda técnica (ISO cru) para "Opções técnicas",
+  juntar banner F04 e "Prioridade de ocorrência" num bloco `search`, remover o par
+  duplicado de botões de trecho e dividir `risk_panel.render` em `render_band`/`render_lists`.
+- **P2.5 na Tela 1**: juntar as pílulas "ao vivo", "Reprodução pausada · instante
+  congelado" e as cores `.aq-pill.live/paused` propostas.
+- **P2.2**: usar `theme.note()` no lugar do `st.info` sintético do topo da Tela 1.
+- **P3 Tela 1**: legenda do mapa como chips só do modo ativo; métrica "Horizonte 12 meses"
+  para a nota da seção; halo opcional dos candidatos sobre a camada F07.
+- **Mobile**: altura do mapa sem detectar o viewport (em aberto no relatório).
+
+### Testes
+
+Testes ajustados (mesma exatidão de antes, só o formato novo):
+- `test_mock_integration`: métrica RF e corte em pt-BR (`theme.number(..., 3)`, "0,25");
+  na consulta detalhada, uma só manchete (`st.subheader`), a seção "Cadastro complementar
+  — origem mock" no markdown e a vazão da hidráulica igual a `theme.number(vazão, 2)`,
+  com a tabela localizada pela coluna "Grandeza".
+- `test_scenario_from_monitoring`: o cabeçalho da Tela 2 traz o título e "Origem fixada ·
+  amostra 5" e não traz `aq-pill paused`.
+
+Execuções em 10/11/2026, PowerShell na raiz da worktree, PostgreSQL de desenvolvimento
+compartilhado:
+- Sem banco (`test_schematic_map`, `test_attention_service`, `test_ui_explicacoes`,
+  `test_tela1_ao_vivo_ui`): `Ran 24 tests in 12.392s — OK (skipped=9)`.
+- UI afetados com banco, sobre `fd43166`
+  (`$env:PYTHONPATH="implement;implement/tests"; $env:AQUAGRAPH_POSTGRES_TESTS="1";
+  .\.venv\Scripts\python.exe -B -m unittest test_mock_integration
+  test_scenario_from_monitoring test_tela1_ao_vivo_ui test_sensor_planner_app
+  test_ui_explicacoes test_schematic_map test_attention_service`):
+  `Ran 56 tests in 275.798s — OK` (log em `ui-explicacoes-visual-tui02a-tests.log`).
+- **Suíte completa: não concluída.** A execução única pedida
+  (`discover -s implement/tests -p "test_*.py"`) foi encerrada pelo Claude Code porque a
+  máquina ficou com pouca memória; o log parcial tinha só os primeiros testes, sem falha
+  registrada, e foi descartado. Não foi falha dos testes, e a suíte não foi reiniciada por
+  conta própria. Conferido depois, só leitura: nenhuma
+  reprodução ficou em "executando". Pendente: rodar a suíte completa quando houver
+  memória livre.
+
+### Capturas "depois"
+
+Playwright (Chrome headless, DPR 1, `locale="pt-BR"`), Streamlit em `127.0.0.1:8516`,
+script `visual-review\cap_after.py`; saída em `visual-review\depois-A\` (páginas inteiras
+`w1440-*.png` e `w390-*.png`, recortes em `tiles\`, estilos computados em `*-boxes.json`):
+
+- Mesmas telas do relatório, sobre a reprodução pausada que o revisor usou
+  (`net3-ao-vivo-20261110-122050`, cursor 36, só lida): Tela 1 visão geral, camada F07 +
+  experimento RF, consulta detalhada; Tela 2 formulário, bomba, vazamento, sensores
+  (formulário, resultado e "sem ganho", este só a 1440 px como no relatório).
+- Ao vivo: `implement\tools\demo_ao_vivo.py --replay-id tui02a-ao-vivo-20261110
+  --iteracoes 330` (sai sozinho e **pausa** a reprodução: estado final `pausada`, cursor
+  11). `w1440-t1-live-first-fold.png` (amostra 5, "Acionar equipe técnica") e
+  `w390-t1-live-*.png`.
+- Medidas em todas as capturas: `scrollWidth` = largura da janela (390 e 1440) e nenhum
+  elemento do tema além da borda direita (tabelas e gráficos excluídos da varredura).
+  Computados: legenda `rgb(143,179,201)` opacidade 1; rótulo de métrica 13 px
+  `rgb(169,198,216)` sem caixa alta; valor 28 px tabular; strip 11 px; tag do multiselect
+  `rgb(233,243,250)` sobre `rgb(18,48,74)` com borda ciano; bordas de campo
+  `rgb(79,125,152)`; banner F04 com borda esquerda `rgb(255,122,89)`; alerta "sem ganho"
+  com borda esquerda `rgb(245,184,61)`; justificativas a 14 px.
+- Recortes de verificação depois dos dois últimos ajustes (`fd43166`, `c403d43`), com
+  `probe_suggest.py`: `w390-t2-flow-series.png`, `w1440-t2-flow-series.png` (4 rótulos
+  de tempo sem sobreposição) e `w1440-t2-sensors-suggestions.png` (centro da linha = centro
+  do botão nas 5 sugestões: 2958/2958 … 3182/3182). As páginas inteiras da Tela 2 foram
+  capturadas sobre `2106388`, antes desses dois ajustes: a 390 px os rótulos de tempo das
+  curvas ainda aparecem sobrepostos e, a 1440 px, a linha da sugestão ainda fica ~9 px
+  abaixo do botão.
+- Streamlit e lançador encerrados ao fim; porta 8516 livre.
