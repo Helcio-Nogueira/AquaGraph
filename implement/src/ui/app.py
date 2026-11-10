@@ -120,8 +120,8 @@ def select_from_map():
 def render_header(slot, status: dict | None, sample: dict | None, screen: str = "monitoramento", live=None):
     if screen == "simulacao":
         origin = st.session_state.get("scenario_origin") or {}
-        pills = [("paused", "Tela 2 · Simulação e Testes de Rede"),
-                 ("", "Origem fixada · amostra " + str(origin.get("sample_index", "—"))),
+        # O título já diz qual é a tela; "paused" (âmbar) fica só para reprodução pausada.
+        pills = [("", "Origem fixada · amostra " + str(origin.get("sample_index", "—"))),
                  ("synthetic", "Cenário hipotético — não altera a Tela 1")]
         slot.markdown(theme.header("AquaGraph · Simulação e Testes de Rede",
                                    "Comparação referência × alternativa · WNTR/EPANET sob demanda", pills),

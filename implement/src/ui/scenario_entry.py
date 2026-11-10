@@ -71,14 +71,16 @@ def execute(origin: dict):
 
 def render_origin(origin: dict):
     st.markdown(theme.section("Origem fixada", "snapshot liberado na Tela 1 · cópia imutável"), unsafe_allow_html=True)
-    columns = st.columns(4, gap="small")
-    columns[0].metric("Trecho de origem", origin["pipe_id"], help=help_texts.ORIGIN_METRICS["pipe"])
-    columns[1].metric("Amostra de origem", origin["sample_index"], help=help_texts.ORIGIN_METRICS["sample"])
-    columns[2].metric("Instante de origem", clock(origin, 0), help=help_texts.ORIGIN_METRICS["instant"])
-    columns[3].metric("Vazão no trecho na origem", theme.number(origin["flow_ls"][origin["pipe_id"]]) + " L/s",
-                      help=help_texts.ORIGIN_METRICS["flow"])
+    with st.container(key="aq-kpis-origin"):  # 2 colunas no celular (CSS do tema)
+        columns = st.columns(4, gap="small")
+        columns[0].metric("Trecho de origem", origin["pipe_id"], help=help_texts.ORIGIN_METRICS["pipe"])
+        columns[1].metric("Amostra de origem", origin["sample_index"], help=help_texts.ORIGIN_METRICS["sample"])
+        columns[2].metric("Instante de origem", clock(origin, 0), help=help_texts.ORIGIN_METRICS["instant"])
+        columns[3].metric("Vazão no trecho na origem", theme.number(origin["flow_ls"][origin["pipe_id"]]) + " L/s",
+                          help=help_texts.ORIGIN_METRICS["flow"])
     st.caption(f"Reprodução {origin['replay_id']} · preparação {origin['preparation_id']} · rede {origin['network_sha256'][:12]}… · capturada em "
-               f"{origin['captured_at']} · origem {origin['origin_id']}. O monitoramento pode avançar sem alterar esta origem.")
+               f"{theme.instant(origin['captured_at'], seconds=True)} · origem {origin['origin_id']}. O monitoramento pode "
+               "avançar sem alterar esta origem.")
     st.caption(help_texts.ORIGIN)
 
 
@@ -162,18 +164,16 @@ def render_result(result: dict, layout: dict, nodes: dict):
     summary = summary_at(deltas, step)
     pipe = origin["pipe_id"]
     flow = deltas["flow"].get(pipe)
-    st.markdown(theme.levels([
-        ("✓", "done", "Reprodução da amostra liberada",
+    sensor_planner.render_checks([
+        ("✓", "Reprodução verificada", "ok",
          f"Referência reconstituída: máx. |ΔP| {theme.number(verification['reproduction']['max_pressure_mca'], 4)} mca · "
-         f"máx. |ΔQ| {theme.number(verification['reproduction']['max_flow_ls'], 4)} L/s "
-         f"(tolerância 0,001).", "Verificada", "ok"),
-        ("✓", "done", "Pré-origem idêntica",
+         f"máx. |ΔQ| {theme.number(verification['reproduction']['max_flow_ls'], 4)} L/s (tolerância 0,001)."),
+        ("✓", "Pré-origem idêntica", "ok",
          f"{verification['pre_origin']['steps']} passo(s) antes da origem; máx. |ΔP| "
          f"{theme.number(verification['pre_origin']['pressure_mca'], 4)} mca · |ΔQ| "
-         f"{theme.number(verification['pre_origin']['flow_ls'], 4)} L/s (tolerância 0,01).", "Verificada", "ok"),
-        ("i", "", "Tela 1 preservada", "Resultado só na sessão da Tela 2; reprodução, cursor e amostras inalterados.",
-         "Isolado", "out"),
-    ]), unsafe_allow_html=True)
+         f"{theme.number(verification['pre_origin']['flow_ls'], 4)} L/s (tolerância 0,01)."),
+        ("i", "Tela 1 preservada", "out", "Resultado só na sessão da Tela 2; reprodução, cursor e amostras inalterados."),
+    ])
     st.caption(help_texts.verification())
     reference, alternative = st.columns(2, gap="medium")
     endpoints = origin["pipe_nodes"]
@@ -183,29 +183,31 @@ def render_result(result: dict, layout: dict, nodes: dict):
             values = deltas["pressure"].get(node)
             items.append(("Pressão nó " + node, theme.number(values[source][step]) if values else "—", "mca", ""))
         return items
+    # Acento lateral: ciano = referência, dourado = intervenção (mesmo par das curvas no horizonte).
     with reference:
-        with st.container(border=True):
+        with st.container(border=True, key="aq-card-ref"):
             st.markdown(theme.card_head("Referência", "Sem intervenção", "Execução pareada do INP original"),
                         unsafe_allow_html=True)
-            st.markdown(theme.tiles(tiles("ref")), unsafe_allow_html=True)
+            st.markdown(theme.tiles(tiles("ref"), cols=3), unsafe_allow_html=True)
     with alternative:
-        with st.container(border=True):
+        with st.container(border=True, key="aq-card-alt"):
             st.markdown(theme.card_head("Alternativa", "Com intervenção", result["intervention"]["precedence"]),
                         unsafe_allow_html=True)
-            st.markdown(theme.tiles(tiles("alt")), unsafe_allow_html=True)
+            st.markdown(theme.tiles(tiles("alt"), cols=3), unsafe_allow_html=True)
     st.caption(help_texts.REFERENCE_ALTERNATIVE)
-    columns = st.columns(5, gap="small")
-    columns[0].metric("ΔQ no trecho (L/s)", theme.signed(flow["delta"][step]) if flow else "—",
-                      help=help_texts.delta_metric("flow"))
-    drop, rise = summary["largest_drop"], summary["largest_rise"]
-    columns[1].metric("Maior queda ΔP (mca)", f"{theme.signed(drop['delta'])} · nó {drop['id']}" if drop else "Nenhuma",
-                      help=help_texts.delta_metric("drop"))
-    columns[2].metric("Maior elevação ΔP (mca)", f"{theme.signed(rise['delta'])} · nó {rise['id']}" if rise else "Nenhuma",
-                      help=help_texts.delta_metric("rise"))
-    columns[3].metric("Nós com |ΔP| ≥ 0,1 mca", f"{summary['nodes_changed']} de {summary['nodes']}",
-                      help=help_texts.delta_metric("nodes"))
-    columns[4].metric("Ligações com |ΔQ| ≥ 0,1 L/s", f"{summary['links_changed']} de {summary['links']}",
-                      help=help_texts.delta_metric("links"))
+    with st.container(key="aq-kpis-delta"):  # 2 colunas no celular (CSS do tema)
+        columns = st.columns(5, gap="small")
+        columns[0].metric("ΔQ no trecho (L/s)", theme.signed(flow["delta"][step]) if flow else "—",
+                          help=help_texts.delta_metric("flow"))
+        drop, rise = summary["largest_drop"], summary["largest_rise"]
+        columns[1].metric("Maior queda ΔP (mca)", f"{theme.signed(drop['delta'])} · nó {drop['id']}" if drop else "Nenhuma",
+                          help=help_texts.delta_metric("drop"))
+        columns[2].metric("Maior elevação ΔP (mca)", f"{theme.signed(rise['delta'])} · nó {rise['id']}" if rise else "Nenhuma",
+                          help=help_texts.delta_metric("rise"))
+        columns[3].metric("Nós com |ΔP| ≥ 0,1 mca", f"{summary['nodes_changed']} de {summary['nodes']}",
+                          help=help_texts.delta_metric("nodes"))
+        columns[4].metric("Ligações com |ΔQ| ≥ 0,1 L/s", f"{summary['links_changed']} de {summary['links']}",
+                          help=help_texts.delta_metric("links"))
     st.caption(help_texts.DELTAS)
     if summary["negative_alternative"]:
         st.warning("Pressão negativa na alternativa nos nós " + ", ".join(summary["negative_alternative"][:12]) +

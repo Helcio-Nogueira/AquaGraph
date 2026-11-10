@@ -249,7 +249,11 @@ class ScenarioFromMonitoringAppTests(unittest.TestCase):
         origin = deepcopy(app.session_state["scenario_origin"])
         self.assertEqual((origin["sample_index"], origin["pipe_id"], origin["replay_id"]), (5, selected, self.replay_id))
         text = " ".join(item.value for item in app.markdown)
-        self.assertIn("Tela 2 · Simulação e Testes de Rede", text)
+        # TUI-02: o título identifica a Tela 2; a pílula repetida (e o âmbar de "pausada") saiu.
+        header = next(item.value for item in app.markdown if 'class="aq-header"' in item.value)
+        self.assertIn("AquaGraph · Simulação e Testes de Rede", header)
+        self.assertIn("Origem fixada · amostra 5", header)
+        self.assertNotIn("aq-pill paused", header)
         self.assertIn("Resultado Pendente de Execução", text)
         self.assertFalse([m for m in app.metric if m.label.startswith("ΔQ")])
         # Monitoramento avança enquanto a Tela 2 está aberta: a origem não muda.

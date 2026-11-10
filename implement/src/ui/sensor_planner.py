@@ -213,7 +213,7 @@ def render_transparency(evaluation: dict):
     """T06-04: justificativas, método, limitações e ausências ao lado do mapa."""
     st.markdown(theme.section("Justificativas, limitações e ausências", "transparência da recomendação"),
                 unsafe_allow_html=True)
-    with st.container(border=True, height=560):
+    with st.container(border=True, height=540, key="aq-transparency"):  # texto 0,875rem (CSS do tema)
         st.markdown("**Justificativas por sensor**")
         if not evaluation["rows"]:
             st.caption("Nenhum sensor selecionado.")
@@ -236,19 +236,28 @@ def render_suggestions(evaluation: dict):
         st.info("Nenhum ponto da rede supera o limiar do instrumento para estas hipóteses; as sugestões abaixo "
                 "também ficam sem ganho.")
     for item in suggestions:
-        columns = st.columns([0.5, 2.6, 1.6, 1.1], gap="small", vertical_alignment="center")
-        columns[0].markdown(f"**S{item['posicao']}**")
-        columns[1].markdown(f"{label(item)} · |Δ| máx. {theme.number(item['pico_abs'], 3)} {item['unidade']} às "
-                            f"{item['instante']} (+{item['offset_h']} h)")
-        columns[2].markdown("sem ganho" if item["sem_ganho"] else
-                            f"ganho {theme.number(item['ganho'])} · prioridade {PRIORITY[item['prioridade']]}")
-        columns[3].button("Já selecionado" if item["ja_selecionado"] else "Acrescentar",
-                          key=f"add-suggestion-{item['posicao']}", disabled=item["ja_selecionado"], on_click=add_sensor,
-                          args=(item["grandeza"], item["elemento_id"]), width="stretch")
+        # Uma linha por sugestão; o ganho vira badge na cor da classe (mesmos tokens do mapa).
+        gain = "sem_ganho" if item["sem_ganho"] else item["prioridade"]
+        badge = "sem ganho" if item["sem_ganho"] else f"ganho {theme.number(item['ganho'])} · {PRIORITY[item['prioridade']]}"
+        row, action = st.columns([5, 1.2], gap="small", vertical_alignment="center")
+        row.markdown(theme.risk_rows([(f"S{item['posicao']}",
+                                       f"{label(item)} · |Δ| máx. {theme.number(item['pico_abs'], 3)} {item['unidade']} "
+                                       f"às {item['instante']} (+{item['offset_h']} h)", badge, "gain-" + gain)]),
+                     unsafe_allow_html=True)
+        action.button("Já selecionado" if item["ja_selecionado"] else "Acrescentar",
+                      key=f"add-suggestion-{item['posicao']}", disabled=item["ja_selecionado"], on_click=add_sensor,
+                      args=(item["grandeza"], item["elemento_id"]), width="stretch")
     st.button("Acrescentar as sugestões à seleção", key="add-suggestions", on_click=add_suggestions,
               args=(suggestions,), disabled=all(item["ja_selecionado"] for item in suggestions))
     st.caption("Ganhos não se somam: pontos no mesmo caminho de vazão tendem a ser redundantes. Acrescentar só relê "
                "as séries já simuladas.")
+
+
+def render_checks(checks: list[tuple[str, str, str, str]]):
+    """Verificações numa linha de chips (as duas saídas da Tela 2); os números ficam no expander e no title."""
+    st.markdown(theme.chips(checks), unsafe_allow_html=True)
+    with st.expander(theme.CHECKS_LABEL):
+        st.markdown(theme.checks_markdown(checks))
 
 
 def render_result(hypotheses: dict, evaluation: dict, layout: dict, nodes: dict):
@@ -256,38 +265,41 @@ def render_result(hypotheses: dict, evaluation: dict, layout: dict, nodes: dict)
     st.markdown(theme.section("Avaliação de sensores virtuais",
                               f"hipóteses {hypotheses['hypotheses_id']} · avaliação {evaluation['evaluation_id']} · "
                               f"{hypotheses['engine']}"), unsafe_allow_html=True)
-    st.markdown(theme.levels([
-        ("✓", "done", "Reprodução da amostra liberada",
+    render_checks([
+        ("✓", "Reprodução verificada", "ok",
          f"{verification['executions']} execução(ões) pareada(s): máx. |ΔP| "
          f"{theme.number(verification['reproduction_pressure_mca'], 4)} mca · máx. |ΔQ| "
-         f"{theme.number(verification['reproduction_flow_ls'], 4)} L/s (tolerância 0,001).", "Verificada", "ok"),
-        ("✓", "done", "Pré-origem idêntica",
+         f"{theme.number(verification['reproduction_flow_ls'], 4)} L/s (tolerância 0,001)."),
+        ("✓", "Pré-origem idêntica", "ok",
          f"{verification['pre_origin_steps']} passo(s) antes da origem; máx. |ΔP| "
          f"{theme.number(verification['pre_origin_pressure_mca'], 4)} mca · |ΔQ| "
-         f"{theme.number(verification['pre_origin_flow_ls'], 4)} L/s (tolerância 0,01).", "Verificada", "ok"),
-        ("i", "", "Física inalterada pelos sensores",
+         f"{theme.number(verification['pre_origin_flow_ls'], 4)} L/s (tolerância 0,01)."),
+        ("i", "Física inalterada pelos sensores", "out",
          "Hipóteses simuladas uma vez, sem sensores; a seleção só escolhe onde ler as séries. Tela 1 e reprodução "
-         "preservadas.", "Isolado", "out"),
-    ]), unsafe_allow_html=True)
+         "preservadas."),
+    ])
     columns = st.columns(2, gap="medium")
-    for column, item in zip(columns, hypotheses["hypotheses"]):
+    # Acento lateral igual ao das curvas H1 × H2: ciano = H1, dourado tracejado = H2.
+    for number, (column, item) in enumerate(zip(columns, hypotheses["hypotheses"]), start=1):
         with column:
-            with st.container(border=True):
+            with st.container(border=True, key=f"aq-card-h{number}"):
                 st.markdown(theme.card_head(f"Hipótese {item['label'][:2]} · objetivo {hypotheses['objective']}",
                                             item["short"], item["description"]), unsafe_allow_html=True)
     best = summary["best"]
-    metrics = st.columns(4, gap="small")
-    metrics[0].metric("Sensores avaliados", summary["sensors"],
-                      help=f"{summary['pressure']} de pressão · {summary['flow']} de vazão")
-    metrics[1].metric("Sem ganho", f"{summary['sem_ganho']} de {summary['sensors']}", help=help_texts.NO_GAIN)
-    metrics[2].metric("Melhor ponto selecionado",
-                      f"{best['elemento_tipo'].capitalize()} {best['elemento_id']} · {theme.number(best['ganho'])}"
-                      if best else "Nenhum com ganho",
-                      help=f"{label(best)} · ganho {theme.number(best['ganho'])} · |Δ| máx. "
-                           f"{theme.number(best['pico_abs'], 3)} {best['unidade']}" if best else
-                      "Nenhum sensor selecionado supera o limiar do instrumento.")
-    metrics[3].metric("Pontos da rede com ganho", f"{summary['network_points_with_gain']} de {summary['network_points']}",
-                      help="Cada junção (pressão) e tubulação (vazão) avaliada isoladamente.")
+    with st.container(key="aq-kpis-sensors"):  # 2 colunas no celular (CSS do tema)
+        metrics = st.columns(4, gap="small")
+        metrics[0].metric("Sensores avaliados", summary["sensors"],
+                          help=f"{summary['pressure']} de pressão · {summary['flow']} de vazão")
+        metrics[1].metric("Sem ganho", f"{summary['sem_ganho']} de {summary['sensors']}", help=help_texts.NO_GAIN)
+        metrics[2].metric("Melhor ponto selecionado",
+                          f"{best['elemento_tipo'].capitalize()} {best['elemento_id']} · {theme.number(best['ganho'])}"
+                          if best else "Nenhum com ganho",
+                          help=f"{label(best)} · ganho {theme.number(best['ganho'])} · |Δ| máx. "
+                               f"{theme.number(best['pico_abs'], 3)} {best['unidade']}" if best else
+                          "Nenhum sensor selecionado supera o limiar do instrumento.")
+        metrics[3].metric("Pontos da rede com ganho",
+                          f"{summary['network_points_with_gain']} de {summary['network_points']}",
+                          help="Cada junção (pressão) e tubulação (vazão) avaliada isoladamente.")
     if hypotheses["control_divergence"]:
         st.warning(evaluation["transparency"]["control_warning"])
     if summary["sensors"] and summary["sem_ganho"] == summary["sensors"]:

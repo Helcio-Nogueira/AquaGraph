@@ -325,11 +325,19 @@ def levels(items: list[tuple[str, str, str, str, str, str]]) -> str:
     return f'<div class="aq-levels">{cards}</div>'
 
 
+CHECKS_LABEL = "Detalhe das verificações"
+
+
 def chips(items: list[tuple[str, str, str, str]]) -> str:
     """Linha de chips: (símbolo, texto, classe ok/out, detalhe acessível em title)."""
     body = "".join(f'<span class="aq-chip {escape(kind)}" title="{escape(detail)}"><b aria-hidden="true">'
                    f'{escape(symbol)}</b>{escape(text)}</span>' for symbol, text, kind, detail in items)
     return f'<div class="aq-chips" role="list">{body}</div>'
+
+
+def checks_markdown(items: list[tuple[str, str, str, str]]) -> str:
+    """Detalhe numérico dos mesmos chips, em lista (fica num expander)."""
+    return "\n".join(f"- **{text}** — {detail}" for _, text, _, detail in items)
 
 
 def tiles(items: list[tuple[str, str, str, str]], cols: int = 2) -> str:
