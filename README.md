@@ -206,7 +206,10 @@ Instalação dos pacotes, quando necessária, a partir da raiz:
 As ferramentas do replay na main são executadas em `implement`. O procedimento
 de importação, criação de ID novo, controle e consulta está em
 [REPLAY-POSTGRES.md](implement/src/persistence/REPLAY-POSTGRES.md).
-O relógio usa 1 h simulada/60 s reais; consulta não inicia ou avança o replay.
+O relógio usa 1 h simulada/60 s reais (DEC-017) ou, escolhido na criação, 30 s reais
+(DEC-028, provisória); consulta não inicia ou avança o replay. Demonstração ao vivo em
+um comando: `..\.venv\Scripts\python.exe -B tools/demo_ao_vivo.py` (em `implement`),
+com avaliação agendada de riscos (DEC-029) e a Tela 1 em "Acompanhar ao vivo".
 
 A UI e suas ferramentas estão incorporadas à main. Em `implement`:
 

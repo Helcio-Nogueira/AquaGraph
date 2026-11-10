@@ -429,7 +429,7 @@ separadas. A implementação passa a `f07-heuristica-transparente-v2`:
 
 - **Data:** 2026-11-10.
 - **Status:** Provisória — aguarda ratificação do PO. Implementada na branch
-  `feature/tela1-ao-vivo` (TAV-01 e TAV-04).
+  `feature/tela1-ao-vivo` (TAV-01, TAV-04 e TAV-05).
 - **Contexto:** No feedback de 10/11/2026 (plano `docs/plano-feedback-po-2026-11-10.md`,
   P1), o PO pediu que a Tela 1 acompanhe a rede "em tempo real", com agendador
   automático e "30 segundos como se fosse uma hora simulada". A DEC-017 fixou 60 s.
@@ -446,9 +446,22 @@ separadas. A implementação passa a `f07-heuristica-transparente-v2`:
   existentes continuam a 60 s. Outro valor é recusado pelo banco. A consulta não
   avança o relógio; a liberação continua só pelo worker. O núcleo isolado
   `ReplayClock` permanece no fator 60. A 30 s/h, as 169 amostras terminam em 84 minutos.
+- **Tela 1 ao vivo (TAV-05):** chave "Acompanhar ao vivo", ligada por padrão quando a
+  reprodução escolhida está `executando`. Um fragmento Streamlit consulta a cada ~2 s só o
+  estado/cursor (`NetworkQueryService.run_status`, papel leitor) e, quando sai amostra
+  nova ou o estado muda, recarrega a página inteira (mapa, ficha, painel e cabeçalho no
+  mesmo instante). Reprodução padrão: a `executando` iniciada mais recentemente; senão
+  `net3-integracao-mocks-v1`; valor já escolhido na sessão prevalece. Cabeçalho com selo
+  "Ao vivo · 1 h simulada a cada N s" e tempo desde a última liberação, com a próxima
+  apenas estimada (o agendador pode atrasar cerca de 2 s). Ficha com a evolução do trecho
+  nas últimas 24 amostras liberadas até o instante exibido. Painel "Situações mais críticas"
+  lido das avaliações gravadas (DEC-029).
+- **Ajuste da DEC-022 (navegação):** com o acompanhamento ligado, o snapshot deixa de ficar
+  fixo até "Atualizar consulta" e segue o cursor; o trecho selecionado, a camada F07 e a
+  origem fixada da Tela 2 são preservados. Com a chave desligada, vale o comportamento
+  anterior. Ao pausar ou concluir, as consultas automáticas param e a tela diz isso.
 - **Limites:** PostgreSQL local de desenvolvimento; sem serviço instalado, implantação
-  externa ou telemetria real. O modo ao vivo da interface (TAV-05) não faz parte desta
-  decisão de backend.
+  externa ou telemetria real. A tela consulta, nunca avança o relógio nem escreve.
 - **Sem nova dependência.**
 
 ### DEC-029: Avaliação agendada de riscos operacionais, níveis e limiares
@@ -462,7 +475,7 @@ separadas. A implementação passa a `f07-heuristica-transparente-v2`:
   e ranking F07 eram calculados só ao abrir a página, sem registro. F10 (detector) e a
   calibração de limiares não existem.
 - **Decisão:** O serviço agendado (`serve --avaliar-riscos`) avalia, depois de cada
-  liberação, as amostras liberadas ainda sem avaliação (até 2 por ciclo) e grava uma
+  liberação, as amostras liberadas ainda sem avaliação (1 por ciclo, lote configurável) e grava uma
   avaliação por (reprodução, amostra, modelo). Modelo `risco-operacional-limiar-v1`,
   **heurística declarada, não modelo treinado**. Nível sobre a maior queda de pressão de
   junção em relação à média das amostras liberadas, pelo mesmo cálculo do ponto de
@@ -489,5 +502,15 @@ separadas. A implementação passa a `f07-heuristica-transparente-v2`:
   61; amostras 15 a 18, nó 10). A queda passa de 10 mca em 78 das 168 amostras
   comparáveis e de 20 mca em 5; maior queda 23,8 mca (amostra 15).
 - **Sem nova dependência.**
-- **Pendências:** ratificação dos níveis e limiares pelo PO; calibração; F10; painel
-  "Situações mais críticas" na Tela 1 (TAV-05).
+- **Apresentação (TAV-05):** o painel "Situações mais críticas · avaliação agendada" da
+  Tela 1 lê `aq_operational.risk_assessments` pelo papel leitor, para a amostra exibida ou
+  a mais recente avaliada até ela. Mostra faixa do nível com cor semântica, motivo,
+  recomendação, instantes simulado e da execução, lista operacional (nó e trechos
+  candidatos com "Ver no mapa") e, separadas, as listas preventivas F07 e RF, além do
+  histórico dos níveis e das limitações. A interface só mapeia nível para cor; limiares e
+  textos vêm do payload.
+- **Correções da revisão independente (2026-11-10):** `--dataset-id` não visível é
+  recusado antes do serviço e, sem cadastro visível, F07/RF ficam `indisponivel` (não
+  se grava ranking sem cadastro); queda exibida truncada em 2 casas, sem contradizer o
+  nível; lote padrão de 1 amostra por ciclo.
+- **Pendências:** ratificação dos níveis e limiares pelo PO; calibração; F10.

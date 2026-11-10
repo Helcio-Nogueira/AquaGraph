@@ -252,10 +252,12 @@ telemetria e não recalcula toda a hidráulica a cada atualização da Tela 1.
 ## 5.2 Reprodução temporal determinística da Tela 1
 
 O backend local implementa o contrato
-[replay-temporal.md](../contracts/replay-temporal.md): amostra horária, fator 60,
-1 h simulada/60 s reais, consulta-alvo do worker a cada segundo, pausa/retomada
-e conclusão sem loop. A UI complementar da feature consulta esse estado,
-mas não conclui a Tela 1 inteira nem as análises. `analyzed_at` permanece NULL.
+[replay-temporal.md](../contracts/replay-temporal.md): amostra horária, fator 60
+(1 h simulada/60 s reais, padrão DEC-017) ou 120 (30 s reais, DEC-028, provisória),
+consulta-alvo do worker a cada segundo, pausa/retomada e conclusão sem loop. A UI
+consulta esse estado e, com "Acompanhar ao vivo", segue o cursor sem avançá-lo, mas
+não conclui as análises F10. `analyzed_at` é preenchido quando o serviço com
+avaliação agendada (DEC-029) grava a avaliação da amostra; sem ele, permanece NULL.
 
 A base de referência contém a sequência completa de estados preparados. Os
 dados operacionais disponibilizados contêm somente as amostras até a posição

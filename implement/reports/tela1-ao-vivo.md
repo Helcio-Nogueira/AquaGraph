@@ -24,7 +24,8 @@ provisórias, aguardando ratificação do PO.
   primeira avaliação prevalece, marca `analyzed_at`) e views do leitor
   `aq_operational.risk_assessments` e `risk_pending`, limitadas às amostras
   liberadas. `src/services/risk_monitor.py`: `assess()` pura e `RiskMonitor`, que lê
-  pelo papel leitor e grava pela função do worker (até 2 amostras por ciclo).
+  pelo papel leitor e grava pela função do worker (lote de 1 amostra por ciclo após
+  a revisão; era 2).
   `serve(..., risk_monitor=None)` mantém o comportamento anterior; com monitor,
   avalia depois da liberação e conta falhas em `assessment_errors`. CLI
   `serve --replay-id <id> --avaliar-riscos [--dataset-id <id>]`.
@@ -131,19 +132,13 @@ relógio após a mudança do snapshot, `Ran 35 tests in 125.037s — OK`; árvor
 preparada do commit TAV-01 isolada (`git checkout-index`), `Ran 28 tests in
 39.186s — OK`; após os ajustes de robustez, `Ran 21 tests in 15.671s — OK`.
 
-Suíte completa, executada uma vez sobre o código final (`4b04189`):
-
-```text
-# Raiz da worktree
-PYTHONPATH=implement AQUAGRAPH_POSTGRES_TESTS=1 ./.venv/Scripts/python.exe -B -m unittest discover -s implement/tests -p "test_*.py" -v
-Ran 145 tests in 305.293s
-OK
-```
-
-Os 145 testes são os 118 da base mais os 27 novos, sem falhas, erros ou testes
-ignorados. Log: `implement/reports/tela1-ao-vivo-tests.log`. A suíte da base levava
-cerca de 13 min; a queda para cerca de 5 min acompanha a consulta de snapshot mais
-rápida usada pelos AppTests. Essa relação é provável, mas não foi medida à parte.
+Suíte completa da entrega de backend, executada uma vez sobre `4b04189`:
+`Ran 145 tests in 305.293s — OK` (os 118 da base mais os 27 novos, sem falhas,
+erros ou testes ignorados), no banco de desenvolvimento compartilhado. O log
+versionado `implement/reports/tela1-ao-vivo-tests.log` foi substituído pela
+execução final, depois da TAV-05 e das correções (seção "Suíte completa final").
+A duração depende da carga no banco compartilhado e não é comparável entre
+execuções; o revisor mediu 598 s sob carga.
 
 ### Limitações
 
@@ -157,15 +152,157 @@ rápida usada pelos AppTests. Essa relação é provável, mas não foi medida �
 - `risk_pending` usa `analyzed_at`, marcado pela primeira avaliação de qualquer
   modelo. Com um único modelo nesta etapa, pendente equivale a "sem avaliação". Um
   segundo modelo exigiria pendência por modelo.
-- A avaliação roda no mesmo processo e laço do `serve`. Lotes de até 2 amostras
-  mantêm o ciclo perto de 1 s; a primeira leitura do traçado pelo WNTR (cerca de 6 s)
-  é feita antes do início no lançador, mas não no `replay_db.py serve`.
+- A avaliação roda no mesmo processo e laço do `serve` e soma seu tempo ao ciclo.
+  Medido em 10/11/2026 no banco de desenvolvimento: 0,53 a 0,87 s por amostra
+  (mediana 0,60 s; 21 amostras, `RiskMonitor.run_once` com lote 1). O revisor mediu
+  0,76 a 1,05 s por amostra, 1,28 s por amostra na série completa e 1,6 a 2,6 s por
+  ciclo com 2 pendentes. Por isso o lote padrão passou a 1 amostra por ciclo
+  (`fb2c91c`). Na prova do lançador com a Tela 1 aberta, 220 ciclos levaram 249 s
+  (1,13 s por ciclo), com 9 avaliações. A primeira leitura do
+  traçado pelo WNTR (cerca de 6 s) é feita antes do início no lançador, mas não no
+  `replay_db.py serve`.
 - As migrações 004/005 estão aplicadas no PostgreSQL de desenvolvimento
   compartilhado. Uma worktree sem esses arquivos continua funcionando (assinaturas e
   views preservadas), mas `tools/verify_replay_postgres.py` dessa worktree acusaria
   divergência na lista de migrações.
-- A Tela 1 ainda não acompanha ao vivo nem mostra as avaliações (TAV-05). Hoje é
-  preciso escolher a reprodução e usar "Atualizar consulta".
 - O núcleo isolado `ReplayClock` continua no fator 60.
 - Backend local de desenvolvimento: sem serviço instalado, implantação externa ou
   telemetria real.
+
+## Interface (TAV-05)
+
+### Tarefas
+
+- **Acompanhar ao vivo** (`04190fb`): a chave "Acompanhar ao vivo" (`live_follow`)
+  vem ligada quando a reprodução escolhida está `executando`. O fragmento
+  `st.fragment(run_every=2)` de `src/ui/live_monitor.py` consulta só
+  `NetworkQueryService.run_status` (papel leitor). Com amostra nova ou mudança de
+  estado, chama `st.rerun()` da página inteira. Cada execução completa também confere
+  o cursor antes de usar o snapshot. Com a chave desligada, vale "Atualizar consulta".
+  Ao pausar ou concluir, as consultas automáticas param e a tela informa. Trecho
+  selecionado, camada F07 (`priority_layer`) e a chave são preservados na ida e
+  volta da Tela 2 e na consulta detalhada. A origem fixada da Tela 2 não muda.
+- **Reprodução padrão:** a `executando` iniciada mais recentemente; senão
+  `net3-integracao-mocks-v1`; senão nenhuma. Valor já presente na sessão prevalece.
+- **Cabeçalho:** selo verde "Ao vivo · 1 h simulada a cada N s" (N de
+  `runs.seconds_per_hour`). Ao lado da chave, o tempo desde a última liberação
+  (relógio do servidor) e a próxima apenas estimada ("o agendador pode atrasar cerca
+  de 2 s").
+- **Ficha rápida:** os valores acompanham o snapshot. O gráfico "Evolução nas amostras
+  liberadas" mostra vazão do trecho e pressões das duas pontas nas últimas 24 amostras
+  até o instante exibido (`pipe_history`). O eixo de datas foi corrigido em `2da42ed`.
+- **Painel "Situações mais críticas · avaliação agendada"** (`src/ui/risk_panel.py`),
+  acima do ponto de atenção, lido de `risk_overview` (avaliação da amostra exibida ou a
+  mais recente até ela):
+  - faixa do nível com cor semântica, motivo, recomendação, instante simulado e da
+    execução agendada;
+  - lista operacional (nó e área) com "Ver no mapa · trecho X";
+  - listas preventivas separadas (top 5 F07 heurística e top 5 RF experimental, cada
+    uma com rótulo);
+  - histórico em faixa colorida e limitações em expander;
+  - sem avaliação gravada, explica como iniciar (`tools/demo_ao_vivo.py`).
+
+  Falha de consulta degrada só o painel ou o acompanhamento. Cores por nível são
+  mapeamento de apresentação; limiares e textos vêm do payload. O CSS novo está em
+  `theme.py`.
+
+### Evidências
+
+**AppTest com PostgreSQL** (`tests/test_tela1_ao_vivo_ui.py`, 11 testes; 3 sem banco):
+- reprodução executando vira padrão com a chave ligada e o selo de 30 s;
+- após `transition` com instante injetado, a execução seguinte mostra a amostra 1 sem
+  clicar, com o mesmo trecho e a ficha com a vazão da amostra 1; com a chave
+  desligada, a amostra 2 só aparece em "Atualizar consulta"; a tela não altera o
+  estado da reprodução;
+- a pausa interrompe o acompanhamento;
+- o painel mostra o nível gravado da amostra 5 ("Acionar equipe técnica", nó 61), o
+  histórico de 6 amostras, as listas preventivas rotuladas, e "Ver no mapa" seleciona
+  e destaca o trecho;
+- sem avaliação, o painel orienta o lançador;
+- falha de `risk_overview`/`run_status` degrada só o painel e o acompanhamento;
+- ida e volta da Tela 2 mantém a origem na amostra 0, enquanto a Tela 1 avança para
+  a 1;
+- a evolução do trecho não inclui amostra futura e confere com o leitor.
+
+Regressão da UI existente: `test_mock_integration`, `test_scenario_from_monitoring`,
+`test_schematic_map` e os novos, `Ran 45 tests in 231.486s — OK`. Uma execução
+anterior falhou só por eu ter editado módulos durante a própria execução (módulo
+antigo em cache sem `render_for`); repetida com o código final, passou.
+
+**Navegador real** (Google Chrome instalado, modo headless, via DevTools Protocol com o pacote
+`websockets` já instalado no venv; script de verificação fora do repositório, sem
+dependência nova). O lançador rodou com `tools/demo_ao_vivo.py --iteracoes 220`
+(reprodução `net3-ao-vivo-20261110-115138`, 30 s/h) e o Streamlit em
+`127.0.0.1:8510`. Uma única página, sem recarregar nem clicar, foi lida três vezes
+com 35 s de intervalo:
+
+```text
+11:54:13 amostra 4 · selo "Ao vivo · 1 h simulada a cada 30 s" · Monitorar · 01/11/2026 04:00 UTC
+         "Última amostra liberada há 25 s · próxima em ~5 s (estimativa; o agendador pode atrasar cerca de 2 s)"
+11:54:49 amostra 5 · Acionar equipe técnica · 01/11/2026 05:00 UTC · "há 30 s · próxima a qualquer instante"
+11:55:24 amostra 7 · Atenção do operador · 01/11/2026 07:00 UTC · "há 4 s · próxima em ~26 s"
+```
+
+A captura da segunda leitura mostrou cabeçalho, painel (faixa vermelha "Acionar
+equipe técnica", nó 61, trechos 329 e 333, faixa 0–5), ponto de atenção, mapa e ficha
+com o gráfico de evolução. A captura revelou rótulos do eixo do gráfico sobrepostos,
+corrigidos em `2da42ed`. Ao fim: o Streamlit foi encerrado; o lançador terminou
+sozinho (220 ciclos, 120 ticks, 9 avaliações, 0 falhas) e pausou a reprodução no
+cursor 8.
+
+Recaptura depois da correção do eixo (reprodução `net3-ao-vivo-20261110-121235`,
+`--iteracoes 110`): ticks "01/11 00h … 01/11 03h" legíveis na ficha. Como o lançador
+já tinha terminado e pausado, a mesma página mostrou o estado parado:
+"Monitoramento Operacional · reprodução pausada" e "Reprodução pausada:
+acompanhamento ao vivo parado, sem novas consultas automáticas". Streamlit encerrado;
+reprodução pausada no cursor 3.
+
+### Limitações
+
+- A tela consulta o banco a cada ~2 s por sessão aberta (cerca de 0,2 a 0,4 s por
+  consulta no banco de desenvolvimento). Não houve teste de carga com várias sessões.
+- AppTest não dispara o temporizador do fragmento: os testes provam a execução
+  seguinte, e o disparo automático foi provado no navegador.
+- A estimativa da próxima amostra ignora pausas anteriores e o atraso do agendador.
+- Sem inspeção de acessibilidade formal. Os níveis têm rótulo textual além da cor, e
+  a faixa de histórico traz `title`/`aria-label`.
+
+## Correções da revisão independente (backend `bfcfe2b..4b04189`)
+
+1. **Importante, dataset explícito inexistente** (`fb2c91c`): `serve --avaliar-riscos
+   --dataset-id` recusa ID não visível na reprodução (`check_dataset`, saída 2). Na
+   avaliação, sem registro cadastral visível, `priorities_f07` e `experiment_rf` ficam
+   `indisponivel` com motivo, em vez de um ranking de 117 trechos sem cadastro gravado
+   para sempre. Testes: unitário (sem cadastro e só com conflito) e PostgreSQL (CLI
+   recusa com saída 2 e nada é gravado; pela API, avaliações sem listas preventivas).
+2. **Ctrl+C perdia as estatísticas** (`5aa30ae`): `serve(..., stats=dict)` preenche o
+   dicionário do chamador. O lançador guarda as estatísticas com `interrupted: true`,
+   e o CLI `serve` também as devolve. Testes unitário e PostgreSQL.
+3. **Pausa que falha mascarava o erro** (`5aa30ae`): a reserva é protegida, o erro
+   original propaga e o lançador imprime `tools/replay_db.py control <id> pause`.
+   Teste PostgreSQL com pausa e leitura falhando.
+4. **Lote de 2 versus ciclo de 1 s** (`fb2c91c` e este relatório): lote padrão 1 e
+   números medidos acima.
+5. **"Suíte da base ~13 min" sem fonte:** frase retirada. O número vinha da
+   instrução da tarefa e não foi medido nesta branch.
+6. **Documentação desatualizada:** adendo 1.1 do contrato (papéis worker/leitor),
+   `README.md` raiz (30 s/h e lançador), `implement/src/replay/README.md` (fator da
+   reprodução, lote 1), `docs/implantacao.md` (fator 60/120 e `analyzed_at`).
+7. **Arredondamento** (`fb2c91c`): queda truncada em 2 casas no motivo, no painel e
+   no aviso do lançador (9,996 aparece 9,99, "abaixo de 10 mca"). Sem junção abaixo
+   da média, o motivo diz "Nenhuma junção abaixo da média". Testes unitários. O
+   `model_id` não mudou: só o texto mudou, e o nível é o mesmo.
+
+## Suíte completa final
+
+Executada uma vez sobre o código final (`2da42ed`), raiz da worktree, PostgreSQL de
+desenvolvimento compartilhado:
+
+```text
+PYTHONPATH=implement AQUAGRAPH_POSTGRES_TESTS=1 ./.venv/Scripts/python.exe -B -m unittest discover -s implement/tests -p "test_*.py" -v
+Ran 164 tests in 466.715s
+OK
+```
+
+São 164 testes: 145 da entrega de backend, 11 da TAV-05 e 8 das correções da revisão.
+Nenhum falhou, deu erro ou foi ignorado. Log: `implement/reports/tela1-ao-vivo-tests.log`.

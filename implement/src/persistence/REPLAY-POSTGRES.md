@@ -123,12 +123,19 @@ com avaliação até Ctrl+C e pausa ao sair):
 ```
 
 A avaliação (`src/services/risk_monitor.py`) lê pelo papel leitor o snapshot da
-amostra pendente e grava pela função do worker, até 2 amostras por ciclo, depois
-da liberação. Falha na avaliação entra em `assessment_errors` e no log, sem
+amostra pendente e grava pela função do worker, 1 amostra por ciclo (lote
+configurável; cerca de 0,5 a 1 s por amostra), depois da liberação. Com `--dataset-id`,
+o ID precisa estar visível na reprodução; sem cadastro visível, as listas preventivas
+ficam `indisponivel`. Falha na avaliação entra em `assessment_errors` e no log, sem
 impedir liberações; após 3 falhas, a amostra fica sem avaliação naquele processo.
 O nível é heurístico, com limiares não calibrados de 10 e 20 mca sobre a maior
 queda de pressão em relação à média das amostras liberadas. Não é detecção F10
 nem vazamento confirmado; a série Net3 não tem vazamento injetado.
+
+Na Tela 1, com "Acompanhar ao vivo" ligado (padrão para reprodução `executando`), a
+página consulta só o cursor a cada ~2 s pelo papel leitor e carrega a amostra nova
+sozinha. O painel "Situações mais críticas" lê as avaliações gravadas. A interface não
+inicia, não avança e não pausa a reprodução: o relógio continua no `serve`/lançador.
 
 ## Validação
 

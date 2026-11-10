@@ -113,8 +113,12 @@ da consulta, sincronizada com seus clientes Python, CLI e testes.
   com finais de linha normalizados; reaplicação divergente é recusada.
 - aquagraph_preparer: EXECUTE somente em import_preparation(jsonb).
 - aquagraph_scheduler: EXECUTE somente em schedule(text).
-- aquagraph_worker: EXECUTE em create_replay, transition e work_once.
-- aquagraph_reader: SELECT somente em aq_operational.runs/samples/nodes/links.
+- aquagraph_worker: EXECUTE em create_replay, transition e work_once; pelo adendo
+  1.2, também na sobrecarga create_replay(id, preparação, seconds_per_hour) e em
+  record_risk_assessment.
+- aquagraph_reader: SELECT somente nas views aq_operational: runs/samples/nodes/links,
+  complementary_records (contrato integracao-mocks) e, pelo adendo 1.2,
+  risk_assessments/risk_pending.
 - Nenhum dos quatro papéis de aplicação lê aq_private, altera referências ou
   recebe privilégios de proprietário. Funções definidoras usam search_path fixo
   e nomes qualificados; EXECUTE público é revogado. Administradores são uma
@@ -210,10 +214,17 @@ hashes das migrações 001–003 inalterados; `004_replay_speed.sql` e
   devolve sample null e listas vazias. `risk_pending` e `risk_assessments` leem as
   views acima pelo papel leitor.
 - Serviço: `serve(..., risk_monitor=None)` preserva o comportamento anterior; com
-  `RiskMonitor`, depois da liberação, cada ciclo avalia até 2 amostras pendentes
-  (lote configurável). Falha de avaliação é contada em `stats["assessment_errors"]`
-  e registrada em log, sem interromper liberações. CLI:
-  `tools/replay_db.py serve --replay-id <id> --avaliar-riscos [--dataset-id <id>]`.
+  `RiskMonitor`, depois da liberação, cada ciclo avalia 1 amostra pendente (lote
+  configurável; cada avaliação leva cerca de 0,5 a 1 s no banco de desenvolvimento).
+  Falha de avaliação é contada em `stats["assessment_errors"]` e registrada em log,
+  sem interromper liberações. `serve(..., stats=dict)` preenche o dicionário recebido,
+  que o chamador conserva se Ctrl+C interromper o laço. CLI:
+  `tools/replay_db.py serve --replay-id <id> --avaliar-riscos [--dataset-id <id>]`;
+  `--dataset-id` não visível na reprodução é recusado antes do serviço.
+- Sem registros cadastrais visíveis do dataset até a amostra, `priorities_f07` e
+  `experiment_rf` são gravados como `indisponivel` com motivo, sem ranking.
+- Textos de queda usam 2 casas truncadas (não arredondadas), para não contradizer o
+  nível perto dos limiares; sem junção abaixo da média, o motivo diz isso.
 - Payload `schema_version` 1, `model_id` `risco-operacional-limiar-v1`:
   amostra/instante simulado, nível, rótulo, motivo, recomendação, limiares (10 e
   20 mca), `pressure_point` (saída de `pressure_attention` com `drop_mca`, nó,
@@ -223,6 +234,19 @@ hashes das migrações 001–003 inalterados; `004_replay_speed.sql` e
 - Nível heurístico declarado, não calibrado: maior queda < 10 mca = monitorar;
   10 a < 20 = atencao; ≥ 20 = acionar_equipe; menos de 2 amostras liberadas =
   indisponivel. Não é detecção F10 nem vazamento confirmado.
+
+### Consultas da Tela 1 ao vivo (TAV-05)
+Métodos de `NetworkQueryService`, só pelo papel leitor e só sobre views `aq_operational`:
+- `run_status(replay)`: linha de `runs`, `latest_available_at`, `since_release_s` (relógio
+  do servidor) e `next_release_in_s`, uma estimativa (última liberação + segundos por hora)
+  que não é garantia, porque o agendador pode atrasar cerca de 2 s. Não avança o relógio.
+- `pipe_history(replay, trecho, nós, through_sample, limit=24)`: vazão/velocidade do trecho
+  e pressões dos nós nas últimas amostras liberadas até `through_sample`. Índice futuro
+  não acrescenta amostra, porque as views limitam ao cursor.
+- `risk_overview(replay, model_id, through_sample, history=24)`: avaliação gravada da
+  amostra exibida ou a mais recente até ela, mais o histórico compacto dos níveis.
+A interface consulta o estado a cada ~2 s com o acompanhamento ligado e recarrega o
+snapshot quando o cursor ou o estado mudam. Nunca escreve nem avança o relógio.
 
 ### Lançador (TAV-04)
 `tools/demo_ao_vivo.py` importa preparação e mocks (idempotente), cria reprodução
