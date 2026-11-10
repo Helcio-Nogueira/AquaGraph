@@ -12,7 +12,8 @@ import uuid
 
 from src.adapters.complementary_adapter import ComplementaryAdapter
 from src.services.integration_service import prepare_complementary, import_complementary
-from src.services.network_query import NetworkQueryService, pipe_detail
+from src.services.attention_service import pressure_attention
+from src.services.network_query import NetworkQueryService, pipe_detail, versioned_dataset_id
 from src.persistence.postgres import Postgres, literal
 from src.replay.postgres import ReplayReader, ReplayWorker
 from src.mock_data.generator import build_dataset, write_dataset, REFERENCE
@@ -136,6 +137,22 @@ class ComplementaryPostgresTests(unittest.TestCase):
         self.assertIsNotNone(detail["link"])
         self.assertEqual(len(detail["endpoints"]), 2)
         self.assertEqual(self.reader.status(self.replay_id), before)
+
+    def test_dataset_versionado_e_o_padrao_do_seletor(self):
+        self.assertEqual(versioned_dataset_id(PREP), self.dataset_id)
+        ids, digest = pipe_inventory(NET / "Net3.inp", NET / "provenance.json")
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "outro"
+            write_dataset(build_dataset(ids, digest, reference=REFERENCE - timedelta(days=1)), output)
+            other = import_complementary(prepare_complementary(output, NET, PREP))["id"]
+        self.paused()
+        listed = self.query.datasets(self.replay_id)
+        self.assertIn(other, listed)
+        self.assertEqual(listed[0], self.dataset_id)
+        from streamlit.testing.v1 import AppTest
+        app = AppTest.from_file(str(ROOT / "src/ui/app.py"), default_timeout=30).run()
+        app.selectbox(key="replay_choice").select(self.replay_id).run()
+        self.assertEqual(app.selectbox(key="dataset_choice").value, self.dataset_id)
 
     def test_fatos_futuros_ocultos_ate_amostra_liberada(self):
         ids, digest = pipe_inventory(NET / "Net3.inp", NET / "provenance.json")
@@ -313,4 +330,87 @@ class ComplementaryPostgresTests(unittest.TestCase):
         self.assertTrue(any("Dados hidráulicos não disponíveis" in item.value for item in app.info))
         app.button(key="back-map").click().run()
         self.assertEqual(app.selectbox(key="pipe_choice").value, selected)
+        self.assertEqual(self.reader.status(self.replay_id), before)
+
+    def advance(self, samples):
+        """Libera amostras com o relógio injetado do worker (API de teste), e pausa."""
+        self.worker.transition(self.replay_id, "resume", at=self.at + timedelta(seconds=2))
+        self.worker.transition(self.replay_id, "tick", at=self.at + timedelta(seconds=2 + 60 * samples))
+        self.worker.transition(self.replay_id, "pause", at=self.at + timedelta(seconds=3 + 60 * samples))
+        self.assertEqual(self.reader.status(self.replay_id)["cursor"], samples)
+
+    def test_cabecalho_kpis_e_ponto_de_atencao_nivel_b_sem_avancar(self):
+        app = self.monitoring_app()
+        text = " ".join(item.value for item in app.markdown)
+        self.assertIn("AquaGraph · Centro Operacional", text)
+        self.assertIn("Monitoramento Operacional · reprodução pausada", text)
+        self.assertIn("Snapshot exibido · amostra 0", text)
+        self.assertEqual([m.value for m in app.metric[:4]], ["117", "65,7 km", "01/11/2026 00:00 UTC", "0"])
+        self.assertIn("Ponto de atenção investigativo indisponível", text)
+        self.advance(2)
+        app.button(key="refresh_snapshot").click().run()
+        text = " ".join(item.value for item in app.markdown)
+        self.assertIn("Sem ponto de atenção no instante exibido", text)
+        # Amostra 5: a bomba 335 desliga pelo controle de nível do tanque 1 e o nó 61
+        # cai cerca de 22 mca; o banner aponta a anomalia sem chamá-la de vazamento.
+        self.worker.transition(self.replay_id, "resume", at=self.at + timedelta(seconds=200))
+        self.worker.transition(self.replay_id, "tick", at=self.at + timedelta(seconds=380))
+        self.worker.transition(self.replay_id, "pause", at=self.at + timedelta(seconds=381))
+        self.assertEqual(self.reader.status(self.replay_id)["cursor"], 5)
+        before = self.reader.status(self.replay_id)
+        app.button(key="refresh_snapshot").click().run()
+        self.assertFalse(app.exception)
+        snapshot = app.session_state["monitoring_snapshot"]
+        self.assertEqual(snapshot["sample"]["sample_index"], 5)
+        # pressure_stats cobre exatamente as amostras 0..5 liberadas (média conferida pelo leitor).
+        released = [self.reader.sample(self.replay_id, index)["nodes"] for index in range(6)]
+        self.assertIsNone(self.reader.sample(self.replay_id, 6)["sample"])
+        self.assertEqual({item["samples"] for item in snapshot["pressure_stats"]}, {6})
+        for item in snapshot["pressure_stats"]:
+            values = [n["pressure_mca"] for nodes in released for n in nodes if n["node_id"] == item["node_id"]]
+            self.assertAlmostEqual(item["mean_pressure_mca"], sum(values) / len(values), places=9)
+        layout = self.query.schematic_layout(snapshot["sample"]["network_sha256"])
+        summary = self.query.network_summary(snapshot["sample"]["network_sha256"])
+        expected = pressure_attention(snapshot, layout, summary["lengths_m"])
+        self.assertEqual(expected["status"], "atencao")
+        text = " ".join(item.value for item in app.markdown)
+        self.assertIn("Ponto de atenção investigativo · nó " + expected["node_id"], text)
+        self.assertIn("Nível B — por trecho: área de busca delimitada", text)
+        self.assertIn("Nível C — ponto exato", text)
+        self.assertIn("Fora do escopo", text)
+        self.assertIn("não é vazamento confirmado", text)
+        candidate = expected["candidate_pipes"][-1]
+        traces = json.loads(app.get("plotly_chart")[0].proto.spec)["data"]
+        self.assertEqual({t["name"] for t in traces if t["line"]["color"] == "#ff7a59"},
+                         set(expected["candidate_pipes"]) - {app.selectbox(key="pipe_choice").value})
+        app.button(key="candidate-" + candidate).click().run()
+        self.assertEqual(app.selectbox(key="pipe_choice").value, candidate)
+        self.assertEqual(self.card_values(app)["Identificador"], candidate)
+        self.assert_highlight(app, candidate)
+        self.assertEqual(self.reader.status(self.replay_id), before)
+
+    def test_ranking_preventivo_f07_na_tela1_sem_rebaixar_incompletos(self):
+        app = self.monitoring_app()
+        before = self.reader.status(self.replay_id)
+        text = " ".join(item.value for item in app.markdown)
+        self.assertIn("Priorização preventiva · F07", text)
+        self.assertIn("heurística transparente, não modelo treinado", text)
+        table = next(frame.value for frame in app.dataframe if "Índice heurístico" in frame.value.columns)
+        self.assertEqual(len(table), 117)
+        self.assertEqual(table["Índice heurístico"].tolist(), sorted(table["Índice heurístico"], reverse=True))
+        incomplete = table[table["Fatores ausentes"].str.contains("Material") & table["Fatores ausentes"].str.contains("Ano de Instalação")]
+        self.assertFalse(incomplete.empty)
+        self.assertFalse(incomplete["Categoria"].isin(["Baixa", "Insignificante"]).any())
+        self.assertTrue(incomplete["Incerteza cadastral"].str.contains("Incerteza Elevada — Cadastro Incompleto").all())
+        target = incomplete["Trecho"].iloc[0]
+        app.selectbox(key="priority_choice").select(target).run()
+        self.assertTrue(any("Incerteza Alta — Dados Insuficientes" in item.value for item in app.markdown))
+        app.button(key="priority-select").click().run()
+        self.assertEqual(app.selectbox(key="pipe_choice").value, target)
+        self.assert_highlight(app, target)
+        app.toggle(key="priority_layer").set_value(True).run()
+        traces = json.loads(app.get("plotly_chart")[0].proto.spec)["data"]
+        dotted = {t["name"] for t in traces if t.get("line", {}).get("dash") == "dot"}
+        self.assertTrue(set(incomplete["Trecho"]) - {target} <= dotted)
+        self.assert_highlight(app, target)
         self.assertEqual(self.reader.status(self.replay_id), before)

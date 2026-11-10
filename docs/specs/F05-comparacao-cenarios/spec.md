@@ -65,9 +65,14 @@ Uma nova amostra ou leitura futura não pode ser consultada para completar o
 snapshot. Se faltar uma grandeza necessária, a criação deve ficar pendente com
 motivo explícito.
 
-Esta continuidade permanece **especificada, não implementada**. A Tela 1
-implementada abre a consulta detalhada pelo botão “Ver mais opções”; a ação
-“Simular a partir deste instante” e a própria Tela 2 ficam nas tarefas T05-08–12.
+**Implementação (2026-11-08, branch `feature/f05-tela2-simulacao`, DEC-024):**
+a ficha da Tela 1 oferece “Simular intervenção a partir deste instante”, que
+fixa uma cópia imutável do snapshot liberado (replay, dataset, preparação/hash,
+amostra, instante, trecho, pressões, vazões e estados) e abre a Tela 2. A
+reconstituição usa execução pareada desde t=0 (§4.2), com bomba 10 (controles
+por horário) e vazamento hipotético no ponto médio do trecho; a bomba 335
+(controles por nível) é listada e bloqueada com motivo. Evidência:
+`implement/tests/test_scenario_from_monitoring.py`.
 
 O fluxo mínimo seguinte é:
 
@@ -155,7 +160,7 @@ e [controles](https://usepa.github.io/WNTR/controls.html).
 - **Quando** o usuário abre a visualização do cenário.
 - **Então** a interface exibe o estado `"Pendente de Execução"`, os seletores de mapa bloqueiam valores numéricos e é exibido o botão "Carregar Resultado Ilustrativo".
 
-### Cenário 3: Continuidade a partir do monitoramento (planejado)
+### Cenário 3: Continuidade a partir do monitoramento (implementado — T05-08/T05-12)
 - **Dado** um trecho selecionado e snapshot liberado identificado por replay,
   dataset, preparação/hash, sample_index e simulated_at.
 - **Quando** o operador acionar “Simular a partir deste instante” e a Tela 1
@@ -163,7 +168,7 @@ e [controles](https://usepa.github.io/WNTR/controls.html).
 - **Então** a Tela 2 conserva o trecho/mapa de origem e o snapshot fixo; ao
   retornar, a Tela 1 mantém seus próprios dados, relógio e seleção.
 
-### Cenário 4: Intervenção mínima e equivalência (planejado)
+### Cenário 4: Intervenção mínima e equivalência (implementado — T05-09 a T05-11)
 - **Dado** estado de origem reconstituído e verificado e uma bomba existente.
 - **Quando** o operador revisar uma intervenção ligada/desligada compatível e
   executar o cenário isolado.

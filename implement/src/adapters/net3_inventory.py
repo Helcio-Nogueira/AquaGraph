@@ -35,14 +35,27 @@ def pipe_details(inp: Path, provenance: Path) -> tuple[dict, str]:
             for ident, pipe in network.pipes()}, network_hash
 
 
+def _position(value):
+    if value is None or len(value) != 2 or not all(math.isfinite(v) for v in value):
+        return None
+    return [float(value[0]), float(value[1])]
+
+
+def node_layout(inp: Path, provenance: Path) -> tuple[dict, str]:
+    """Posições de desenho e tipo de cada nó, sem CRS; nós sem coordenada válida são omitidos."""
+    network, network_hash = _network(inp, provenance)
+    layout = {}
+    for node_id, node in network.nodes():
+        point = _position(node.coordinates)
+        if point is not None:
+            layout[node_id] = {"node_type": node.node_type, "coordinates": point}
+    return layout, network_hash
+
+
 def pipe_layout(inp: Path, provenance: Path) -> tuple[dict, str]:
     """Retorna o traçado do modelo como coordenadas esquemáticas, sem CRS."""
     network, network_hash = _network(inp, provenance)
-    def position(value):
-        if value is None or len(value) != 2 or not all(math.isfinite(v) for v in value):
-            return None
-        return [float(value[0]), float(value[1])]
-
+    position = _position
     coordinates = {node_id: position(node.coordinates) for node_id, node in network.nodes()}
     layout = {}
     for ident, pipe in network.pipes():

@@ -1,0 +1,7 @@
+# Tema do Centro Operacional (docs/design); apenas apresentação.
+[theme]
+base = "dark"
+primaryColor = "#27c7e8"
+backgroundColor = "#071522"
+secondaryBackgroundColor = "#0b2030"
+textColor = "#e9f3fa"

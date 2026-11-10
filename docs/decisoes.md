@@ -251,3 +251,107 @@ Este documento consolida as decisões estruturais, metodológicas e tecnológica
 - **Continuidade:** F05/T05-08–12 continuam pendentes. Snapshot de pressões/vazões
   não é checkpoint do motor; reconstituição/equivalência precisa ser validada
   antes de implementar simulação a partir daquele instante.
+
+### DEC-023: Centro Operacional da Tela 1 e ponto de atenção descritivo
+
+- **Data:** 2026-11-08.
+- **Status:** Provisória — implementada na branch `feature/tela1-refinamento-visual`; aguarda ratificação do PO.
+- **Contexto:** As referências `docs/design/frontend-reference.png` e `Ref 4.mp4`
+  pedem cabeçalho operacional, indicadores de topo, ficha em cartões e um alerta
+  investigativo com níveis A (setor), B (trechos) e C (ponto exato). F04/F10
+  (ocorrências, detector e localização calibrados) não estão implementadas.
+- **Decisão:** A Tela 1 exibe cabeçalho “AquaGraph · Centro Operacional”, estado
+  da reprodução (“Monitoramento Operacional ao Vivo” somente quando o estado é
+  `executando`), amostra do snapshot e selo de dados sintéticos; KPIs de total de
+  tubulações e extensão calculados do modelo Net3 (117 tubulações, 65,7 km — o
+  valor “136 km” do vídeo de referência pertence à cidade fictícia e não foi
+  copiado), instante simulado e amostra liberada. O banner é um **ponto de atenção
+  investigativo descritivo**: junção com maior queda de pressão no instante
+  exibido em relação à média das amostras já liberadas (consulta única, limitada
+  ao snapshot). Nível A = setor Net3 (DEC-016); Nível B = trechos adjacentes ao
+  nó, com extensão da área de busca; Nível C = fora do escopo.
+- **Invariantes:** Anomalia descritiva ≠ vazamento confirmado e ≠ detecção F10;
+  o texto explicita que a série Net3 de referência não contém vazamento injetado
+  (as quedas observadas decorrem de demanda e manobras de bombas, p.ex. nó 61 na
+  amostra 5, quando a bomba 335 desliga por nível). Limiar de exibição de 1,0 mca
+  é heurístico, não calibrado. Exige ao menos 2 amostras liberadas; com menos,
+  informa indisponibilidade. Cálculo em `src/services/attention_service.py`; a UI
+  só apresenta. Nenhuma consulta avança o relógio ou lê amostra futura.
+- **Sem nova dependência:** HTML/CSS via Streamlit e Plotly já pinados.
+- **Pendências:** T04-01/T04-02 (ocorrência com evidências e hipóteses), F10 e
+  calibração do limiar continuam pendentes.
+
+### DEC-024: Tela 2 por execução pareada WNTR a partir do snapshot da Tela 1
+
+- **Data:** 2026-11-08.
+- **Status:** Provisória — implementada na branch `feature/f05-tela2-simulacao`; aguarda ratificação do PO.
+- **Contexto:** A spec F05 §4.2 exige reconstituir o instante liberado antes de
+  comparar cenários e proíbe tratar pressões/vazões exportadas como checkpoint.
+  O EPANET 2.2 via WNTR não oferece checkpoint/restart equivalente.
+- **Decisão:** Execução pareada desde t=0 sobre o INP original verificado por hash:
+  referência inalterada e alternativa (cópia em memória) com a intervenção
+  aplicada somente em t_origem = `elapsed_s` da amostra. Antes de comparar,
+  verifica-se (a) que as execuções coincidem antes da origem e (b) que a
+  referência reproduz a amostra liberada em todos os nós e ligações.
+- **Tolerâncias:** reprodução da amostra liberada 0,001 mca e 0,001 L/s — a saída
+  binária do EPANET é float32; o erro observado foi 0 mca e ≤ 3e-5 L/s (amostras
+  0, 1, 5, 15, 20, 100, 168). Pré-origem 0,01 mca e 0,01 L/s — a divisão do trecho
+  no vazamento altera o sistema linear e o caminho de convergência do EPANET
+  (ACCURACY 0,001); ruído observado ≤ 3,7e-3 L/s em trechos comuns (p.ex. 113, 116,
+  215, 311). Ambas ficam ao menos 10× abaixo dos limiares de efeito exibidos (0,1).
+  Revisão independente (2026-11-08) motivou a separação das duas tolerâncias.
+- **Intervenções suportadas:** (1) bomba ligada/desligada a partir da origem, com
+  precedência da intervenção sobre os controles por horário posteriores da bomba
+  (controles anteriores preservados) — aplica-se à bomba 10; a bomba 335 tem
+  controles por nível do tanque 1 e é bloqueada com motivo, pois suspendê-los só
+  após a origem alteraria o período anterior (regra com `SYSTEM TIME` foi
+  recusada pelo EPANET no ensaio); velocidade relativa não suportada.
+  Manter o estado da origem só é aceito se algum controle por horário mudaria a
+  bomba dentro do horizonte (ex.: manter a bomba 10 desligada após 15 h suspende a
+  reabertura das 25 h); caso contrário, a manobra é recusada por não ter efeito.
+  (2) vazamento hipotético: trecho dividido no ponto médio na cópia (montante
+  mantém o ID) e demanda fixa de 0–100 L/s ativa a partir da origem
+  (demand-driven, sem dependência de pressão). Recusado em trechos com controle
+  automático, válvula de retenção ou estado inicial fechado (ex.: 330), pois a
+  divisão não replica controles na metade nova; aviso EPANET de nó desconectado
+  também recusa o resultado.
+- **Horizonte e registro:** horizonte de 0–24 h limitado à duração do modelo (168 h).
+  O resultado registra opções hidráulicas, relógio/padrões, níveis dos tanques,
+  cargas dos reservatórios, estados das bombas e número de controles na origem.
+- **Invariantes:** Nada é gravado no banco; a Tela 2 não consulta a reprodução nem
+  lê amostras futuras (o horizonte é projeção das duas execuções). Resultados têm
+  `execution_id`, `scenario_id` e versão próprios e ficam só na sessão. Os
+  widgets da Tela 1 são preservados durante a navegação de ida e volta.
+- **Contrato:** `Alteracao.componente_tipo` (contrato 2.10) não contempla bomba;
+  a execução usa estrutura própria (`PumpIntervention`/`LeakIntervention`) sem
+  persistir `Cenario`. Inclusão de `bomba`/`ligacao` no enum exige decisão do PO.
+- **Sem nova dependência:** WNTR/Plotly/Streamlit já pinados; tema visual em
+  `.streamlit/config.toml` (raiz e `implement/`), apenas apresentação.
+
+### DEC-025: Priorização preventiva por heurística transparente enquanto o modelo da DEC-008 não é elegível
+
+- **Data:** 2026-11-08.
+- **Status:** Provisória — implementada na branch `feature/f07-priorizacao-preventiva`; aguarda ratificação do PO.
+- **Contexto:** A DEC-008 aprovou modelo preditivo treinado (Random Forest/sobrevivência)
+  com divisão temporal; não há base temporal elegível (PND-011), o dataset é mock
+  e `scikit-learn` não foi adicionado. CA-009 exige que cadastro incompleto não
+  reduza a prioridade.
+- **Decisão:** Ranking por índice relativo em [0, 1] com pesos **declarados, não
+  aprendidos**: Material 0,25 (fragilidade ordinal: ferro fundido 0,8; ferro dúctil
+  0,5; PVC 0,4; PEAD 0,3), Ano de Instalação 0,25 (idade/60, saturada), Histórico de
+  Falhas 0,30 (vazamentos/rompimentos/2, saturado) e Pressão média 0,20 (média das
+  amostras liberadas nas extremidades, normalizada no setor). Fator ausente recebe
+  imputação conservadora = percentil 75 dos valores observados no setor (0,75 se
+  nenhum) e soma `ajuste_incerteza` de 0,05 por fator crítico ausente (Material,
+  Ano, Histórico). Trecho sem registros de eventos/inspeções/intervenções tem o
+  histórico tratado como **ausente** (o README dos mocks afirma que ausência de
+  eventos não comprova ausência de falhas). Categorias: crítica ≥ 0,75; alta ≥ 0,6;
+  média ≥ 0,4; baixa ≥ 0,2; incerteza alta/indeterminada nunca abaixo de média.
+- **Invariantes:** Rótulo “heurística transparente, não modelo treinado” na UI;
+  `modelo_id = f07-heuristica-transparente-v1`; `propensao_falha_12m` recebe o
+  índice por exigência do contrato 2.13 e não é probabilidade calibrada; sem
+  métricas de economia ou acurácia. Prioridade preventiva ≠ prioridade de
+  ocorrência (banner F04 é separado). Cálculo em `src/services/priority_service.py`.
+- **Resultado no dataset mock (amostra 25):** 10 crítica, 50 alta, 54 média, 3 baixa;
+  os 19 trechos com incerteza alta ficam entre as posições 1 e 55 de 117.
+- **Pendências:** T07-01/T07-08 (modelo treinado e validação temporal), PND-011.
