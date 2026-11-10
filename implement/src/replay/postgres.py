@@ -1,6 +1,7 @@
 """Papéis separados: controle/worker e leitura operacional, sem acesso WNTR."""
 
 from datetime import datetime
+import json
 
 from src.persistence.postgres import Postgres, literal
 
@@ -20,6 +21,15 @@ class ReplayWorker:
             raise ValueError("Segundos por hora simulada exige inteiro")
         return self.database.query(
             f"aq_api.create_replay({literal(replay_id)},{literal(preparation_id)},{seconds_per_hour})")
+
+    def record_assessment(self, replay_id: str, sample_index: int, model_id: str, level: str, payload: dict):
+        """Grava avaliação de risco (DEC-029); o banco recusa amostra não liberada e não duplica."""
+        if type(sample_index) is not int or sample_index < 0:
+            raise ValueError("Índice de amostra inválido")
+        body = json.dumps(payload, ensure_ascii=False, allow_nan=False)
+        return self.database.query(
+            f"aq_api.record_risk_assessment({literal(replay_id)},{sample_index},{literal(model_id)},"
+            f"{literal(level)},{literal(body)}::jsonb)")
 
     def transition(self, replay_id: str, action: str, *, at: datetime | None = None, revision: int | None = None):
         if at is not None and at.utcoffset() is None:

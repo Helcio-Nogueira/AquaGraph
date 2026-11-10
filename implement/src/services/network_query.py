@@ -1,7 +1,8 @@
 """Consultas do estado liberado e do traçado esquemático da referência.
 
 pressure_stats agrega apenas amostras já liberadas até o instante do snapshot,
-na mesma consulta; não lê amostras futuras nem avança o relógio.
+na mesma consulta; não lê amostras futuras nem avança o relógio. O snapshot pode
+ser da última amostra liberada ou de uma amostra liberada específica (DEC-029).
 """
 
 from copy import deepcopy
@@ -52,24 +53,52 @@ class NetworkQueryService:
     def replays(self):
         return self.database.query("(SELECT coalesce(jsonb_agg(to_jsonb(r) ORDER BY replay_id),'[]'::jsonb) FROM aq_operational.runs r)")
 
-    def snapshot(self, replay_id: str, dataset_id: str) -> dict:
+    def snapshot(self, replay_id: str, dataset_id: str, sample_index: int | None = None) -> dict:
+        """Última amostra liberada ou, com `sample_index`, a amostra liberada indicada.
+
+        Índice ainda não liberado devolve sample null e listas vazias: as views só
+        expõem índices <= cursor. Predicados constantes por reprodução/índice, numa
+        única consulta, permitem ao PostgreSQL filtrar dentro das views security_barrier.
+        """
         replay, dataset = literal(replay_id), literal(dataset_id)
+        if sample_index is None:
+            index = f"(SELECT max(sample_index) FROM aq_operational.samples WHERE replay_id={replay})"
+        elif type(sample_index) is int and sample_index >= 0:
+            index = str(sample_index)
+        else:
+            raise ValueError("Índice de amostra inválido")
         return self.database.query(f"""(WITH state AS (
           SELECT * FROM aq_operational.runs WHERE replay_id={replay}
-        ), latest AS (
-          SELECT * FROM aq_operational.samples WHERE replay_id={replay} ORDER BY sample_index DESC LIMIT 1
+        ), chosen AS (
+          SELECT * FROM aq_operational.samples WHERE replay_id={replay} AND sample_index={index}
         ) SELECT jsonb_build_object(
           'status',(SELECT to_jsonb(s) FROM state s),
-          'sample',(SELECT to_jsonb(latest) FROM latest),
+          'sample',(SELECT to_jsonb(chosen) FROM chosen),
           'records',(SELECT coalesce(jsonb_agg(to_jsonb(c) ORDER BY c.kind,c.record_id,c.ordinal),'[]'::jsonb)
-           FROM aq_operational.complementary_records c JOIN latest l USING(replay_id,sample_index) WHERE c.dataset_id={dataset}),
-          'nodes',(SELECT coalesce(jsonb_agg(to_jsonb(n) ORDER BY n.node_id),'[]'::jsonb) FROM aq_operational.nodes n JOIN latest l USING(replay_id,sample_index)),
-          'links',(SELECT coalesce(jsonb_agg(to_jsonb(k) ORDER BY k.link_id),'[]'::jsonb) FROM aq_operational.links k JOIN latest l USING(replay_id,sample_index)),
+           FROM aq_operational.complementary_records c WHERE c.replay_id={replay} AND c.sample_index={index} AND c.dataset_id={dataset}),
+          'nodes',(SELECT coalesce(jsonb_agg(to_jsonb(n) ORDER BY n.node_id),'[]'::jsonb) FROM aq_operational.nodes n
+           WHERE n.replay_id={replay} AND n.sample_index={index}),
+          'links',(SELECT coalesce(jsonb_agg(to_jsonb(k) ORDER BY k.link_id),'[]'::jsonb) FROM aq_operational.links k
+           WHERE k.replay_id={replay} AND k.sample_index={index}),
           'pressure_stats',(SELECT coalesce(jsonb_agg(to_jsonb(p) ORDER BY p.node_id),'[]'::jsonb) FROM (
             SELECT n.node_id,n.node_type,avg(n.pressure_mca) AS mean_pressure_mca,count(*) AS samples
-            FROM aq_operational.nodes n JOIN latest l ON n.replay_id=l.replay_id AND n.sample_index<=l.sample_index
+            FROM aq_operational.nodes n WHERE n.replay_id={replay} AND n.sample_index<={index} AND EXISTS(SELECT 1 FROM chosen)
             GROUP BY n.node_id,n.node_type) p)
         ))""")
+
+    def risk_pending(self, replay_id: str, limit: int, exclude=()) -> list[int]:
+        """Amostras liberadas ainda sem avaliação de risco registrada, em ordem temporal."""
+        if type(limit) is not int or limit < 1 or any(type(index) is not int for index in exclude):
+            raise ValueError("Limite ou exclusões inválidos")
+        skipped = "ARRAY[" + ",".join(str(index) for index in exclude) + "]::integer[]"
+        return self.database.query(f"""(SELECT coalesce(jsonb_agg(sample_index ORDER BY sample_index),'[]'::jsonb) FROM (
+          SELECT sample_index FROM aq_operational.risk_pending WHERE replay_id={literal(replay_id)}
+          AND sample_index <> ALL({skipped}) ORDER BY sample_index LIMIT {limit}) p)""")
+
+    def risk_assessments(self, replay_id: str) -> list[dict]:
+        """Avaliações agendadas gravadas (DEC-029), somente de amostras liberadas."""
+        return self.database.query(f"""(SELECT coalesce(jsonb_agg(to_jsonb(a) ORDER BY a.sample_index,a.model_id),'[]'::jsonb)
+          FROM aq_operational.risk_assessments a WHERE a.replay_id={literal(replay_id)})""")
 
     def datasets(self, replay_id: str) -> list[str]:
         found = self.database.query(f"(SELECT coalesce(jsonb_agg(dataset_id ORDER BY has_assets DESC,dataset_id),'[]'::jsonb) FROM (SELECT dataset_id,bool_or(kind='atributos') AS has_assets FROM aq_operational.complementary_records WHERE replay_id={literal(replay_id)} GROUP BY dataset_id) d)")

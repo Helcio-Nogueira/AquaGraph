@@ -1,0 +1,205 @@
+"""TAV-02/TAV-03 (DEC-029): avaliação agendada de riscos operacionais nas amostras liberadas.
+
+HEURÍSTICA DECLARADA — não é modelo treinado, detector F10 nem confirmação de
+vazamento. O nível operacional aplica limiares fixos, não calibrados, à maior queda
+de pressão de junção em relação à média das amostras já liberadas: o mesmo cálculo
+do ponto de atenção da Tela 1 (`attention_service.pressure_attention`), reutilizado.
+A série Net3 de referência não contém vazamento injetado; os níveis refletem demanda
+e manobras de bombas e reservatórios. As 5 primeiras prioridades preventivas F07
+(heurística v2) e a fila do experimento RF sintético acompanham o resultado em
+listas separadas: prioridade preventiva não se soma à prioridade de ocorrência.
+
+`assess` é pura: recebe o snapshot liberado e devolve o payload, sem banco ou relógio.
+`RiskMonitor` lê pelo papel leitor (amostras pendentes e snapshot da amostra exata) e
+grava pela função `aq_api.record_risk_assessment` do papel worker. Não lê amostra
+futura, não avança o relógio e não executa simulação hidráulica.
+"""
+
+import logging
+
+from src.replay.postgres import ReplayWorker
+from src.services import priority_service
+from src.services.attention_service import pressure_attention
+from src.services.network_query import NetworkQueryService
+from src.services.priority_experiment_service import rank_experiment
+
+MODEL_ID = "risco-operacional-limiar-v1"
+METHOD = "limiar_maior_queda_pressao_vs_media_liberada"
+CLASSIFICATION = "heuristica_declarada_nao_treinada"
+SCHEMA_VERSION = 1
+# Limiares heurísticos declarados (DEC-029), não calibrados: queda em mca.
+ATTENTION_MCA = 10.0
+TEAM_MCA = 20.0
+TOP = 5
+LEVEL_LABELS = {
+    "monitorar": "Monitorar",
+    "atencao": "Atenção do operador",
+    "acionar_equipe": "Acionar equipe técnica",
+    "indisponivel": "Avaliação indisponível",
+}
+RECOMMENDATIONS = {
+    "monitorar": "Manter o acompanhamento de rotina. Nenhuma ação de campo é indicada por este limiar.",
+    "atencao": ("Operador: conferir a área de busca (trechos candidatos) e o estado de bombas e reservatórios, "
+                "e acompanhar as próximas amostras antes de acionar campo."),
+    "acionar_equipe": ("Acionar a equipe técnica para verificação em campo na área de busca e informar a "
+                       "supervisão. Queda grave de pressão não é vazamento confirmado."),
+    "indisponivel": "Aguardar a próxima amostra liberada: a comparação com a média exige ao menos 2 amostras.",
+}
+LIMITATIONS = (
+    "Série Net3 de referência sem vazamento injetado: os níveis refletem variações de demanda e manobras de "
+    "bombas e reservatórios, não falhas detectadas.",
+    f"Limiares de {ATTENTION_MCA:.0f} e {TEAM_MCA:.0f} mca heurísticos e não calibrados (DEC-029): demonstram o "
+    "mecanismo e não servem para operar.",
+    "Não é detecção F10 nem vazamento confirmado: o nível descreve a maior queda de pressão de junção em relação "
+    "à média das amostras já liberadas.",
+    "Prioridade de ocorrência (este nível) não é prioridade preventiva (F07, horizonte de 12 meses); as listas "
+    "são separadas e não se somam.",
+    "Hidráulica simulada (WNTR/EPANET) e cadastro mock: não é telemetria real de concessionária.",
+)
+F07_LABEL = "Heurística transparente, não modelo treinado (DEC-025)"
+RF_LABEL = ("Experimento RF treinado só com dados sintéticos; não validado operacionalmente nem calibrado "
+            "(DEC-026/DEC-027)")
+
+
+def level_for(drop_mca: float) -> str:
+    """Nível pela maior queda (mca): < 10 monitorar; 10 a < 20 atenção; >= 20 acionar equipe."""
+    if drop_mca >= TEAM_MCA:
+        return "acionar_equipe"
+    if drop_mca >= ATTENTION_MCA:
+        return "atencao"
+    return "monitorar"
+
+
+def _number(value: float) -> str:
+    return f"{value:.1f}".replace(".", ",")
+
+
+def _describe(error: Exception) -> str:
+    return f"{type(error).__name__}: {str(error)[:200]}"
+
+
+def _reason(level: str, attention: dict, drop: float) -> str:
+    band = {"monitorar": f"abaixo de {_number(ATTENTION_MCA)} mca",
+            "atencao": f"entre {_number(ATTENTION_MCA)} e {_number(TEAM_MCA)} mca",
+            "acionar_equipe": f"igual ou acima de {_number(TEAM_MCA)} mca"}[level]
+    return (f"Maior queda de pressão: nó {attention['node_id']}, {_number(drop)} mca abaixo da média das "
+            f"{attention['released_samples']} amostras liberadas ({band}).")
+
+
+def _priorities(snapshot: dict, layout: dict, dataset_id: str | None) -> dict:
+    if dataset_id is None:
+        return {"status": "indisponivel", "label": F07_LABEL, "reason": "Sem dataset complementar visível nesta reprodução."}
+    try:
+        evaluations = priority_service.prioritize(snapshot, layout, dataset_id)
+    except Exception as error:  # lista complementar: falha não impede registrar o nível operacional
+        return {"status": "indisponivel", "label": F07_LABEL, "reason": _describe(error)}
+    return {"status": "disponivel", "label": F07_LABEL, "model_id": priority_service.MODEL_ID,
+            "source": priority_service.SOURCE, "horizon_months": 12, "evaluated_pipes": len(evaluations),
+            "items": [{"position": position, "pipe_id": item.trecho_id, "score": item.score_prioridade,
+                       "category": item.categoria, "uncertainty": item.incerteza_cadastral,
+                       "missing_factors": list(item.fatores_ausentes), "recommendation": item.recomendacao}
+                      for position, item in enumerate(evaluations[:TOP], 1)]}
+
+
+def _experiment(snapshot: dict, layout: dict, dataset_id: str | None, experiment) -> dict:
+    if dataset_id is None:
+        return {"status": "indisponivel", "label": RF_LABEL, "reason": "Sem dataset complementar visível nesta reprodução."}
+    try:
+        ranked = experiment(snapshot, layout)
+        items = [{"position": position, "pipe_id": row["pipe_id"], "raw_score": row["raw_score"],
+                  "priority_score": row["priority_score"], "candidate": row["candidate"],
+                  "missing": list(row["missing"]), "action": row["action"]}
+                 for position, row in enumerate(ranked["rows"][:TOP], 1)]
+        identity = {"model_id": ranked["model_id"], "dataset_id": ranked["dataset_id"], "threshold": ranked["threshold"]}
+    except Exception as error:  # artefato ausente/inválido: registra indisponível, sem derrubar a avaliação
+        return {"status": "indisponivel", "label": RF_LABEL, "reason": _describe(error)}
+    return {"status": "disponivel", "label": RF_LABEL, **identity, "operational_validation": False,
+            "calibrated": False, "items": items}
+
+
+def assess(snapshot: dict, layout: dict, lengths_m: dict | None = None, dataset_id: str | None = None, *,
+           experiment=rank_experiment) -> dict:
+    """Payload da avaliação de uma amostra liberada; não altera o snapshot recebido."""
+    sample = snapshot.get("sample")
+    if sample is None:
+        raise ValueError("Snapshot sem amostra liberada")
+    attention = pressure_attention(snapshot, layout, lengths_m)
+    if attention["status"] == "indisponivel":
+        level, drop = "indisponivel", None
+        reason = "Avaliação indisponível: " + attention["reason"]
+    else:
+        drop = max(-attention["deviation_mca"], 0.0)
+        level = level_for(drop)
+        reason = _reason(level, attention, drop)
+    return {
+        "schema_version": SCHEMA_VERSION, "model_id": MODEL_ID, "method": METHOD, "classification": CLASSIFICATION,
+        "sample_index": sample["sample_index"], "simulated_at": sample["simulated_at"],
+        "network_sha256": sample.get("network_sha256"), "dataset_id": dataset_id,
+        "level": level, "level_label": LEVEL_LABELS[level], "reason": reason,
+        "recommendation": RECOMMENDATIONS[level],
+        "thresholds_mca": {"atencao": ATTENTION_MCA, "acionar_equipe": TEAM_MCA},
+        "pressure_point": {**attention, "drop_mca": drop},
+        "priorities_f07": _priorities(snapshot, layout, dataset_id),
+        "experiment_rf": _experiment(snapshot, layout, dataset_id, experiment),
+        "limitations": list(LIMITATIONS),
+    }
+
+
+class RiskMonitor:
+    """Processa, por ciclo, um lote pequeno de amostras liberadas ainda sem avaliação."""
+
+    def __init__(self, replay_id: str, dataset_id: str | None = None, *, query=None, writer=None,
+                 batch_size: int = 2, max_attempts: int = 3, experiment=rank_experiment, on_recorded=None):
+        if not isinstance(replay_id, str) or not replay_id.strip():
+            raise ValueError("ID de reprodução obrigatório")
+        if type(batch_size) is not int or batch_size < 1 or type(max_attempts) is not int or max_attempts < 1:
+            raise ValueError("Lote e tentativas devem ser inteiros positivos")
+        self.replay_id, self.dataset_id = replay_id, dataset_id
+        self.query = query or NetworkQueryService()
+        self.writer = writer or ReplayWorker()
+        self.experiment = experiment
+        self.batch_size, self.max_attempts, self.on_recorded = batch_size, max_attempts, on_recorded
+        self.failures: dict[int, int] = {}
+        self.abandoned: set[int] = set()
+
+    def _dataset(self) -> str | None:
+        if self.dataset_id is None:
+            found = self.query.datasets(self.replay_id)
+            self.dataset_id = found[0] if found else None
+        return self.dataset_id
+
+    def assess_sample(self, sample_index: int) -> dict:
+        dataset_id = self._dataset()
+        snapshot = self.query.snapshot(self.replay_id, dataset_id or "", sample_index=sample_index)
+        sample = snapshot["sample"]
+        if sample is None:
+            raise ValueError("Amostra não liberada para avaliação")
+        layout = self.query.schematic_layout(sample["network_sha256"])
+        lengths = self.query.network_summary(sample["network_sha256"])["lengths_m"]
+        payload = assess(snapshot, layout, lengths, dataset_id, experiment=self.experiment)
+        result = self.writer.record_assessment(self.replay_id, sample_index, payload["model_id"], payload["level"], payload)
+        if result.get("divergent"):
+            logging.warning("Avaliação já registrada difere da recalculada na amostra %s; a primeira prevalece.", sample_index)
+        if self.on_recorded is not None and not result.get("already_present"):
+            self.on_recorded(payload, result)
+        return result
+
+    def run_once(self) -> dict:
+        pending = self.query.risk_pending(self.replay_id, self.batch_size, sorted(self.abandoned))
+        summary = {"pending": len(pending), "recorded": 0, "already_present": 0, "failed": 0}
+        for index in pending:
+            try:
+                result = self.assess_sample(index)
+            except Exception as error:  # isola a amostra; liberação e demais amostras seguem
+                summary["failed"] += 1
+                self.failures[index] = self.failures.get(index, 0) + 1
+                logging.warning("Avaliação de risco falhou na amostra %s (tentativa %s): %s",
+                                index, self.failures[index], _describe(error))
+                if self.failures[index] >= self.max_attempts:
+                    self.abandoned.add(index)
+                    logging.warning("Amostra %s fica sem avaliação neste processo após %s tentativas.",
+                                    index, self.max_attempts)
+                continue
+            self.failures.pop(index, None)
+            summary["already_present" if result.get("already_present") else "recorded"] += 1
+        return summary

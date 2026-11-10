@@ -17,6 +17,7 @@ from src.persistence.migrations import MIGRATIONS
 from src.replay.importer import import_preparation
 from src.replay.postgres import ReplayReader, ReplayScheduler, ReplayWorker
 from src.replay.service import serve
+from src.services.risk_monitor import RiskMonitor
 
 
 def bootstrap() -> dict:
@@ -78,10 +79,15 @@ def main():
     runner = commands.add_parser("serve")
     runner.add_argument("--replay-id")
     runner.add_argument("--iterations", type=int)
+    runner.add_argument("--avaliar-riscos", action="store_true", dest="assess_risks",
+                        help="Avalia riscos das amostras liberadas a cada ciclo (DEC-029); exige --replay-id")
+    runner.add_argument("--dataset-id", help="Dataset complementar da avaliação; padrão: o versionado, se visível")
     for command in ("schedule", "work"):
         command_parser = commands.add_parser(command)
         command_parser.add_argument("--replay-id")
     args = parser.parse_args()
+    if args.command == "serve" and args.assess_risks and not args.replay_id:
+        parser.error("--avaliar-riscos exige --replay-id")
     if args.command == "apply":
         result = bootstrap()
     elif args.command == "import":
@@ -99,8 +105,9 @@ def main():
         result = ReplayWorker().work_once(args.replay_id)
     else:
         stop = threading.Event()
+        monitor = RiskMonitor(args.replay_id,args.dataset_id) if args.assess_risks else None
         try:
-            result = serve(stop=stop,iterations=args.iterations,replay_id=args.replay_id)
+            result = serve(stop=stop,iterations=args.iterations,replay_id=args.replay_id,risk_monitor=monitor)
         except KeyboardInterrupt:
             stop.set()
             result = {"stopped":True,"note":"Cursor e tarefas permanecem no PostgreSQL; reiniciar serve não reinicia a reprodução."}
