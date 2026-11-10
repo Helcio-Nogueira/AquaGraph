@@ -203,4 +203,3 @@ def render_history(service, replay: str, pipe_id: str, node_ids: list[str], samp
         return
     st.plotly_chart(history_figure(history), width="stretch", key="pipe-history", config={"displayModeBar": False})
     st.caption(help_texts.HISTORY)
-    st.caption("Somente amostras já liberadas até o instante exibido; nenhuma amostra futura é lida.")

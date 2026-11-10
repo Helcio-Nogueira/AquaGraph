@@ -228,7 +228,7 @@ def render_full_detail(snapshot, pipe_id, layout):
         rows = [{"Campo": label, "Valor": display(asset.get(field), date_only=field == "data_instalacao")}
                 for field, label in ASSET_FIELDS.items()]
         theme.table(rows)
-        st.caption("Idade referida à data do dataset; estimativas sintéticas, não cadastro real.")
+        st.caption("Estimativas sintéticas, não cadastro real.")
         st.markdown(theme.section("Modelo hidráulico de referência — origem Net3"), unsafe_allow_html=True)
         theme.table([{"Campo": readable(k, MODEL_FIELDS), "Valor": display(v)}
                       for k, v in asset.get("modelo_hidraulico", {}).items()])

@@ -55,8 +55,6 @@ def render(snapshot, pipe_id, layout):
         choice = st.selectbox("Trecho da fila RF para inspecionar", ids, key="rf_pipe_choice", persist_state="page",
                               **default)
         st.button("Inspecionar trecho da fila RF no mapa", key="rf-select", on_click=select_ranked_pipe, args=(choice,))
-        st.caption("K é ilustrativo. Índice 1,0 por ausência mantém atenção conservadora e pode mudar a ordem versus "
-                   "o escore bruto; completar cadastro não é previsão de falha. Selecionar sincroniza mapa/lista/ficha.")
         st.caption(f"Trecho {pipe_id} · amostra {result['sample_index']} · modelo {result['model_id']} · "
                    f"dataset {result['dataset_id']}. Horizonte experimental: 12 meses.")
         left, right = st.columns(2)
@@ -66,20 +64,16 @@ def render(snapshot, pipe_id, layout):
                 ("candidato preventivo pelo escore RF" if prediction["candidate_at_threshold"] else "abaixo do corte RF") +
                 ". Não é alerta de vazamento atual. A atenção cadastral é separada.")
         if prediction["missing"]:
-            st.caption("Ausências: " + ", ".join(prediction["missing"]) +
-                       ". Proteção = 1,0 para impedir rebaixamento por incompletude; não é probabilidade de falha.")
-        st.caption("Aplicação exploratória ao cadastro mock atual, de distribuição diferente do gerador de treino. "
-                   "As métricas abaixo pertencem apenas ao teste sintético temporal, não a este trecho observado.")
+            st.caption("Ausências: " + ", ".join(prediction["missing"]) + " (proteção = 1,0).")
         pressure = result["pressure_evidence"]
-        st.caption("Pressão usada pela RF: médias das amostras liberadas até a amostra " + str(pressure["through_sample"]) +
-                   " nos nós " + ", ".join(pressure["node_ids"]) +
-                   ". A ficha rápida mostra as pressões instantâneas; os valores temporais podem diferir.")
+        st.caption("Uso exploratório no cadastro mock; métricas só do teste sintético.",
+                   help="Pressão usada pela RF: médias até a amostra " + str(pressure["through_sample"]) +
+                        " nos nós " + ", ".join(pressure["node_ids"]) + ". A ficha mostra a pressão instantânea.")
         # Colunas numéricas (3 casas) para ordenar por valor; "localized" mostra vírgula decimal em pt-BR.
         theme.table([{"Fator": row["feature"], "Valor na origem": _value(row["value"]),
                        "Δ escore por ablação": _rounded(row["raw_score_delta"])}
                       for row in result["explanation"]], precision=3)
-        st.caption("Ablação: diferença de escore ao substituir um fator pela referência do treino. "
-                   "Contribuições não são aditivas nem causais.")
+        st.caption("Ablação: quanto o escore muda sem cada fator. Não é causal nem soma.")
         st.markdown("**Avaliação temporal sintética versus baseline constante**")
         theme.table([{"Modelo": name, "ROC AUC": _rounded(metrics["roc_auc"]),
                        "Average precision": _rounded(metrics["average_precision"]), "Brier": _rounded(metrics["brier"])}
@@ -87,7 +81,7 @@ def render(snapshot, pipe_id, layout):
         theme.table([{"Partição": PARTITIONS.get(name, name), "Negativos": counts.get("negative"),
                        "Positivos": counts.get("positive")} for name, counts in result["split"].items()],
                      key="rf-partitions")
-        st.caption("Classes por partição do teste sintético temporal · validação operacional: não · calibrado: não.")
+        st.caption("Teste sintético temporal · sem validação operacional · não calibrado.")
         if result["comparisons"]:
             comparison = result["comparisons"]["original_2023"]
             theme.table([{"Versão (teste 2023)": label, "Corte": theme.number(row["threshold"], 2), "TP": row["tp"],

@@ -252,8 +252,7 @@ def render_suggestions(evaluation: dict):
                           args=(item["grandeza"], item["elemento_id"]), width="stretch")
     st.button("Acrescentar as sugestões à seleção", key="add-suggestions", on_click=add_suggestions,
               args=(suggestions,), disabled=all(item["ja_selecionado"] for item in suggestions))
-    st.caption("Ganhos não se somam: pontos no mesmo caminho de vazão tendem a ser redundantes. Acrescentar só relê "
-               "as séries já simuladas.")
+    st.caption("Ganhos não se somam: pontos no mesmo caminho de vazão tendem a ser redundantes.")
 
 
 def render_checks(checks: list[tuple[str, str, str, str]]):
@@ -321,10 +320,7 @@ def render_result(hypotheses: dict, evaluation: dict, layout: dict, nodes: dict)
                             config={"displayModeBar": False})
         else:
             st.info("Sem traçado de desenho; use as listas de seleção.")
-        st.caption("Círculo = pressão (nó) · losango = vazão (trecho) · verde = ganho alto, verde-água = médio, "
-                   "verde-acinzentado = baixo (marginal), contorno cinza vazado = sem ganho · anel lilás = sugestão · "
-                   "dourado = trecho(s) do vazamento hipotético. Clique num nó ou trecho para acrescentar sensor; "
-                   "desenho sem CRS.")
+        st.caption("Círculo = pressão · losango = vazão · verde = ganho · cinza vazado = sem ganho · lilás = sugestão. Clique para acrescentar sensor.")
     with panel_column:
         render_transparency(evaluation)
     st.markdown(theme.section("Avaliação por sensor", "maior |Δ| = |H2 − H1| no horizonte e instante em que ocorre"),

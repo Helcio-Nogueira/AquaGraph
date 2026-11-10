@@ -78,9 +78,9 @@ def render_origin(origin: dict):
         columns[2].metric("Instante de origem", clock(origin, 0), help=help_texts.ORIGIN_METRICS["instant"])
         columns[3].metric("Vazão no trecho na origem", theme.number(origin["flow_ls"][origin["pipe_id"]]) + " L/s",
                           help=help_texts.ORIGIN_METRICS["flow"])
-    st.caption(f"Reprodução {origin['replay_id']} · preparação {origin['preparation_id']} · rede {origin['network_sha256'][:12]}… · capturada em "
-               f"{theme.instant(origin['captured_at'], seconds=True)} · origem {origin['origin_id']}. O monitoramento pode "
-               "avançar sem alterar esta origem.")
+    st.caption(f"Reprodução {origin['replay_id']} · origem {origin['origin_id']}",
+               help=f"Preparação {origin['preparation_id']} · rede {origin['network_sha256'][:12]}… · capturada em "
+                    f"{theme.instant(origin['captured_at'], seconds=True)}.")
     st.caption(help_texts.ORIGIN)
 
 
@@ -108,14 +108,13 @@ def render_form(origin: dict, catalog: list[dict]):
                 st.session_state["scenario_pump_for"] = marker
             st.radio("Estado a partir da origem", ["ligada", "desligada"], key="scenario_pump_status",
                      horizontal=True, on_change=clear_result, help=help_texts.PUMP_STATUS)
-            st.caption(f"Estado na origem (amostra liberada): {current or 'desconhecido'} · {pump['controls']} controle(s) automático(s).")
+            st.caption(f"Na origem: {current or 'desconhecido'} · {pump['controls']} controle(s) automático(s).")
             if not pump["supported"]:
                 st.warning(pump["reason"])
         else:
             st.number_input("Vazão do vazamento hipotético (L/s)", min_value=1.0, max_value=100.0, value=10.0, step=1.0,
                             key="scenario_leak_ls", on_change=clear_result, help=help_texts.leak())
-            st.caption(f"Demanda pontual adicional no ponto médio do trecho {origin['pipe_id']}, ativa a partir da origem. "
-                       "Trechos com controle automático, válvula de retenção ou fechados são recusados.")
+            st.caption(f"Retirada de água no meio do trecho {origin['pipe_id']}, a partir da origem.")
         limit = max_horizon_h(origin)
         horizons = [h for h in HORIZONS if h <= limit] or [0]
         if st.session_state.get("scenario_horizon") not in horizons:

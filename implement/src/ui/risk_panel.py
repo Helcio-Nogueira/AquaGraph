@@ -104,15 +104,14 @@ def render_band(overview: dict | None, shown_sample: int):
                                 payload.get("recommendation", ""), meta), unsafe_allow_html=True)
     if current["sample_index"] < shown_sample:
         st.caption(f"A amostra exibida ({shown_sample}) ainda não foi avaliada pelo serviço; mostrando a avaliação "
-                   f"mais recente até ela (amostra {current['sample_index']}).")
+                   f"da amostra {current['sample_index']}.")
     history = overview.get("history") or []
     if history:
         cells = [(_style(item["level"]), str(item["sample_index"]),
                   f"Amostra {item['sample_index']} · {theme.instant(item['simulated_at'])} · {item.get('level_label') or item['level']}",
                   item["sample_index"] == current["sample_index"]) for item in history]
         st.markdown(theme.risk_strip(cells), unsafe_allow_html=True)
-        st.caption(f"Níveis gravados nas últimas {len(history)} amostras avaliadas · verde monitorar · âmbar atenção do "
-                   "operador · vermelho acionar equipe técnica · cinza indisponível.")
+        st.caption(f"Últimas {len(history)} amostras · verde monitorar · âmbar atenção · vermelho acionar · cinza indisponível.")
 
 
 def operational(overview: dict | None) -> tuple[str, list[str]]:

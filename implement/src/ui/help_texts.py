@@ -205,43 +205,33 @@ def follow(poll_seconds: int) -> str:
 def risk_panel() -> str:
     labels = risk_monitor.LEVEL_LABELS
     attention, team = _n(risk_monitor.ATTENTION_MCA), _n(risk_monitor.TEAM_MCA)
-    return ("Avaliação agendada: o serviço da demonstração avalia cada amostra liberada e grava o resultado; "
-            "esta tela só lê. O nível vem da maior queda de pressão de um nó em relação à média das amostras "
-            f"liberadas: “{labels['monitorar']}” abaixo de {attention} mca · “{labels['atencao']}” de {attention} "
-            f"a menos de {team} mca · “{labels['acionar_equipe']}” com {team} mca ou mais. Limiares sem "
-            "calibração (DEC-029).")
+    return (f"Nível gravado pelo serviço a cada amostra, pela maior queda de pressão: “{labels['monitorar']}” abaixo "
+            f"de {attention} mca · “{labels['atencao']}” de {attention} a menos de {team} mca · "
+            f"“{labels['acionar_equipe']}” com {team} mca ou mais.")
 
 
 RISK_OPERATIONAL = "Onde olhar agora: o nó da maior queda e os trechos ligados a ele (área de busca)."
 
 
 def risk_preventive() -> str:
-    return (f"Onde planejar manutenção: as {risk_monitor.TOP} primeiras do ranking F07 e da fila RF "
-            "experimental. Não mudam o nível acima.")
+    return f"As {risk_monitor.TOP} primeiras do F07 e da fila RF. Não mudam o nível acima."
 
 
 def attention() -> str:
-    return ("Ponto de atenção: o nó com a maior queda de pressão em relação à média das amostras já liberadas, "
-            f"quando a queda chega a {_n(attention_service.DISPLAY_THRESHOLD_MCA)} mca (exige "
-            f"{attention_service.MIN_RELEASED_SAMPLES} amostras ou mais). Níveis de localização: A = setor (a Net3 "
-            "inteira) · B = trechos ligados a esse nó, a área de busca · C = ponto exato na tubulação, fora do "
-            "escopo do MVP.")
+    return (f"Nó com a maior queda de pressão em relação à média, quando chega a "
+            f"{_n(attention_service.DISPLAY_THRESHOLD_MCA)} mca. A = setor · B = trechos ligados ao nó · C = ponto "
+            "exato (fora do MVP).")
 
 
 PRIORITY_LAYER = ("Pinta cada tubulação pela categoria do índice de prioridade preventiva F07 (manutenção nos "
                   "próximos 12 meses). Não indica vazamento. Tracejado = incerteza cadastral elevada. Ligada, os "
                   "trechos candidatos da área de busca ganham um halo laranja por baixo da cor F07.")
 # A legenda de cores do mapa é desenhada em chips, só do modo ativo (schematic_map.legend_items).
-MAP_HINT = ("Clique na linha de uma tubulação para abrir a ficha. Cores do modo ativo nos chips acima; tipos de "
-            "nó na legenda do próprio mapa.")
-QUICK_CARD = ("Vazão (L/s): água que passa no trecho; negativa = do nó final para o inicial. Velocidade (m/s): "
-              "rapidez da água no tubo. Pressão (mca) em cada ponta do trecho; 10 mca ≈ 1 bar. Valores do "
-              "instante exibido.")
-HISTORY = ("Linha cheia azul: vazão no trecho (L/s, eixo esquerdo). Pontilhada clara e tracejada cinza: pressão "
-           "em cada ponta (mca, eixo direito). Eixo horizontal: dia e hora simulados.")
+MAP_HINT = "Clique numa tubulação para abrir a ficha."
+QUICK_CARD = "Valores do instante exibido. Pressão em mca (10 mca ≈ 1 bar)."
+HISTORY = "Azul: vazão (L/s) · pontilhada e tracejada: pressão nas pontas (mca)."
 
-PRIORITY_SUMMARY = ("Índice heurístico de 0 a 1: quanto maior, mais cedo vale planejar a manutenção preventiva do "
-                    "trecho. Não é probabilidade de falha nem alerta de vazamento.")
+PRIORITY_SUMMARY = "Índice de 0 a 1: quanto maior, mais cedo planejar a manutenção. Não é probabilidade de falha."
 PRIORITY_EXPLAINER_TOPIC = "índice, categoria e incerteza do F07"
 
 
@@ -300,9 +290,7 @@ FACTOR_COLUMNS = {
     "Peso": "Peso declarado do fator na soma do índice.",
 }
 
-RF_QUEUE = ("Fila RF experimental: ordena trechos pelo escore de um Random Forest treinado só com dados de um "
-            "gerador sintético. Trecho com fator ausente vai para o topo (atenção por ausência = 1,0), para pedir "
-            "cadastro ou inspeção antes.")
+RF_QUEUE = "Experimento treinado só com dados sintéticos. Trecho sem dado vai para o topo da fila."
 RF_BUDGET = "Quantos trechos da fila mostrar, como uma capacidade de inspeção do período. Valor ilustrativo."
 RF_COLUMNS = {
     "Escore RF": "Saída do modelo experimental, de 0 a 1. Não é probabilidade calibrada.",
@@ -315,9 +303,7 @@ RF_COLUMNS = {
 
 # ------------------------------------------------------------------ Tela 2
 
-ORIGIN = ("Origem congelada: é uma cópia do instante que a Tela 1 mostrava ao clicar em simular. A Tela 1 pode "
-          "seguir liberando amostras; a simulação continua partindo daqui, para que referência e alternativa "
-          "comparem a mesma situação. Para outra origem, volte ao monitoramento e simule de novo.")
+ORIGIN = "Cópia fixa do instante escolhido na Tela 1; o monitoramento pode seguir avançando."
 ORIGIN_METRICS = {
     "pipe": "Tubulação selecionada na Tela 1. O vazamento hipotético é aplicado nela.",
     "sample": "Hora simulada liberada que serve de ponto de partida.",
@@ -344,24 +330,17 @@ def horizon(limit_h: int) -> str:
             f"modelo Net3 ({_hours(scenario_service.MODEL_DURATION_S)} h): até {limit_h} h a partir desta origem.")
 
 
-HORIZON_CAPTION = ("Horizonte comparado: por quantas horas, depois da origem, a referência e a alternativa são "
-                   "simuladas e comparadas.")
-REVIEW = ("Revisão da hipótese: resumo do que será simulado. Confira antes de executar; mudar qualquer escolha "
-          "descarta o resultado anterior.")
+HORIZON_CAPTION = "Horizonte comparado: horas simuladas depois da origem."
+REVIEW = "Confira antes de executar; mudar uma escolha descarta o resultado."
 
 
 def verification() -> str:
-    return ("Verificações: a simulação de referência precisa reproduzir a amostra liberada (diferença de até "
-            f"{_n(scenario_service.TOLERANCE_PRESSURE_MCA)} mca e {_n(scenario_service.TOLERANCE_FLOW_LS)} L/s), e as "
-            "duas simulações precisam ser iguais antes da origem (até "
-            f"{_n(scenario_service.PRE_ORIGIN_PRESSURE_MCA)} mca e {_n(scenario_service.PRE_ORIGIN_FLOW_LS)} L/s). Se "
-            "uma falhar, o resultado é bloqueado.")
+    return ("A referência reproduz a amostra e as duas simulações coincidem antes da origem; se não, o resultado é "
+            "bloqueado. Números em “Detalhe das verificações”.")
 
 
 STEP = "Hora do horizonte usada nos cartões, nas métricas, no mapa e nas tabelas. +0 h = instante da origem."
-REFERENCE_ALTERNATIVE = ("Referência: a rede sem intervenção. Alternativa: a mesma rede com a intervenção desde a "
-                         "origem. Os cartões mostram, no instante comparado, a vazão no trecho e a pressão nas suas "
-                         "pontas.")
+REFERENCE_ALTERNATIVE = "Referência: rede sem intervenção · Alternativa: com a intervenção."
 
 
 def delta_metric(name: str) -> str:
@@ -377,18 +356,11 @@ def delta_metric(name: str) -> str:
     }[name]
 
 
-DELTAS = ("ΔP = P alternativa − P referência (mca) · ΔQ = Q alternativa − Q referência (L/s). Negativo = o valor "
-          "caiu na alternativa; positivo = subiu.")
-NEGATIVE_PRESSURE = ("Demand-driven: o modelo entrega toda a demanda pedida mesmo sem pressão suficiente, por isso "
-                     "a pressão pode ficar negativa. Leia como sinal de que a hipótese passa do que a rede suporta.")
-DELTA_MAP = ("Cada círculo é um nó. Cor: vermelho = pressão caiu na alternativa; cinza = quase sem mudança; azul = "
-             "pressão subiu. Círculo maior = mudança maior. A escala é relativa: vai até o maior |ΔP| do instante "
-             "(±, no título do mapa), então a mesma cor pode valer números diferentes em outro instante. Dourado: "
-             "trecho de origem.")
-PRESSURE_TABLE = ("Nós com as maiores mudanças de pressão no instante comparado. P ref = sem intervenção · P alt = "
-                  "com intervenção · ΔP = P alt − P ref (mca). Negativo = queda.")
-FLOW_TABLE = ("Ligações (tubulações, bombas, válvulas) com as maiores mudanças de vazão. ΔQ = Q alt − Q ref (L/s). "
-              "Negativo = valor menor na alternativa; o sinal da vazão indica o sentido.")
+DELTAS = "ΔP e ΔQ = alternativa − referência. Negativo = caiu."
+NEGATIVE_PRESSURE = "Modelo demand-driven: pressão negativa indica hipótese além do que a rede suporta."
+DELTA_MAP = "Vermelho = pressão caiu · azul = subiu · cinza = quase igual. Escala relativa ao instante."
+PRESSURE_TABLE = "Nós que mais mudaram de pressão (mca). Negativo = queda."
+FLOW_TABLE = "Ligações que mais mudaram de vazão (L/s). Negativo = menor na alternativa."
 PRESSURE_COLUMNS = {"P ref (mca)": "Pressão na referência, sem intervenção.",
                     "P alt (mca)": "Pressão na alternativa, com intervenção.",
                     "ΔP (mca)": "P alt − P ref. Negativo = a pressão caiu."}
@@ -396,15 +368,11 @@ FLOW_COLUMNS = {"Ligação": "Tubulação, bomba ou válvula.",
                 "Q ref (L/s)": "Vazão na referência, sem intervenção.",
                 "Q alt (L/s)": "Vazão na alternativa, com intervenção.",
                 "ΔQ (L/s)": "Q alt − Q ref. Negativo = valor menor na alternativa."}
-CURVES = ("Vazão no trecho de origem, hora a hora, da origem ao fim do horizonte. Linha cheia azul = referência; "
-          "tracejada dourada = alternativa. Eixo vertical: vazão (L/s); horizontal: dia e hora simulados. Onde as "
-          "linhas se afastam, a intervenção mudou a vazão.")
+CURVES = "Vazão no trecho de origem: azul = referência · dourada tracejada = alternativa."
 
 
 def exclusive(ids: list[str]) -> str:
-    return ("Elementos exclusivos da alternativa (sem referência para Δ): " + ", ".join(ids) + ". São nós ou trechos "
-            "criados só para simular a intervenção, como o nó do ponto médio e a metade nova do trecho no vazamento. "
-            "No vazamento, o ID original é a metade de montante.")
+    return "Só na alternativa (sem Δ): " + ", ".join(ids) + ". Criados para simular o vazamento."
 
 
 # ------------------------------------------------------------------ Tela 2 · sensores virtuais
@@ -435,15 +403,12 @@ def threshold(kind: str) -> str:
             "convergência da simulação.")
 
 
-SENSOR_REVIEW = ("H1 e H2 são simuladas sem sensores, só ao executar. Os sensores só escolhem onde ler os valores; "
-                 "trocá-los depois não roda nova simulação.")
+SENSOR_REVIEW = "Sensores só escolhem onde ler: trocá-los não roda nova simulação."
 NO_GAIN = "Sensores cujo maior |Δ| fica abaixo do limiar do instrumento: não ajudam a separar H1 de H2."
 
 
 def gain() -> str:
-    return (f"|Δ| máx. = maior diferença |H2 − H1| no horizonte. Sem ganho quando ele fica abaixo do limiar. "
-            f"Ganho = |Δ| máx. ÷ ({sensors.GAIN_SATURATION_MULTIPLE} × limiar), no máximo 1. Prioridade alta com "
-            f"ganho ≥ {_n(sensors.HIGH_GAIN)}, média com ganho ≥ {_n(sensors.MEDIUM_GAIN)}, baixa nos demais casos.")
+    return (f"Ganho = |Δ| máx. ÷ ({sensors.GAIN_SATURATION_MULTIPLE} × limiar), até 1. Abaixo do limiar: sem ganho.")
 
 
 SENSOR_COLUMNS = {"|Δ| máx.": "Maior diferença |H2 − H1| no horizonte, na unidade do sensor.",
@@ -455,5 +420,4 @@ SENSOR_CURVES = "Linha cheia = H1; tracejada = H2. A distância vertical entre e
 
 
 def suggestions() -> str:
-    return (f"Ponto a ponto: cada junção e cada trecho da rede é avaliado sozinho, com a mesma regra de ganho; "
-            f"aparecem os {sensors.SUGGESTIONS} de maior |Δ| em relação ao limiar.")
+    return f"Os {sensors.SUGGESTIONS} pontos da rede com maior ganho, avaliados um a um."
