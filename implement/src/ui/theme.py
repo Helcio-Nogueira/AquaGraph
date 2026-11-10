@@ -215,7 +215,8 @@ RULES = """
 .aq-row>span{min-width:0}
 .aq-row b{color:var(--aq-text-strong);white-space:nowrap}
 .aq-row .aq-badge{margin:0 0 0 auto;white-space:nowrap}
-.st-key-aq-suggestions .aq-rows{margin:0}
+/* O stMarkdownContainer tem margin-bottom:-16px (anula o <p> final); sem isso a linha desce ~8 px no centro. */
+.st-key-aq-suggestions .aq-rows,.st-key-aq-suggestions [data-testid="stMarkdownContainer"]{margin:0}
 .aq-strip{display:flex;gap:3px;flex-wrap:wrap;margin:4px 0 2px}
 .aq-strip span{flex:1 0 28px;max-width:44px;height:26px;border-radius:4px;display:flex;align-items:center;
   justify-content:center;font-size:var(--aq-fs-badge);font-weight:700;font-variant-numeric:tabular-nums;
