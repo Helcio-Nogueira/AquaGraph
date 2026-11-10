@@ -344,8 +344,10 @@ def main():
     # e limitações. Objetivo: nível, mapa e ficha na primeira dobra a 1440 × 900.
     st.markdown(theme.note("Demonstração sintética. Os dados não representam operação real de concessionária."),
                 unsafe_allow_html=True)
+    # Alinhamento no topo: com "center", abrir o Glossário (coluna alta) empurrava a chave ao vivo e os
+    # outros expanders para o meio da coluna aberta, ~1.500 px abaixo.
     follow_column, options_column, guide_column, terms_column = st.columns([0.85, 1.25, 1, 1], gap="small",
-                                                                           vertical_alignment="center")
+                                                                           vertical_alignment="top")
     help_texts.render_screen_help("monitoramento", (guide_column, terms_column))
     if not runs:
         render_header(header_slot, None, None)
