@@ -174,6 +174,15 @@ class RiskMonitorTests(unittest.TestCase):
         self.assertEqual(monitor.run_once(), {"pending": 0, "recorded": 0, "already_present": 0, "failed": 0})
         self.assertEqual(query.calls[-1], ("pending", "replay-fixture", 2, [1]))
 
+    def test_falha_ao_exibir_aviso_nao_conta_como_falha_de_avaliacao(self):
+        writer = FakeWriter()
+        monitor = RiskMonitor("replay-fixture", "dataset-fixture", query=FakeQuery([3]), writer=writer,
+                              experiment=fake_ranking, on_recorded=Mock(side_effect=UnicodeEncodeError("cp1252", "·", 0, 1, "fixture")))
+        with self.assertLogs(level="WARNING"):
+            self.assertEqual(monitor.run_once(), {"pending": 1, "recorded": 1, "already_present": 0, "failed": 0})
+        self.assertEqual([row[1] for row in writer.recorded], [3])
+        self.assertEqual(monitor.failures, {})
+
     def test_parametros_invalidos(self):
         for kwargs in ({"batch_size": 0}, {"max_attempts": 0}, {"batch_size": True}):
             with self.subTest(**kwargs), self.assertRaises(ValueError):

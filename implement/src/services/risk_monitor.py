@@ -181,7 +181,10 @@ class RiskMonitor:
         if result.get("divergent"):
             logging.warning("Avaliação já registrada difere da recalculada na amostra %s; a primeira prevalece.", sample_index)
         if self.on_recorded is not None and not result.get("already_present"):
-            self.on_recorded(payload, result)
+            try:
+                self.on_recorded(payload, result)
+            except Exception as error:  # exibição não desfaz nem invalida a avaliação já gravada
+                logging.warning("Aviso de avaliação não exibido na amostra %s: %s", sample_index, _describe(error))
         return result
 
     def run_once(self) -> dict:

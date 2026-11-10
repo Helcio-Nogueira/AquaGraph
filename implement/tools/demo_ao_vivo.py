@@ -48,6 +48,8 @@ def main(argv=None) -> dict:
     parser.add_argument("--iteracoes", type=int, dest="iterations",
                         help="Encerra após N ciclos de 1 s (verificação); padrão: até Ctrl+C")
     args = parser.parse_args(argv)
+    if args.iterations is not None and args.iterations < 1:
+        parser.error("--iteracoes deve ser positivo")  # antes de criar/iniciar qualquer reprodução
     replay_id = args.replay_id or default_replay_id()
     preparation = import_preparation(PREPARED)
     dataset = import_complementary(prepare_complementary(ROOT.parent / "mocks/net3-complementar/v1",
@@ -79,10 +81,12 @@ def main(argv=None) -> dict:
         stats = serve(stop=stop, iterations=args.iterations, replay_id=replay_id, risk_monitor=monitor)
     except KeyboardInterrupt:
         stop.set()
-    try:
-        final = worker.transition(replay_id, "pause")
-    except RuntimeError:
-        final = ReplayReader().status(replay_id)  # concluída ou já parada: estado persistido
+    finally:
+        # Também em erro inesperado: a reprodução do lançador não fica "executando" sem serviço.
+        try:
+            final = worker.transition(replay_id, "pause")
+        except RuntimeError:
+            final = ReplayReader().status(replay_id)  # concluída ou já parada: estado persistido
     result = {"replay_id": replay_id, "dataset_id": dataset["id"], "seconds_per_hour": args.seconds_per_hour,
               "risk_assessment": monitor is not None, "service_stats": stats, "final_state": final,
               "resume": f"tools/replay_db.py control {replay_id} resume; tools/replay_db.py serve --replay-id "

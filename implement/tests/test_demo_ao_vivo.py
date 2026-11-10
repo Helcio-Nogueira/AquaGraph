@@ -11,6 +11,7 @@ import io
 import os
 from pathlib import Path
 import unittest
+from unittest.mock import patch
 import uuid
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -27,9 +28,13 @@ class LauncherTests(unittest.TestCase):
     def test_id_padrao_novo_por_execucao(self):
         self.assertEqual(launcher().default_replay_id(datetime(2026, 11, 10, 14, 30, 5)), "net3-ao-vivo-20261110-143005")
 
-    def test_velocidade_restrita_a_30_ou_60(self):
-        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
-            launcher().main(["--segundos-por-hora", "45"])
+    def test_argumentos_invalidos_recusados_antes_do_banco(self):
+        for argv in (["--segundos-por-hora", "45"], ["--iteracoes", "0"]):
+            module = launcher()
+            with self.subTest(argv=argv), patch.object(module, "import_preparation") as importer, \
+                    contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                module.main(argv)
+            importer.assert_not_called()
 
 
 @unittest.skipUnless(os.environ.get("AQUAGRAPH_POSTGRES_TESTS") == "1", "Integração PostgreSQL real requer opt-in")
@@ -59,6 +64,13 @@ class LauncherPostgresTests(unittest.TestCase):
         self.assertEqual([(row["sample_index"], row["level"]) for row in rows][:1], [(0, "indisponivel")])
         self.assertIn("[avaliação] amostra 0", output.getvalue())
         self.assertIn("streamlit run implement/src/ui/app.py", output.getvalue())
+
+    def test_erro_inesperado_no_servico_pausa_a_reproducao(self):
+        module = launcher()
+        with patch.object(module, "serve", side_effect=RuntimeError("falha sintética do serviço")), \
+                contextlib.redirect_stdout(io.StringIO()), self.assertRaisesRegex(RuntimeError, "falha sintética"):
+            module.main(["--replay-id", self.replay_id, "--sem-avaliacao"])
+        self.assertEqual(self.reader.status(self.replay_id)["state"], "pausada")
 
     def test_lancador_sem_avaliacao_so_libera(self):
         with contextlib.redirect_stdout(io.StringIO()):
