@@ -4,8 +4,8 @@
 |---|---|
 | **Origem** | Dois vídeos de 10/11/2026: (V1) três áudios do PO explicando as duas telas, 4 min 54 s; (V2) percurso narrado pelo protótipo, 8 min 26 s |
 | **Base** | `origin/main` @ `9e54a84` (118 testes aprovados com PostgreSQL em 10/11/2026) |
-| **Status** | Em execução |
-| **Decisões novas** | DEC-028, DEC-029 e DEC-030, provisórias, aguardando ratificação do PO |
+| **Status** | Concluído na branch `feature/ui-explicacoes-visual`, aguardando integração pelo PO (resultado na seção 6) |
+| **Decisões novas** | DEC-028, DEC-029 e DEC-030, provisórias, aguardando ratificação do PO (PND-024, PND-025 e PND-023) |
 
 Os vídeos não foram versionados. Este plano registra o que foi pedido, com o instante de cada fala, sem transcrição literal.
 
@@ -77,3 +77,40 @@ O PO integra a terceira, que já contém as outras duas.
 - **Limiares sem calibração.** Na série Net3, a maior queda passa de 10 mca em cerca de metade das horas e de 20 mca em 5 das 168. Os níveis servem para demonstrar o mecanismo, não para operar.
 - **Banco compartilhado.** As migrações 004 e 005 são aplicadas ao PostgreSQL de desenvolvimento. Os testes das duas branches usam IDs únicos.
 - **Tempo de cálculo.** A avaliação de sensores roda duas simulações WNTR. Horizonte limitado a 24 h, como na F05.
+
+## 6. Resultado (10/11/2026)
+
+As seções 1 a 5 acima são o plano original e não foram alteradas. As três frentes
+estão na branch `feature/ui-explicacoes-visual`, que recebeu `feature/tela1-ao-vivo`
+(`d38fd54`) e `feature/f06-sensores-virtuais` (`0dd7529`) por merge. O PO integra essa
+branch. Tudo roda sobre a Net3 simulada e o cadastro mock, no PostgreSQL local de
+desenvolvimento: é demonstração, não validação operacional.
+
+Relatórios: `implement/reports/tela1-ao-vivo.md`, `implement/reports/f06-sensores-virtuais.md`
+e `implement/reports/ui-explicacoes-visual.md` (TUI-01 a TUI-04, code review e suíte final).
+
+| # | O que foi entregue | Onde | O que ficou pendente |
+|---|---|---|---|
+| P1 | Velocidade escolhida na criação: 30 ou 60 s reais por hora simulada (60 s continua o padrão do banco). Lançador `tools/demo_ao_vivo.py` cria uma reprodução nova a 30 s/h, inicia e roda o serviço até Ctrl+C, e pausa ao sair. Chave "Acompanhar ao vivo": a Tela 1 consulta o cursor a cada ~2 s e recarrega quando sai amostra nova, sem avançar o relógio. Selo ao vivo, pausado ou "serviço de reprodução parado?" (worker sem atividade há mais de 15 s) | Migração `004_replay_speed.sql`; `implement/tools/demo_ao_vivo.py`; `implement/src/ui/live_monitor.py`; `NetworkQueryService.run_status`; DEC-028; TAV-01, TAV-04 e TAV-05 | Ratificação da DEC-028 (PND-024). A tela não pausa nem retoma a reprodução: isso continua no CLI. Sem serviço instalado e sem teste de carga com várias sessões abertas |
+| P2 | A ficha rápida usa o mesmo snapshot do mapa e muda junto com ele. Gráfico "Evolução nas amostras liberadas": vazão do trecho e pressões das duas pontas nas últimas 24 amostras até o instante exibido, sem amostra futura | `live_monitor.render_history`; `NetworkQueryService.pipe_history`; `test_tela1_ao_vivo_ui.py` | — |
+| P3 | Avaliação agendada: o serviço avalia cada amostra liberada (1 por ciclo) e grava o resultado. Modelo `risco-operacional-limiar-v1`, heurística declarada, sobre a maior queda de pressão em relação à média das amostras liberadas: Monitorar (< 10 mca), Atenção do operador (10 a 20 mca), Acionar equipe técnica (≥ 20 mca). Cada avaliação grava também as 5 primeiras prioridades F07 e as 5 primeiras da fila RF experimental, em listas separadas | Migração `005_risk_assessments.sql`; `implement/src/services/risk_monitor.py`; `tools/replay_db.py serve --avaliar-riscos`; DEC-029; TAV-02 e TAV-03 | "Acionar equipe técnica" é um nível e uma recomendação na tela; nada é enviado à equipe. Limiares sem calibração; sem detector F10; ratificação da DEC-029 (PND-025). Na série Net3, sem vazamento injetado, os níveis refletem demanda e bombas |
+| P4 | Painel "Situações mais críticas · avaliação agendada" na Tela 1: faixa do nível, motivo, recomendação, histórico colorido dos níveis, prioridade de ocorrência na área de busca e Top 5 F07/RF gravados. O painel recarrega quando sai avaliação nova | `implement/src/ui/risk_panel.py`; `NetworkQueryService.risk_overview`; `test_tela1_ao_vivo_ui.py` | — |
+| P5 | Tela 2 mantida: manobra da bomba 10 e vazamento hipotético no trecho, horizonte de 0 a 24 h, ΔP/ΔQ, mapa de ΔP e curvas. Recebeu explicações (P8) e revisão visual (P9) | `implement/src/ui/scenario_entry.py`; DEC-024 | Demanda e válvula continuam fora (CA-020) |
+| P6 | Mantido. A Tela 2 não grava no banco e nada dela entra no F07 nem na avaliação agendada. A própria tela diz isso em "Como ler esta tela" | DEC-024; DEC-029 (invariantes) | — |
+| P7 | Terceira opção da Tela 2, "Sensores novos (virtuais)": duas hipóteses simuladas (detecção ou discriminação), maior \|Δ\| em cada sensor contra o limiar do instrumento (padrão 0,5 mca e 1,0 L/s, piso 0,2 mca e 0,1 L/s), ganho, `sem_ganho`, 5 sugestões ponto a ponto sobre toda a rede, mapa, tabela, curvas H1 × H2 e painel de justificativas e limitações | `implement/src/services/sensor_evaluation.py`; `implement/src/ui/sensor_planner.py`; contrato 2.12 (`sem_ganho`); DEC-030; CA-008; T06-01 a T06-06 | Limiares e regra do ganho aguardam o PO (PND-023). Avaliação em cenários independentes (CA-016) e otimização combinatória fora. Acústica não simulada |
+| P8 | "Como ler esta tela" e "Glossário" (24 termos) no topo das duas telas; ajudas `help=` e legendas curtas em métricas, controles, tabelas e gráficos. Cobrem camada F07, horizonte comparado, maiores variações, curvas no horizonte, mca, ΔP e ΔQ. Os números citados vêm das constantes dos serviços | `implement/src/ui/help_texts.py`; `test_ui_explicacoes.py`; TUI-01 | Não houve sessão com a equipe para confirmar que os textos resolvem as dúvidas do vídeo |
+| P9 | Tokens de cor, tipografia e espaçamento em `theme.py`; cores sem colisão entre seleção, níveis, F07, ΔP e sensores; contraste WCAG conferido; telas a 390 px sem rolagem horizontal; Tela 1 reorganizada com nível, mapa e começo da área de busca na primeira dobra a 1440 × 900 | `implement/src/ui/theme.py` e módulos da UI; TUI-02 partes A e B (capturas Playwright fora do repositório) | Altura do mapa no celular; tabela F07 ainda com ponto decimal (`ProgressColumn`); homologação visual pelo PO |
+
+**TUI-03 (code review).** Dez achados sobre o diff completo, todos corrigidos: seis em
+`93d6e2f` e quatro em `a644030`. Lista no relatório `ui-explicacoes-visual.md`.
+
+**TUI-04 (documentação).** README, plano, requisitos, validação, testes, arquitetura,
+produto, implantação, roadmap, decisões, pendências, specs F02 a F07, contratos e nota
+na revisão técnica de 09/11, sincronizados com o código desta branch.
+
+**Suíte completa.** O resultado da execução final está no relatório
+`implement/reports/ui-explicacoes-visual.md`, seção "Suíte final".
+
+Continuam fora, como previsto na seção 4: treinar o F07 com a Tela 2, vazamento sintético
+na série de monitoramento para o F10, otimização combinatória de sensores, acústica,
+deploy externo e assistente F09.
