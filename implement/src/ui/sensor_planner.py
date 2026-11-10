@@ -235,18 +235,19 @@ def render_suggestions(evaluation: dict):
     if suggestions and suggestions[0]["sem_ganho"]:
         st.info("Nenhum ponto da rede supera o limiar do instrumento para estas hipóteses; as sugestões abaixo "
                 "também ficam sem ganho.")
-    for item in suggestions:
-        # Uma linha por sugestão; o ganho vira badge na cor da classe (mesmos tokens do mapa).
-        gain = "sem_ganho" if item["sem_ganho"] else item["prioridade"]
-        badge = "sem ganho" if item["sem_ganho"] else f"ganho {theme.number(item['ganho'])} · {PRIORITY[item['prioridade']]}"
-        row, action = st.columns([5, 1.2], gap="small", vertical_alignment="center")
-        row.markdown(theme.risk_rows([(f"S{item['posicao']}",
-                                       f"{label(item)} · |Δ| máx. {theme.number(item['pico_abs'], 3)} {item['unidade']} "
-                                       f"às {item['instante']} (+{item['offset_h']} h)", badge, "gain-" + gain)]),
-                     unsafe_allow_html=True)
-        action.button("Já selecionado" if item["ja_selecionado"] else "Acrescentar",
-                      key=f"add-suggestion-{item['posicao']}", disabled=item["ja_selecionado"], on_click=add_sensor,
-                      args=(item["grandeza"], item["elemento_id"]), width="stretch")
+    with st.container(key="aq-suggestions"):  # linhas alinhadas ao botão (CSS do tema)
+        for item in suggestions:
+            # Uma linha por sugestão; o ganho vira badge na cor da classe (mesmos tokens do mapa).
+            gain = "sem_ganho" if item["sem_ganho"] else item["prioridade"]
+            badge = "sem ganho" if item["sem_ganho"] else f"ganho {theme.number(item['ganho'])} · {PRIORITY[item['prioridade']]}"
+            row, action = st.columns([5, 1.2], gap="small", vertical_alignment="center")
+            row.markdown(theme.risk_rows([(f"S{item['posicao']}",
+                                           f"{label(item)} · |Δ| máx. {theme.number(item['pico_abs'], 3)} {item['unidade']} "
+                                           f"às {item['instante']} (+{item['offset_h']} h)", badge, "gain-" + gain)]),
+                         unsafe_allow_html=True)
+            action.button("Já selecionado" if item["ja_selecionado"] else "Acrescentar",
+                          key=f"add-suggestion-{item['posicao']}", disabled=item["ja_selecionado"], on_click=add_sensor,
+                          args=(item["grandeza"], item["elemento_id"]), width="stretch")
     st.button("Acrescentar as sugestões à seleção", key="add-suggestions", on_click=add_suggestions,
               args=(suggestions,), disabled=all(item["ja_selecionado"] for item in suggestions))
     st.caption("Ganhos não se somam: pontos no mesmo caminho de vazão tendem a ser redundantes. Acrescentar só relê "
