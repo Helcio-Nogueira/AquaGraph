@@ -18,6 +18,7 @@ from src.persistence.postgres import Postgres, literal
 from src.replay.postgres import ReplayReader, ReplayWorker
 from src.mock_data.generator import build_dataset, write_dataset, REFERENCE
 from src.adapters.net3_inventory import pipe_inventory
+from src.ui import theme
 
 ROOT = Path(__file__).resolve().parents[1]
 DATASET = ROOT.parent / "mocks/net3-complementar/v1"
@@ -474,9 +475,9 @@ class ComplementaryPostgresTests(unittest.TestCase):
         self.assertAlmostEqual(expected["features"]["pressao_media_mca"], sum(pressure_stats[n] for n in detail["node_ids"]) / 2)
         self.assertEqual(set(expected["pressure_evidence"]["samples_by_node"].values()), {6})
         metric = next(m for m in app.metric if m.label == "Escore RF experimental (0–1)")
-        self.assertEqual(metric.value, f"{expected['prediction']['raw_score']:.3f}")
+        self.assertEqual(metric.value, theme.number(expected["prediction"]["raw_score"], 3))  # pt-BR, 3 casas
         self.assertEqual(expected["prediction"]["candidate_at_threshold"], first["candidate"])
-        self.assertTrue(any(f"Trecho {target} · corte experimental 0.25" in item.value for item in app.info))
+        self.assertTrue(any(f"Trecho {target} · corte experimental 0,25" in item.value for item in app.info))
         app.button(key="open-detail").click().run()
         self.assertTrue(any(s.value == "Consulta detalhada — " + target for s in app.subheader))
         app.button(key="back-map").click().run()

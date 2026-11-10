@@ -223,15 +223,16 @@ def render_result(result: dict, layout: dict, nodes: dict):
         st.caption(help_texts.DELTA_MAP)
     with table_column:
         st.markdown(theme.section("Maiores variações de pressão", "|ΔP|"), unsafe_allow_html=True)
+        # Listas já ordenadas por |Δ| (Top 10 e Top 8): texto pt-BR com sinal tipográfico (−), como nas métricas.
         nodes_rows = sorted(rows_at(deltas, "pressure", step), key=lambda row: (-abs(row["delta"]), row["id"]))[:10]
-        st.dataframe([{"Nó": row["id"], "P ref (mca)": round(row["ref"], 2), "P alt (mca)": round(row["alt"], 2),
-                       "ΔP (mca)": round(row["delta"], 2)} for row in nodes_rows], hide_index=True, width="stretch",
+        st.dataframe([{"Nó": row["id"], "P ref (mca)": theme.number(row["ref"]), "P alt (mca)": theme.number(row["alt"]),
+                       "ΔP (mca)": theme.signed(row["delta"])} for row in nodes_rows], hide_index=True, width="stretch",
                      column_config=help_texts.column_help(help_texts.PRESSURE_COLUMNS))
         st.caption(help_texts.PRESSURE_TABLE)
         st.markdown(theme.section("Maiores variações de vazão", "|ΔQ|"), unsafe_allow_html=True)
         links = sorted(rows_at(deltas, "flow", step), key=lambda row: (-abs(row["delta"]), row["id"]))[:8]
-        st.dataframe([{"Ligação": row["id"], "Q ref (L/s)": round(row["ref"], 2), "Q alt (L/s)": round(row["alt"], 2),
-                       "ΔQ (L/s)": round(row["delta"], 2)} for row in links], hide_index=True, width="stretch",
+        st.dataframe([{"Ligação": row["id"], "Q ref (L/s)": theme.number(row["ref"]), "Q alt (L/s)": theme.number(row["alt"]),
+                       "ΔQ (L/s)": theme.signed(row["delta"])} for row in links], hide_index=True, width="stretch",
                      column_config=help_texts.column_help(help_texts.FLOW_COLUMNS))
         st.caption(help_texts.FLOW_TABLE)
     if flow and len(times) > 1:
