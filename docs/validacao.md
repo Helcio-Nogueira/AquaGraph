@@ -5,7 +5,7 @@
 | **Projeto** | AquaGraph |
 | **Responsável** | Helcio Nogueira |
 | **Metodologia** | SDD — Spec-Driven Development |
-| **Status** | Critérios especificados e cobertura executada discriminada por recorte — 2026-11-07 |
+| **Status** | Critérios especificados e cobertura executada discriminada por recorte — atualizado em 2026-11-10 |
 
 ---
 
@@ -34,6 +34,14 @@ integração; a Tela 1 registra 65 aprovados, zero ignorados, no manifesto
 `implement/data/environment/tela1-monitoramento-validation.json`.
 A auditoria distingue os recortes e limites. F01/F02/F03 completas não são
 declaradas concluídas; mapa cartográfico, alertas e camadas completas seguem pendentes.
+
+Atualização de 2026-11-10: a `main` (`9e54a84`) já contém a Tela 2 (F05) e o F07
+heurístico com o experimento RF sintético (118 testes registrados). A branch
+`feature/ui-explicacoes-visual`, que aguarda integração pelo PO, acrescenta a Tela 1 ao
+vivo com avaliação agendada (E5), os sensores virtuais F06 (E6) e as explicações e a
+revisão visual (E7). A matriz abaixo cita essas evidências; DEC-028/029/030 são
+provisórias. Suíte completa da branch sobre `a644030`: 203 aprovados, executada pela
+coordenação; esta edição documental não reexecutou testes.
 
 IDs T-/N-/S- dos cenários legados são exemplos de requisitos; não são vínculos
 implícitos com os IDs originais da Net3. Ensaios complementares usam os IDs Pipe
@@ -243,7 +251,7 @@ Nenhuma linha equivale ao aceite operacional completo do MVP.
 | **CA-005** | RF-001; F01; T01-07 | Parcial | E4/test_invalidos_conflitos_e_orfaos_preservados retém PIPE-XYZ e sem_vinculo; painel manual e integração multifonte completos não verificados |
 | **CA-006** | RF-005; F05; T05-07 | Parcial | Tela 2 exibe “Resultado Pendente de Execução” sem valores numéricos e oferece “Executar simulação”; o mesmo vale para a avaliação de sensores virtuais (F06, `test_sensor_planner_app.py`, inclusive ao mudar a hipótese); ação “Carregar Resultado Ilustrativo” não implementada |
 | **CA-007** | RF-004; F04; T04-06 | Não verificado | Comparação/discriminação de hipóteses pendente |
-| **CA-008** | RF-006; F06; T06-05 | Verificado no recorte Net3 sintético (branch `feature/f06-sensores-virtuais`, DEC-030 provisória) | `test_sensor_no_gain.py`: amostra 5, H1 sem evento × H2 vazamento de 10 L/s no trecho 101, 6 h — pressão no nó 60 (ligado ao reservatório River, antes da bomba 335) varia 0,0033 mca (< 0,2 mca) → `sem_ganho = true`, ganho 0, prioridade baixa, texto do CA-008 e contexto topológico; vazão no ramal 233 varia 0 L/s → `sem_ganho = true`; vazão no trecho 101 varia 5,009 L/s → ganho 1,0. Net3 não tem VRP nem nó `N-020`: o ponto isolado é por reservatório/bomba. Limiar configurável com piso de 0,2 mca (o próprio critério do CA-008), recusado abaixo disso; padrão 0,5 mca aguarda ratificação do PO (PND-023) |
+| **CA-008** | RF-006; F06; T06-05 | Verificado no recorte Net3 sintético (E6: branch `feature/f06-sensores-virtuais`, integrada em `feature/ui-explicacoes-visual`; DEC-030 provisória) | `test_sensor_no_gain.py`: amostra 5, H1 sem evento × H2 vazamento de 10 L/s no trecho 101, 6 h — pressão no nó 60 (ligado ao reservatório River, antes da bomba 335) varia 0,0033 mca (< 0,2 mca) → `sem_ganho = true`, ganho 0, prioridade baixa, texto do CA-008 e contexto topológico; vazão no ramal 233 varia 0 L/s → `sem_ganho = true`; vazão no trecho 101 varia 5,009 L/s → ganho 1,0. Net3 não tem VRP nem nó `N-020`: o ponto isolado é por reservatório/bomba. Limiar configurável com piso de 0,2 mca (o próprio critério do CA-008), recusado abaixo disso; padrão 0,5 mca aguarda ratificação do PO (PND-023) |
 | **CA-009** | RF-007; F07; T07-07 | Reaberto e reverificado no recorte heurístico v2 em 2026-11-09; experimento RF sintético adicional (DEC-026) | A1–A3 corrigidos: nove testes/360 combinações e AppTest sem mutação do banco (96 OK). Modelo RF efetivamente treinado em base sintética, com proteção de atenção 1,0 para ausências e escore bruto separado; teste temporal e explicação local em `test_priority_training.py`. Evidências e integração em `implement/reports/f07-modelo-sintetico.md`. PND-011 operacional e homologação física continuam pendentes |
 | **CA-010** | RF-008; F08; T08-06 | Não verificado | Fixture inconclusivo existe em E3/E4, mas não testa gravação por operador, estado de ocorrência ou recomendação alternativa |
 | **CA-011** | RNF-004; F09; T09-04 | Não verificado integralmente | Consulta E4 não depende de LLM; indisponibilidade do assistente e todas as funções centrais não ensaiadas |
@@ -254,8 +262,8 @@ Nenhuma linha equivale ao aceite operacional completo do MVP.
 | **CA-016** | RF-011; F06; T06-08 | Parcial (F06, DEC-030) | A avaliação de sensores virtuais identifica modalidade, objetivo (detecção ou discriminação), limitações e métrica de ganho declarada; a escolha e a avaliação usam as mesmas duas hipóteses — avaliação em cenários independentes e T06-08 continuam pendentes |
 | **CA-017** | RF-012/RNF-007; TNET3-02 | Verificado no recorte técnico Net3 | E1: INP/proveniência, manifesto, unidades, parâmetros, motor, semente null explícita e execução EPS identificada; não comprova detectores ou cenários de produto |
 | **CA-018** | RF-013/RNF-008; F09; T09-07 | Não verificado | Papéis de banco E2/E4 não são allowlist de ferramentas Ollama/Nemotron |
-| **CA-019** | RF-012/RNF-013/014; DEC-015; TNET3-04 | Parcial | E2: relógio/PostgreSQL, ordem, idempotência, concorrência e consulta futura; E4: AppTest/rerun sem avanço. Tela 1 completa e inspeção visual pendentes |
-| **CA-020** | RF-013/RNF-008; DEC-015; F05 | Verificado no recorte bomba 10/vazamento (branch `feature/f05-tela2-simulacao`) | `test_scenario_from_monitoring.py`: origem imutável com replay avançando, execução sem alterar cursor/revisão/liberações, retorno preserva snapshot/seleção; demanda/válvula/sensores não implementados |
+| **CA-019** | RF-012/RNF-013/014; DEC-015; TNET3-04 | Verificado no recorte técnico local (E2/E4/E5; DEC-028/029 provisórias) | E2: relógio/PostgreSQL, ordem, idempotência, concorrência e consulta futura; E4: AppTest/rerun sem avanço. E5: a 30 s/h, amostra 1 aos 30 s e 2 aos 60 s ativos (`test_replay_speed_postgres.py`); Tela 1 ao vivo segue o cursor sem avançá-lo e a evolução do trecho não inclui amostra futura (`test_tela1_ao_vivo_ui.py`); avaliação agendada recusa amostra não liberada e a view do leitor não a mostra (`test_tela1_ao_vivo_postgres.py`); uma página aberta no Chrome headless avançou de amostra sozinha sem recarregar. Lacunas: serviço não instalado, implantação externa, teste de carga com várias sessões e homologação visual pelo PO |
+| **CA-020** | RF-013/RNF-008; DEC-015; F05 | Verificado no recorte bomba 10/vazamento/sensores virtuais (F05 na main; F06 em E6) | `test_scenario_from_monitoring.py`: origem imutável com replay avançando, execução sem alterar cursor/revisão/liberações, retorno preserva snapshot/seleção. E5: com a Tela 1 ao vivo, a ida e volta da Tela 2 mantém a origem na amostra fixada enquanto a Tela 1 avança (`test_tela1_ao_vivo_ui.py`). E6: sensores e limiares não entram na simulação (`test_virtual_sensor_invariance.py`) e nada é gravado. Demanda e válvula não implementadas |
 | **CA-021** | RF-012/RNF-007/013; preparação Net3 | Verificado no recorte técnico Net3 | E1: origem, versão, hash, licença, opções/contagens e séries; test_rejeita_destino_existente_timezone_ausente_e_hash_divergente. Commit upstream não informado, explicitamente null; não é origem inventada |
 | **CA-022** | RF-001/007/RNF-003/013; PND-019 | Verificado no recorte complementar | E3: 7 testes de determinismo, idade/instalação e cronologia; E4: importação, origem mock e filtro temporal. Não comprova treino/calibração ou análise F07/F10 |
 
@@ -284,6 +292,27 @@ Nenhuma linha equivale ao aceite operacional completo do MVP.
   mesmo snapshot; 65 testes aprovados sem ignorados. Manifesto em
   `implement/data/environment/tela1-monitoramento-validation.json`; eventos do
   mapa simulados no AppTest, sem inspeção visual no navegador.
+- **E5 — Tela 1 ao vivo e avaliação agendada (branch `feature/tela1-ao-vivo`, integrada
+  em `feature/ui-explicacoes-visual`):** migrações 004/005, `risk_monitor`,
+  `tools/demo_ao_vivo.py` e Tela 1 ao vivo. Testes `test_replay_speed_postgres.py`,
+  `test_risk_monitor.py`, `test_tela1_ao_vivo_postgres.py`, `test_tela1_ao_vivo_ui.py` e
+  `test_demo_ao_vivo.py`; suíte completa da branch: 164 aprovados sobre `2da42ed`
+  (`implement/reports/tela1-ao-vivo-tests.log`). Prova com relógio real e navegador
+  headless em `implement/reports/tela1-ao-vivo.md`. Série Net3 completa avaliada: 1
+  indisponível, 90 monitorar, 73 atenção e 5 acionar equipe.
+- **E6 — sensores virtuais F06 (branch `feature/f06-sensores-virtuais`, integrada em
+  `feature/ui-explicacoes-visual`):** `test_sensor_no_gain.py`,
+  `test_virtual_sensor_invariance.py` e `test_sensor_planner_app.py`; relatório e números
+  em `implement/reports/f06-sensores-virtuais.md`. A suíte completa daquela branch deu 3
+  erros de tempo limite do AppTest da Tela 1 com outras suítes no mesmo banco (ver
+  [testing.md](testing.md)); os testes da F06 passaram.
+- **E7 — explicações, revisão visual e code review (`feature/ui-explicacoes-visual`):**
+  `test_ui_explicacoes.py` e ajustes nos testes de UI; suíte completa de 186 aprovados
+  sobre `74810ff` (TUI-01); testes focados de 81 aprovados sobre `73d652d` (TUI-02 parte
+  B). Code review com 10 achados corrigidos. **Suíte final sobre `a644030` (árvore final
+  do código): 203 aprovados em 664,365 s, OK**, sem outras suítes concorrentes, executada
+  pela coordenação (log `implement/reports/ui-explicacoes-visual-suite-final.log`;
+  relatório `implement/reports/ui-explicacoes-visual.md`, seção "Suíte final").
 
 Comandos, opt-in, isolamento e limites estão em [testing.md](testing.md).
 Referências de auditoria: [auditoria.md](auditoria.md), seção 7 na main;
@@ -303,7 +332,9 @@ especificações e consumidores; não foi realizada nesta atualização document
 O aceite da implantação híbrida externa continua pendente. Há evidência local
 parcial para tarefas/idempotência (implantação/CA-019 e CA-022), agendamento sem
 navegador (CA-021), acesso restrito local (CA-030), proveniência (CA-031) e IDs
-de reprodução (CA-034), em E1/E2/E4. Isso não comprova fila analítica genérica,
+de reprodução (CA-034), em E1/E2/E4. Em E5, a avaliação agendada de riscos também roda
+no serviço da reprodução, sem navegador, uma vez por amostra (CA-021 e CA-022 locais).
+Isso não comprova fila analítica genérica,
 VPS, notebook desligado, backups/restauração ou disponibilidade pública.
 Os demais itens abaixo continuam planejados, sem execução de aceite operacional.
 
@@ -347,5 +378,5 @@ física não executada: browser access host indisponível.
 - **Priorização F07:** A implementação deverá comprovar pipeline preditivo, divisão temporal e explicabilidade; mocks podem demonstrar fluxo, mas **não atestam calibração preditiva sobre redes reais**.
 - **Net3:** INP, proveniência, licença, preparação e validação computacional local existem em implement/data. Convergência numérica não equivale a aceitabilidade operacional; coordenadas sem CRS comprovado e pressões negativas são limitações registradas.
 - **Estado atual:** Suítes em implement/tests, backend PostgreSQL real e evidências E1/E2 na main; mocks, integração complementar e AppTest aprovados em E3/E4 na feature. As conclusões anteriores de ausência de Net3/testes são históricas e foram substituídas pela matriz discriminada.
-- **Inspeção visual:** Não verificada no navegador. AppTest aprovado não é screenshot, inspeção visual ou validação de concessionária.
+- **Inspeção visual:** Até 09/11, não verificada no navegador. Em 10/11, os agentes verificaram a Tela 1 ao vivo e as Telas 1 e 2 em Chrome headless (Playwright), com capturas e medidas fora do repositório (relatórios E5 e E7). Isso não é homologação pelo PO nem validação de concessionária. AppTest aprovado não é screenshot.
 - **Nenhum teste inventado:** Comandos executáveis partem de implement; relatórios e logs identificam branch/versão, teste executado, resultado e skips. Esta atualização não reexecutou testes Python ou simulações.
