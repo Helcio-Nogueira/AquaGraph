@@ -67,6 +67,8 @@ def main():
     creator = commands.add_parser("create")
     creator.add_argument("replay_id")
     creator.add_argument("preparation_id")
+    creator.add_argument("--segundos-por-hora", type=int, choices=(30, 60), dest="seconds_per_hour",
+                         help="Segundos reais por hora simulada (DEC-028); omitido = 60 (DEC-017)")
     control = commands.add_parser("control")
     control.add_argument("replay_id")
     control.add_argument("action", choices=("start","pause","resume","fail"))
@@ -85,7 +87,7 @@ def main():
     elif args.command == "import":
         result = import_preparation(args.directory)
     elif args.command == "create":
-        result = ReplayWorker().create(args.replay_id,args.preparation_id)
+        result = ReplayWorker().create(args.replay_id,args.preparation_id,args.seconds_per_hour)
     elif args.command == "control":
         result = ReplayWorker().transition(args.replay_id,args.action)
     elif args.command == "read":

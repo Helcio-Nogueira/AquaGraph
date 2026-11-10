@@ -9,8 +9,17 @@ class ReplayWorker:
     def __init__(self, database: Postgres | None = None):
         self.database = database or Postgres("aquagraph_worker")
 
-    def create(self, replay_id: str, preparation_id: str):
-        return self.database.query(f"aq_api.create_replay({literal(replay_id)},{literal(preparation_id)})")
+    def create(self, replay_id: str, preparation_id: str, seconds_per_hour: int | None = None):
+        """Sem velocidade: assinatura original, 60 s por hora simulada (DEC-017).
+
+        Com velocidade (DEC-028), o banco aceita somente 30 ou 60 s reais por hora simulada.
+        """
+        if seconds_per_hour is None:
+            return self.database.query(f"aq_api.create_replay({literal(replay_id)},{literal(preparation_id)})")
+        if type(seconds_per_hour) is not int:
+            raise ValueError("Segundos por hora simulada exige inteiro")
+        return self.database.query(
+            f"aq_api.create_replay({literal(replay_id)},{literal(preparation_id)},{seconds_per_hour})")
 
     def transition(self, replay_id: str, action: str, *, at: datetime | None = None, revision: int | None = None):
         if at is not None and at.utcoffset() is None:
