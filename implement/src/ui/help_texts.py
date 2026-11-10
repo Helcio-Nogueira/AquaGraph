@@ -152,14 +152,14 @@ def render_screen_help(screen: str, columns=None) -> None:
     """Topo das telas: “Como ler esta tela” e “Glossário”, fechados por padrão.
 
     `columns`: duas colunas já criadas (a Tela 1 põe as opções técnicas na mesma linha); sem elas, cria duas.
-    Expanders com estado no servidor (`ui_state`): abertos, não fecham na recarga ao vivo da Tela 1.
+    Popovers: abrem por cima do conteúdo, sem empurrar a página para baixo.
     """
     guide, terms = columns or st.columns(2, gap="small")
     with guide:
-        with ui_state.tracked_expander(GUIDE_LABEL, "exp_guide_" + screen, icon=":material/help:"):
+        with st.popover(GUIDE_LABEL, icon=":material/help:", width="stretch"):
             st.markdown(monitoring_guide() if screen == "monitoramento" else simulation_guide())
     with terms:
-        with ui_state.tracked_expander(GLOSSARY_LABEL, "exp_glossary_" + screen, icon=":material/menu_book:"):
+        with st.popover(GLOSSARY_LABEL, icon=":material/menu_book:", width="stretch"):
             st.markdown(glossary_markdown())
 
 
@@ -169,11 +169,6 @@ def render_explainer(topic: str, body: str, key: str = "exp_explainer_f07") -> N
         st.markdown(body)
 
 
-def column_help(helps: dict[str, str], numeric: tuple[str, ...] = ()) -> dict:
-    """column_config com dica no cabeçalho; colunas em `numeric` ficam numéricas (ordenação por valor)
-    com formato do idioma do navegador (vírgula decimal em pt-BR)."""
-    return {name: (st.column_config.NumberColumn(help=text, format="localized") if name in numeric
-                   else st.column_config.Column(help=text)) for name, text in helps.items()}
 
 
 # ------------------------------------------------------------------ Tela 1

@@ -15,8 +15,8 @@ from html import escape
 
 # Neutros (viés azul ~205°), texto, marca/foco e níveis de risco (só nos painéis).
 TOKENS = {
-    "bg": "#071522", "surface": "#0b2030", "surface-2": "#0e2638", "surface-3": "#12304a", "map": "#071b2c",
-    "border-subtle": "#15344a", "border": "#1d4a63", "border-input": "#4f7d98", "toggle-off": "#52748a",
+    "bg": "#06111c", "surface": "#0b1a29", "surface-2": "#0f2234", "surface-3": "#12304a", "map": "#071b2c",
+    "border-subtle": "#1b3348", "border": "#1d4a63", "border-input": "#4f7d98", "toggle-off": "#52748a",
     "text-strong": "#ffffff", "text": "#e9f3fa", "text-soft": "#cfe6f3", "text-2": "#b9d3e3", "label": "#a9c6d8",
     "text-muted": "#8fb3c9",
     "brand": "#27c7e8", "brand-strong": "#1aa6c4", "brand-soft": "#7fd4ff", "brand-tint": "#0f2f44",
@@ -51,7 +51,12 @@ TYPE = {"title": "1.5rem", "card-title": "1.25rem", "section": ".8125rem", "body
         "label": ".75rem", "badge": ".6875rem", "kpi": "1.75rem", "tile": "1.25rem"}
 MIN_FONT_PX = 11  # mínimo absoluto em HTML e gráficos
 SPACE = {"1": "4px", "2": "8px", "3": "12px", "4": "16px", "5": "24px", "6": "32px"}
-RADIUS = {"badge": "6px", "control": "9px", "card": "12px", "pill": "999px"}
+RADIUS = {"badge": "6px", "control": "10px", "card": "16px", "pill": "999px"}
+# Direção A (reformulação visual de 10/11): títulos em Archivo, números em JetBrains Mono, corpo em Source Sans.
+FONTS = {"display": "'Archivo', 'Arial Narrow', 'Source Sans 3', sans-serif",
+         "mono": "'JetBrains Mono', ui-monospace, Consolas, monospace"}
+FONT_IMPORT = ("@import url('https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,500..800"
+               "&family=JetBrains+Mono:wght@400;600&display=swap');")
 
 BACKGROUND = TOKENS["bg"]
 MAP_BACKGROUND = TOKENS["map"]
@@ -66,7 +71,7 @@ SEARCH_RING = "rgba(255,122,89,0.25)"  # preenchimento do anel do ponto de aten�
 
 
 def _root() -> str:
-    names = {**TOKENS, **{"fs-" + k: v for k, v in TYPE.items()}, **{"space-" + k: v for k, v in SPACE.items()},
+    names = {**TOKENS, **{"font-" + k: v for k, v in FONTS.items()}, **{"fs-" + k: v for k, v in TYPE.items()}, **{"space-" + k: v for k, v in SPACE.items()},
              **{"radius-" + k: v for k, v in RADIUS.items()}}
     return ":root{" + ";".join(f"--aq-{name}:{value}" for name, value in names.items()) + "}"
 
@@ -288,7 +293,49 @@ def _badge_rules() -> str:
     return "\n".join(rules)
 
 
-CSS = "<style>\n" + _root() + RULES + _badge_rules() + "\n</style>"
+DIRECTION_A = """
+/* ---------- Direção A · Sala de controle (reformulação visual de 10/11) ---------- */
+.aq-title,.aq-section,.aq-card-title,.aq-risk-level,[data-testid="stHeading"] h3{font-family:var(--aq-font-display)}
+.aq-title{font-size:1.65rem;font-weight:800;letter-spacing:-.01em}
+.aq-logo{width:44px;height:44px;border:0;background:linear-gradient(140deg,var(--aq-brand),#1477a8);color:var(--aq-on-brand)}
+.aq-logo svg{width:24px;height:24px}
+.aq-pill{padding:7px 14px;font-size:.8125rem}
+.aq-section{letter-spacing:.1em}
+.aq-risk{padding:18px 22px;border-radius:var(--aq-radius-card);border-left-width:6px}
+.aq-risk.alert{background:linear-gradient(100deg,#2a1119,var(--aq-surface) 55%);border-color:#4a2230}
+.aq-risk-level{font-size:1.5rem;line-height:1.15}
+.aq-risk-reason{font-size:1rem}
+.aq-strip{gap:6px}
+.aq-strip span{flex:0 0 34px;max-width:34px;height:26px;border-radius:6px;font-family:var(--aq-font-mono)}
+.aq-tile{padding:12px 14px;border-radius:12px}
+.aq-tile span{text-transform:none;letter-spacing:0;font-size:.75rem}
+.aq-tile b{font-family:var(--aq-font-mono);font-size:1.4rem}
+[data-testid="stMetricValue"]{font-family:var(--aq-font-mono)}
+[data-testid="stMetric"]{border-radius:14px;padding:14px 18px}
+.stButton button,.stFormSubmitButton button{border-radius:var(--aq-radius-control);min-height:2.6rem}
+.stButton button[kind="primary"]{background:var(--aq-brand);border-color:var(--aq-brand)}
+.stButton button[kind="primary"]:hover{background:var(--aq-brand-soft);border-color:var(--aq-brand-soft)}
+[class*="st-key-aq-card"]{padding:18px 20px!important}
+.st-key-schematic-map,.st-key-delta-map,.st-key-sensor-map{border:1px solid var(--aq-border-subtle);border-radius:14px;
+  overflow:hidden;background:radial-gradient(120% 90% at 30% 20%,#0f2a3d,var(--aq-map) 70%)}
+/* Botões do topo (Opções técnicas, Como ler, Glossário) abrem um painel flutuante por cima do conteúdo. */
+[data-testid="stPopover"] button{background:var(--aq-surface);border:1px solid var(--aq-border);color:var(--aq-text);
+  border-radius:var(--aq-radius-control);min-height:2.6rem}
+[data-testid="stPopover"] button:hover{border-color:var(--aq-brand);color:var(--aq-text-strong)}
+[data-testid="stPopoverBody"]{background:var(--aq-surface);border:1px solid var(--aq-border);border-radius:var(--aq-radius-card);
+  max-width:min(640px,92vw);max-height:72vh;overflow-y:auto;box-shadow:0 18px 50px -18px rgba(0,0,0,.75)}
+/* Tabelas (st.table): cabem na largura — o texto quebra e a fonte reduz; nunca rolagem horizontal. */
+[data-testid="stTable"]{overflow-x:hidden!important;max-width:100%}
+[data-testid="stTable"] table{width:100%!important;table-layout:auto;border-collapse:collapse;font-size:.8rem;
+  font-variant-numeric:tabular-nums;color:var(--aq-text-soft);background:var(--aq-surface)}
+[data-testid="stTable"] :is(th,td){white-space:normal!important;overflow-wrap:anywhere;word-break:break-word;
+  padding:6px 8px!important;border-color:var(--aq-border-subtle)!important;vertical-align:top;min-width:0}
+[data-testid="stTable"] th{background:var(--aq-surface-2);color:var(--aq-label);font-weight:600;font-size:.75rem}
+[data-testid="stTable"] tbody tr:hover td{background:var(--aq-surface-2)}
+@media (max-width:640px){[data-testid="stTable"] table{font-size:.7rem}[data-testid="stTable"] :is(th,td){padding:4px 5px!important}}
+"""
+
+CSS = "<style>\n" + FONT_IMPORT + _root() + RULES + _badge_rules() + DIRECTION_A + "\n</style>"
 
 RISK_BADGE = {"ok": "ok", "warn": "warn", "alert": "alert", "neutral": "out"}
 ALERT_KINDS = ("alert", "warn", "search", "info", "neutral")
@@ -339,7 +386,7 @@ def header(title: str, subtitle: str, pills: list[tuple[str, str]], detail: str 
     """`detail`: explicação do subtítulo em `title` (dica ao passar o mouse)."""
     chips = "".join(f'<span class="aq-pill {escape(kind)}"><i></i>{escape(text)}</span>' for kind, text in pills)
     hint = f' title="{escape(detail)}"' if detail else ""
-    return (f'<div class="aq-header"><div class="aq-brand"><div class="aq-logo">&#9672;</div><div>'
+    return (f'<div class="aq-header"><div class="aq-brand"><div class="aq-logo"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3c3.5 4.2 6 7.4 6 10.5A6 6 0 0 1 6 13.5C6 10.4 8.5 7.2 12 3z"/></svg></div><div>'
             f'<div class="aq-title">{escape(title)}</div><div class="aq-sub"{hint}>{escape(subtitle)}</div></div></div>'
             f'<div class="aq-pills">{chips}</div></div>')
 
@@ -455,3 +502,24 @@ def risk_strip(cells: list[tuple[str, str, str, bool]]) -> str:
 def card_head(kicker: str, title: str, subtitle: str) -> str:
     heading = f'<div class="aq-card-title">{escape(title)}</div>' if title else ""
     return f'<div class="aq-kicker">{escape(kicker)}</div>{heading}<div class="aq-card-sub">{escape(subtitle)}</div>'
+
+
+def table(rows, *, precision: int = 2, height: int | None = None, key: str | None = None) -> None:
+    """Tabela que cabe na largura: o texto quebra e a fonte reduz, sem rolagem horizontal (st.table + CSS).
+
+    Os números continuam numéricos no dado (ordem e testes); só a exibição usa vírgula decimal e
+    "sim"/"não". `height` limita a altura com rolagem vertical (listas longas, como o ranking F07).
+    """
+    import pandas as pd
+    import streamlit as st
+    frame = pd.DataFrame(list(rows))
+    box = st.container(height=height, key=key, border=False) if (height or key) else st.container(border=False)
+    with box:
+        if frame.empty:
+            st.table(frame, hide_index=True)
+            return
+        bools = [name for name in frame.columns if frame[name].dtype == bool]
+        styler = frame.style.format(precision=precision, decimal=",", thousands=".", na_rep="—")
+        if bools:
+            styler = styler.format({name: (lambda value: "sim" if value else "não") for name in bools})
+        st.table(styler, hide_index=True)

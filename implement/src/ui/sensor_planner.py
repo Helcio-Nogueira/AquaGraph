@@ -331,12 +331,11 @@ def render_result(hypotheses: dict, evaluation: dict, layout: dict, nodes: dict)
                 unsafe_allow_html=True)
     st.caption(help_texts.gain())
     if evaluation["rows"]:
-        st.dataframe([{"Sensor": label(row), "|Δ| máx.": theme.number(row["pico_abs"], 3), "Unidade": row["unidade"],
+        theme.table([{"Sensor": label(row), "|Δ| máx.": theme.number(row["pico_abs"], 3), "Unidade": row["unidade"],
                        "Instante": f"{row['instante']} (+{row['offset_h']} h)", "Limiar": theme.number(row["limiar"]),
                        "Ganho": theme.number(row["ganho"]), "Sem ganho": "sim" if row["sem_ganho"] else "não",
                        "Prioridade": PRIORITY[row["prioridade"]], "Justificativa": row["justificativa"]}
-                      for row in evaluation["rows"]], hide_index=True, width="stretch",
-                     column_config=help_texts.column_help(help_texts.SENSOR_COLUMNS))
+                      for row in evaluation["rows"]], )
     else:
         st.info("Nenhum sensor selecionado; acrescente nós ou trechos, pelo mapa, pelas listas ou pelas sugestões.")
     render_curves(hypotheses, evaluation["rows"])

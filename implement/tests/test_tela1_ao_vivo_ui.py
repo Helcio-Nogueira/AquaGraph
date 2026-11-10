@@ -235,7 +235,7 @@ class LiveScreenTests(unittest.TestCase):
         return app.session_state["monitoring_snapshot"]["sample"]["sample_index"]
 
     def card(self, app):
-        table = app.dataframe[0].value
+        table = app.table[0].value
         return dict(zip(table["Grandeza"], table["Valor"]))
 
     def sequence(self, node, out=None):

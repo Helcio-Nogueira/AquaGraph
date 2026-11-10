@@ -227,11 +227,11 @@ def render_full_detail(snapshot, pipe_id, layout):
         st.markdown(theme.section("Cadastro complementar — origem mock", "estimativas sintéticas"), unsafe_allow_html=True)
         rows = [{"Campo": label, "Valor": display(asset.get(field), date_only=field == "data_instalacao")}
                 for field, label in ASSET_FIELDS.items()]
-        st.dataframe(rows, hide_index=True, width="stretch")
+        theme.table(rows)
         st.caption("Idade referida à data do dataset; estimativas sintéticas, não cadastro real.")
         st.markdown(theme.section("Modelo hidráulico de referência — origem Net3"), unsafe_allow_html=True)
-        st.dataframe([{"Campo": readable(k, MODEL_FIELDS), "Valor": display(v)}
-                      for k, v in asset.get("modelo_hidraulico", {}).items()], hide_index=True, width="stretch")
+        theme.table([{"Campo": readable(k, MODEL_FIELDS), "Valor": display(v)}
+                      for k, v in asset.get("modelo_hidraulico", {}).items()])
     with hydraulics:
         st.markdown(theme.section("Hidráulica liberada — origem simulado", "instante exibido"), unsafe_allow_html=True)
         if detail["link"] is None:
@@ -243,7 +243,7 @@ def render_full_detail(snapshot, pipe_id, layout):
             for node_id in (link["start_node_id"], link["end_node_id"]):
                 hydraulic.append({"Grandeza": "Pressão no nó " + node_id + " (mca)",
                                   "Valor": display(detail["endpoints"].get(node_id, {}).get("pressure_mca"))})
-            st.dataframe(hydraulic, hide_index=True, width="stretch")
+            theme.table(hydraulic)
         st.markdown(theme.section("Histórico e inventário disponíveis — origem mock"), unsafe_allow_html=True)
         st.caption("Inventário acústico sem medição. Sem leituras SCADA disponíveis.")
         if detail["history"]:
@@ -275,7 +275,7 @@ def render_quick_card(snapshot, selected, layout, assets, service=None, replay=N
                   on_click=scenario_entry.open_scenario, width="stretch", help=help_texts.OPEN_SCENARIO)
         # Expanders com estado no servidor: não fecham quando a página recarrega ao vivo.
         with ui_state.tracked_expander("Valores da ficha em tabela", "exp_card_table"):
-            st.dataframe(hydraulic_card(detail), hide_index=True, width="stretch")
+            theme.table(hydraulic_card(detail))
         st.caption(f"Tubulações com cadastro visível: {len(assets)}")
         if service is not None and detail["node_ids"]:
             live_monitor.render_history(service, replay, selected, detail["node_ids"], snapshot["sample"])
@@ -353,7 +353,8 @@ def main():
         render_header(header_slot, None, None)
         st.warning("Nenhuma reprodução disponível. Prepare o replay pelo procedimento de integração.")
         return
-    with options_column, ui_state.tracked_expander("Opções técnicas da demonstração", "exp_options"):
+    # Popover: abre por cima do conteúdo, sem empurrar a página (pedido de 10/11).
+    with options_column, st.popover("Opções técnicas da demonstração", icon=":material/tune:", width="stretch"):
         choices = [r["replay_id"] for r in runs]
         # Padrão: reprodução em execução mais recente; senão a de integração. Valor já presente na
         # sessão (inclusive ao voltar da Tela 2) prevalece sobre o padrão.

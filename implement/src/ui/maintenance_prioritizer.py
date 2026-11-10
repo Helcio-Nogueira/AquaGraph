@@ -50,10 +50,7 @@ def render(evaluations):
             "Recomendação": item.recomendacao,
         })
     helps = help_texts.priority_columns()
-    st.dataframe(rows, hide_index=True, width="stretch", height=320, key="priority-table",
-                 column_config={**help_texts.column_help(helps), "Índice heurístico": st.column_config.ProgressColumn(
-                     "Índice heurístico", help=helps["Índice heurístico"], min_value=0.0, max_value=1.0,
-                     format="%.3f")})
+    theme.table(rows, precision=3, height=420, key="priority-table")
     ids = [item.trecho_id for item in evaluations]
     choice = st.selectbox("Detalhar avaliação do trecho", ids, key="priority_choice", persist_state="page",
                           help=help_texts.priority_metric("detail"))
@@ -61,11 +58,10 @@ def render(evaluations):
     left, right = st.columns([1.4, 1], gap="medium")
     with left:
         # Colunas textuais: “ausente” e números convivem sem conversão ambígua.
-        st.dataframe([{"Fator": factor.nome,
+        theme.table([{"Fator": factor.nome,
                        "Valor normalizado": "ausente" if factor.valor is None else theme.number(factor.valor, 3),
                        "Peso": "—" if factor.peso is None else theme.number(factor.peso, 2), "Descrição": factor.descricao}
-                      for factor in item.fatores], hide_index=True, width="stretch",
-                     column_config=help_texts.column_help(help_texts.FACTOR_COLUMNS))
+                      for factor in item.fatores])
     with right:
         badge = (f"{CATEGORY_LABEL[item.categoria]} · índice {theme.number(item.score_prioridade, 3)} · incerteza "
                  f"{item.incerteza_cadastral}")

@@ -89,7 +89,7 @@ class SensorPlannerAppTests(unittest.TestCase):
         self.assertIsNone(app.session_state["sensor_hypotheses"])
         self.assertIn("Resultado Pendente de Execução", " ".join(item.value for item in app.markdown))
         self.assertNotIn("Sem ganho", self.metrics(app))
-        self.assertFalse(app.dataframe)
+        self.assertFalse(app.table)
 
     def run_sensors(self, app) -> dict:
         app.button(key="run-sensors").click().run()
@@ -103,7 +103,7 @@ class SensorPlannerAppTests(unittest.TestCase):
         self.assertIn("Sensor virtual não altera a rede", text)
         self.assertIn("Resultado Pendente de Execução", text)
         self.assertNotIn("Sem ganho", self.metrics(app))  # CA-006: nenhum número antes de executar
-        self.assertFalse(app.dataframe)
+        self.assertFalse(app.table)
         self.assertEqual(app.multiselect(key="sensor_nodes").value, ["10", "101"])
         self.assertEqual(app.multiselect(key="sensor_pipes").value, ["101"])
         self.assertEqual(app.number_input(key="sensor_threshold_mca").value, 0.5)
@@ -119,7 +119,7 @@ class SensorPlannerAppTests(unittest.TestCase):
         self.assertEqual(metrics["Sensores avaliados"], "3")
         self.assertEqual(metrics["Sem ganho"], "2 de 3")  # pressões nas pontas < 0,5 mca com 10 L/s em 6 h
         self.assertEqual(metrics["Melhor ponto selecionado"], "Trecho 101 · 1,00")
-        table = app.dataframe[0].value
+        table = app.table[0].value
         self.assertEqual(list(table["Sensor"]), ["Pressão · nó 10", "Pressão · nó 101", "Vazão · trecho 101"])
         self.assertEqual(list(table["Sem ganho"]), ["sim", "sim", "não"])
         text = " ".join(item.value for item in app.markdown)

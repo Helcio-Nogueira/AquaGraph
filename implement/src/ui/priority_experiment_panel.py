@@ -23,14 +23,6 @@ def _rounded(value, digits: int = 3):
     return None if value is None else round(value, digits)
 
 
-def _queue_columns() -> dict:
-    """Ajuda nos cabeçalhos e precisão uniforme (3 casas) nas colunas numéricas, que seguem ordenáveis."""
-    config = help_texts.column_help(help_texts.RF_COLUMNS)
-    for name in ("Escore RF", "Atenção por ausência"):
-        config[name] = st.column_config.NumberColumn(help=help_texts.RF_COLUMNS[name], format="%.3f")
-    return config
-
-
 def select_ranked_pipe(pipe_id):
     st.session_state["selected_pipe"] = pipe_id
     st.session_state["pipe_choice"] = pipe_id
@@ -54,11 +46,10 @@ def render(snapshot, pipe_id, layout):
                                   help=help_texts.RF_BUDGET)
         st.session_state["rf_budget_saved"] = budget
         queue = ranked["rows"][:budget]
-        st.dataframe([{"Posição": i, "Trecho": row["pipe_id"], "Escore RF": row["raw_score"],
+        theme.table([{"Posição": i, "Trecho": row["pipe_id"], "Escore RF": row["raw_score"],
                        "Atenção por ausência": row["priority_score"], "Acima do corte RF": row["candidate"],
                        "Fatores ausentes": ", ".join(row["missing"]) or "—", "Ação": row["action"]}
-                      for i, row in enumerate(queue, 1)], hide_index=True, width="stretch", key="rf-inspection-queue",
-                     column_config=_queue_columns())
+                      for i, row in enumerate(queue, 1)], precision=3, height=420, key="rf-inspection-queue")
         ids = [row["pipe_id"] for row in queue]
         default = {} if "rf_pipe_choice" in st.session_state else {"index": ids.index(pipe_id) if pipe_id in ids else 0}
         choice = st.selectbox("Trecho da fila RF para inspecionar", ids, key="rf_pipe_choice", persist_state="page",
@@ -84,28 +75,24 @@ def render(snapshot, pipe_id, layout):
                    " nos nós " + ", ".join(pressure["node_ids"]) +
                    ". A ficha rápida mostra as pressões instantâneas; os valores temporais podem diferir.")
         # Colunas numéricas (3 casas) para ordenar por valor; "localized" mostra vírgula decimal em pt-BR.
-        st.dataframe([{"Fator": row["feature"], "Valor na origem": _value(row["value"]),
+        theme.table([{"Fator": row["feature"], "Valor na origem": _value(row["value"]),
                        "Δ escore por ablação": _rounded(row["raw_score_delta"])}
-                      for row in result["explanation"]], hide_index=True, width="stretch",
-                     column_config={"Δ escore por ablação": st.column_config.NumberColumn(format="localized")})
+                      for row in result["explanation"]], precision=3)
         st.caption("Ablação: diferença de escore ao substituir um fator pela referência do treino. "
                    "Contribuições não são aditivas nem causais.")
         st.markdown("**Avaliação temporal sintética versus baseline constante**")
-        st.dataframe([{"Modelo": name, "ROC AUC": _rounded(metrics["roc_auc"]),
+        theme.table([{"Modelo": name, "ROC AUC": _rounded(metrics["roc_auc"]),
                        "Average precision": _rounded(metrics["average_precision"]), "Brier": _rounded(metrics["brier"])}
-                      for name, metrics in result["metrics"].items()], hide_index=True, width="stretch",
-                     column_config={column: st.column_config.NumberColumn(format="localized")
-                                    for column in ("ROC AUC", "Average precision", "Brier")})
-        st.dataframe([{"Partição": PARTITIONS.get(name, name), "Negativos": counts.get("negative"),
+                      for name, metrics in result["metrics"].items()], precision=3)
+        theme.table([{"Partição": PARTITIONS.get(name, name), "Negativos": counts.get("negative"),
                        "Positivos": counts.get("positive")} for name, counts in result["split"].items()],
-                     hide_index=True, width="content", key="rf-partitions")
+                     key="rf-partitions")
         st.caption("Classes por partição do teste sintético temporal · validação operacional: não · calibrado: não.")
         if result["comparisons"]:
             comparison = result["comparisons"]["original_2023"]
-            st.dataframe([{"Versão (teste 2023)": label, "Corte": theme.number(row["threshold"], 2), "TP": row["tp"],
+            theme.table([{"Versão (teste 2023)": label, "Corte": theme.number(row["threshold"], 2), "TP": row["tp"],
                            "FN": row["fn"], "FP": row["fp"], "Precisão": theme.number(row["precision"], 3),
                            "Recall": theme.number(row["recall"], 3), "F1": theme.number(row["f1"], 3)}
-                          for label, row in (("Original 0,50", comparison["before"]), ("Em uso: mesmas árvores, corte validado", comparison["deployed"]))],
-                         hide_index=True, width="stretch")
+                          for label, row in (("Original 0,50", comparison["before"]), ("Em uso: mesmas árvores, corte validado", comparison["deployed"]))])
         for limitation in result["limitations"]:
             st.caption(limitation)

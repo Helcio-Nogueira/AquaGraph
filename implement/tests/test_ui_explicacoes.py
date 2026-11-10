@@ -85,11 +85,12 @@ class HelpTextsTests(unittest.TestCase):
                               ("simulacao", help_texts.simulation_guide())):
             app = AppTest.from_function(_screen_help, args=(screen,), default_timeout=30).run()
             self.assertFalse(app.exception)
-            labels = [item.label for item in app.expander]
-            self.assertEqual(labels, [help_texts.GUIDE_LABEL, help_texts.GLOSSARY_LABEL])
-            self.assertFalse(any(item.proto.expanded for item in app.expander))
-            self.assertEqual(_texts(app.expander[0].markdown), guide)
-            glossary = _texts(app.expander[1].markdown)
+            # Popovers (abrem por cima do conteúdo): não são expanders e nada fica aberto empurrando a página.
+            self.assertFalse(app.expander)
+            texts = [item.value for item in app.markdown]
+            self.assertIn(guide, texts)
+            glossary = help_texts.glossary_markdown()
+            self.assertIn(glossary, texts)
             for term in ("**mca (metro de coluna d'água)**", "**ΔP**", "**ΔQ**", "**Horizonte**"):
                 self.assertIn(term, glossary)
 
@@ -127,11 +128,11 @@ class ScreenExplanationAppTests(unittest.TestCase):
         self.assertFalse(app.error)
 
     def assert_top_help(self, app, guide: str):
-        expanders = {item.label: item for item in app.expander}
-        self.assertIn(help_texts.GUIDE_LABEL, expanders)
-        self.assertIn(help_texts.GLOSSARY_LABEL, expanders)
-        self.assertEqual(_texts(expanders[help_texts.GUIDE_LABEL].markdown), guide)
-        self.assertIn("**mca (metro de coluna d'água)**", _texts(expanders[help_texts.GLOSSARY_LABEL].markdown))
+        # "Como ler" e "Glossário" são popovers no topo: o conteúdo existe na página sem empurrá-la.
+        texts = [item.value for item in app.markdown]
+        self.assertIn(guide, texts)
+        self.assertTrue(any("**mca (metro de coluna d'água)**" in text for text in texts))
+        self.assertFalse(any(item.label in (help_texts.GUIDE_LABEL, help_texts.GLOSSARY_LABEL) for item in app.expander))
 
     def test_explicacoes_visiveis_na_tela1_na_tela2_e_nos_sensores(self):
         from streamlit.testing.v1 import AppTest

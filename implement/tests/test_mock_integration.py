@@ -210,7 +210,7 @@ class ComplementaryPostgresTests(unittest.TestCase):
         # Números do modelo no subtítulo do cabeçalho (TUI-02 parte B; antes, a 1ª métrica do topo).
         header = next(m.value for m in app.markdown if 'class="aq-header"' in m.value)
         self.assertIn("117 tubulações · 65,7 km (modelo Net3, não cadastro real)", header)
-        self.assertIn("Desconhecido", app.dataframe[0].value["Valor"].tolist())
+        self.assertIn("Desconhecido", app.table[0].value["Valor"].tolist())
         self.assertTrue(any("simulado" in c.value for c in app.caption))
         snapshot = self.query.snapshot(self.replay_id, self.dataset_id)
         event_pipe = next(r["trecho_id"] for r in snapshot["records"] if r["kind"] == "eventos")
@@ -253,7 +253,7 @@ class ComplementaryPostgresTests(unittest.TestCase):
         self.assertFalse(app.error)
 
     def card_values(self, app):
-        table = app.dataframe[0].value
+        table = app.table[0].value
         return dict(zip(table["Grandeza"], table["Valor"]))
 
     def assert_highlight(self, app, selected):
@@ -286,7 +286,7 @@ class ComplementaryPostgresTests(unittest.TestCase):
         # Uma só manchete; as partes da consulta são seções do tema (TUI-02).
         self.assertEqual([s.value for s in app.subheader], ["Consulta detalhada — " + second])
         self.assertTrue(any("Cadastro complementar — origem mock" in m.value for m in app.markdown))
-        hydraulics = next(frame.value for frame in app.dataframe if "Grandeza" in frame.value.columns)
+        hydraulics = next(frame.value for frame in app.table if "Grandeza" in frame.value.columns)
         self.assertEqual(hydraulics.loc[hydraulics["Grandeza"] == "Vazão (L/s)", "Valor"].iloc[0],
                          theme.number(expected_link["flow_ls"], 2))  # mesmo valor do instante, em pt-BR
         app.button(key="back-map").click().run()
@@ -403,7 +403,7 @@ class ComplementaryPostgresTests(unittest.TestCase):
         app = self.monitoring_app()
         before = self.reader.status(self.replay_id)
         original = deepcopy(app.session_state["monitoring_snapshot"])
-        table = next(frame.value for frame in app.dataframe if "Índice heurístico" in frame.value.columns)
+        table = next(frame.value for frame in app.table if "Índice heurístico" in frame.value.columns)
         fixture = deepcopy(original)
         record = next(r for r in fixture["records"] if r["kind"] == "atributos" and r["data"].get("material") == "ferro fundido")
         target = record["trecho_id"]
@@ -414,13 +414,13 @@ class ComplementaryPostgresTests(unittest.TestCase):
         app.run()
         self.assertFalse(app.exception)
         self.assertFalse(app.error)
-        table = next(frame.value for frame in app.dataframe if "Índice heurístico" in frame.value.columns)
+        table = next(frame.value for frame in app.table if "Índice heurístico" in frame.value.columns)
         row = table.loc[table["Trecho"] == target].iloc[0]
         self.assertGreaterEqual(row["Índice heurístico"], previous)
         self.assertIn("Material", row["Fatores ausentes"])
         app.selectbox(key="priority_choice").select(target).run()
         self.assertTrue(any("f07-heuristica-transparente-v2" in c.value for c in app.caption))
-        factors = next(frame.value for frame in app.dataframe if "Valor normalizado" in frame.value.columns)
+        factors = next(frame.value for frame in app.table if "Valor normalizado" in frame.value.columns)
         description = factors.loc[factors["Fator"] == "Material", "Descrição"].iloc[0]
         self.assertIn("limite superior normalizado", description)
         self.assertEqual(self.reader.status(self.replay_id), before)
@@ -463,7 +463,7 @@ class ComplementaryPostgresTests(unittest.TestCase):
         queue = rank_experiment(snapshot, layout)
         first = queue["rows"][0]
         target = first["pipe_id"]
-        table = next(frame.value for frame in app.dataframe if "Escore RF" in frame.value.columns and "Posição" in frame.value.columns)
+        table = next(frame.value for frame in app.table if "Escore RF" in frame.value.columns and "Posição" in frame.value.columns)
         self.assertEqual(table.iloc[0]["Trecho"], target)
         self.assertAlmostEqual(table.iloc[0]["Escore RF"], first["raw_score"])
         app.selectbox(key="rf_pipe_choice").select(target).run()
@@ -512,7 +512,7 @@ class ComplementaryPostgresTests(unittest.TestCase):
         text = " ".join(item.value for item in app.markdown)
         self.assertIn("Priorização preventiva · F07", text)
         self.assertIn("heurística transparente, não modelo treinado", text)
-        table = next(frame.value for frame in app.dataframe if "Índice heurístico" in frame.value.columns)
+        table = next(frame.value for frame in app.table if "Índice heurístico" in frame.value.columns)
         self.assertEqual(len(table), 117)
         self.assertEqual(table["Índice heurístico"].tolist(), sorted(table["Índice heurístico"], reverse=True))
         incomplete = table[table["Fatores ausentes"].str.contains("Material") & table["Fatores ausentes"].str.contains("Ano de Instalação")]
