@@ -9,9 +9,9 @@ from src.ui.theme import CANDIDATE, PIPE, PIPE_BASE, SELECTED
 PRIORITY_COLORS = theme.F07  # tokens do tema: nenhuma categoria F07 usa o dourado de seleção
 
 NODE_STYLE = {
-    "Junction": ("Junções", "circle", 5, "rgba(127,212,255,0.55)"),
-    "Tank": ("Tanques", "square", 12, "#7fd4ff"),
-    "Reservoir": ("Reservatórios", "triangle-up", 13, "#9ad17c"),
+    "Junction": ("Junções", "circle", 5, theme.NODES["Junction"]),
+    "Tank": ("Tanques", "square", 12, theme.NODES["Tank"]),
+    "Reservoir": ("Reservatórios", "triangle-up", 13, theme.NODES["Reservoir"]),
 }
 
 

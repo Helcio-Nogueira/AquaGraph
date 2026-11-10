@@ -39,6 +39,7 @@ SENSOR_GAIN = {"alta": "#3ddc84", "media": "#8ee0c0", "baixa": "#7fa38f", "sem_g
 SENSOR_GAIN_BADGE = {"alta": ("#3ddc84", "#14432c"), "media": ("#8ee0c0", "#123a33"), "baixa": ("#a9c4b4", "#1f2d27"),
                      "sem_ganho": ("#9aaab8", "#1b2733")}
 DELTA_P = {"negative": "#ff6b5e", "zero": "#5a7186", "positive": "#4da3ff"}
+NODES = {"Junction": "rgba(127,212,255,0.55)", "Tank": "#7fd4ff", "Reservoir": "#9ad17c"}  # tipo de nó (forma + cor)
 # Séries de gráfico: 1ª cheia em ciano; 2ª pontilhada clara; 3ª tracejada cinza.
 SERIES = ({"color": "#27c7e8", "dash": "solid"}, {"color": "#e9f3fa", "dash": "dot"}, {"color": "#9fb3c8", "dash": "dash"})
 
