@@ -123,6 +123,13 @@ Tela 2 continua somente especificada na `main`.
 Cada branch parte da anterior; a integração à `main` é feita pelo PO. A
 priorização F07 não é o modelo treinado da DEC-008 (PND-011 aberta).
 
+Correção local de 2026-11-09, sem integração de branches/commit: T07-02/T07-07
+reabertas e reverificadas com a heurística `f07-heuristica-transparente-v2`.
+Ausências usam limite superior normalizado, laudo inconclusivo não comprova
+zero falhas e qualidade completa usa o enum canônico. Suíte PostgreSQL/AppTest
+isolada: **96 OK, zero ignorados**. Veja
+[entrega e limites da correção](implement/reports/f07-correcao-ca009-v2.md).
+
 Evidência disponível na main: [manifesto schema 2](implement/data/environment/replay-postgres-validation-schema-v2.json)
 e [relatório do replay](implement/reports/replay-postgresql-pnd017.md). A evidência
 da feature é `implement/data/environment/integration-mocks-postgres-validation.json`,

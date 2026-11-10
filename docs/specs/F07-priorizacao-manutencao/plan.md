@@ -44,3 +44,21 @@ A priorização preventiva utiliza modelagem de Aprendizado de Máquina (Random 
 - Teste de divisão temporal de treino e teste sem vazamento de dados pós-evento.
 - Teste de consistência das importâncias de features em cada avaliação.
 
+## 4. Correção autorizada do recorte heurístico v2 (2026-11-09)
+
+T07-02/T07-07 reabertas após A1–A3. Em `priority_service.evaluate`, substituir
+P75 por 1,0 para ausências: uma contribuição observada normalizada nunca
+excede a imputação, e o ajuste por ausência não é negativo. A saturação em 1,0
+preserva essa monotonicidade. Retirar a dependência da imputação em estatísticas
+dos demais trechos e a função de quantil sem uso. Versionar `modelo_id` para v2.
+
+Em `_observe`, somente eventos positivos suportam contagem de falhas; ausência
+de tais eventos mantém fator desconhecido, independentemente de inspeções ou
+manutenções presentes. Em `_uncertainty`, consumir `completo` e manter pressão
+ausente fora de baixa incerteza. Nenhuma mudança de contrato ou dependência.
+
+Validação: nove testes direcionados, incluindo matriz de 360 combinações, e
+suíte PostgreSQL/AppTest em cluster descartável. O teste de UI deve omitir
+material apenas no fixture da sessão, mostrar explicação v2 e confirmar que o
+snapshot consultado do banco permaneceu intacto.
+

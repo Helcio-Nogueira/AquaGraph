@@ -340,7 +340,8 @@ Este documento consolida as decisões estruturais, metodológicas e tecnológica
   aprendidos**: Material 0,25 (fragilidade ordinal: ferro fundido 0,8; ferro dúctil
   0,5; PVC 0,4; PEAD 0,3), Ano de Instalação 0,25 (idade/60, saturada), Histórico de
   Falhas 0,30 (vazamentos/rompimentos/2, saturado) e Pressão média 0,20 (média das
-  amostras liberadas nas extremidades, normalizada no setor). Fator ausente recebe
+  amostras liberadas nas extremidades, normalizada no setor). **Regra v1 (histórica,
+  substituída pela correção de 2026-11-09 abaixo):** fator ausente recebe
   imputação conservadora = percentil 75 dos valores observados no setor (0,75 se
   nenhum) e soma `ajuste_incerteza` de 0,05 por fator crítico ausente (Material,
   Ano, Histórico). Trecho sem registros de eventos/inspeções/intervenções tem o
@@ -352,6 +353,28 @@ Este documento consolida as decisões estruturais, metodológicas e tecnológica
   índice por exigência do contrato 2.13 e não é probabilidade calibrada; sem
   métricas de economia ou acurácia. Prioridade preventiva ≠ prioridade de
   ocorrência (banner F04 é separado). Cálculo em `src/services/priority_service.py`.
-- **Resultado no dataset mock (amostra 25):** 10 crítica, 50 alta, 54 média, 3 baixa;
+- **Resultado histórico v1 no dataset mock (amostra 25):** 10 crítica, 50 alta, 54 média, 3 baixa;
   os 19 trechos com incerteza alta ficam entre as posições 1 e 55 de 117.
 - **Pendências:** T07-01/T07-08 (modelo treinado e validação temporal), PND-011.
+
+#### Correção autorizada da DEC-025 — 2026-11-09, T07-02/T07-07
+
+O PO solicitou corrigir os achados A1–A3 da revisão, mantendo as branches
+separadas. A implementação passa a `f07-heuristica-transparente-v2`:
+
+- Fator ausente recebe **1,0**, o limite superior normalizado, no lugar do P75.
+  Pesos/faixas e ajuste de 0,05 por fator crítico ausente são preservados.
+  Isso impede que ocultar um fator desfavorável do mesmo ativo reduza seu índice
+  ou categoria. O fator continua ausente no contrato (`valor=None`), com a
+  imputação explicada. Não é garantia de posição ordinal entre ativos.
+- Sem evento positivo de vazamento/rompimento, Histórico permanece ausente;
+  laudo inconclusivo/manutenção preventiva não prova zero falhas. Contagens
+  positivas não afirmam cobertura histórica completa.
+- A qualidade completa usa `completo`, conforme o enum; baixa incerteza também
+  exige ausência de lacunas hidráulicas. A fixture antiga com qualidade
+  `cadastro` é corrigida.
+- Não há contrato, peso, threshold, dependência, banco ou branch integrado
+  alterado. A nova versão identifica a mudança de cálculo. Consequência:
+  índices mais conservadores e possíveis empates/saturação em ativos incompletos.
+- A correção não ratifica automaticamente o recorte provisório como substituto
+  do modelo treinado da DEC-008; PND-011 e T07-01/T07-08 continuam pendentes.

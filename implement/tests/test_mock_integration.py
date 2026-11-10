@@ -389,6 +389,33 @@ class ComplementaryPostgresTests(unittest.TestCase):
         self.assert_highlight(app, candidate)
         self.assertEqual(self.reader.status(self.replay_id), before)
 
+    def test_ranking_f07_v2_preserva_prioridade_ao_omitir_material_na_interface(self):
+        app = self.monitoring_app()
+        before = self.reader.status(self.replay_id)
+        original = deepcopy(app.session_state["monitoring_snapshot"])
+        table = next(frame.value for frame in app.dataframe if "Índice heurístico" in frame.value.columns)
+        fixture = deepcopy(original)
+        record = next(r for r in fixture["records"] if r["kind"] == "atributos" and r["data"].get("material") == "ferro fundido")
+        target = record["trecho_id"]
+        previous = table.loc[table["Trecho"] == target, "Índice heurístico"].iloc[0]
+        # Fixture explicitamente sintético de apresentação; banco/mocks intactos.
+        record["data"].update(material=None, material_origem="desconhecido", qualidade_cadastro="parcial")
+        app.session_state["monitoring_snapshot"] = fixture
+        app.run()
+        self.assertFalse(app.exception)
+        self.assertFalse(app.error)
+        table = next(frame.value for frame in app.dataframe if "Índice heurístico" in frame.value.columns)
+        row = table.loc[table["Trecho"] == target].iloc[0]
+        self.assertGreaterEqual(row["Índice heurístico"], previous)
+        self.assertIn("Material", row["Fatores ausentes"])
+        app.selectbox(key="priority_choice").select(target).run()
+        self.assertTrue(any("f07-heuristica-transparente-v2" in c.value for c in app.caption))
+        factors = next(frame.value for frame in app.dataframe if "Valor normalizado" in frame.value.columns)
+        description = factors.loc[factors["Fator"] == "Material", "Descrição"].iloc[0]
+        self.assertIn("limite superior normalizado", description)
+        self.assertEqual(self.reader.status(self.replay_id), before)
+        self.assertEqual(self.query.snapshot(self.replay_id, self.dataset_id), original)
+
     def test_ranking_preventivo_f07_na_tela1_sem_rebaixar_incompletos(self):
         app = self.monitoring_app()
         before = self.reader.status(self.replay_id)

@@ -75,3 +75,30 @@ Organizar a fila de avaliação e inspeção preventiva de tubulações da rede 
 - Programação de cronogramas de equipes e frotas de manutenção em tempo real.
 - Otimização orçamentária e financeira multianual de investimentos.
 
+## 8. Correção do recorte heurístico — 2026-11-09 (T07-02/T07-07)
+
+Autorizada pelo PO após os achados A1–A3 da revisão técnica. O recorte
+`f07-heuristica-transparente-v2` continua sem treinamento/calibração; não
+substitui as pré-condições do modelo preditivo acima. Pesos e faixas permanecem
+iguais; a imputação P75 da v1 é substituída pelo limite superior normalizado
+**1,0** para cada fator ausente, com ajuste aditivo de 0,05 por fator crítico
+ausente e saturação do índice em 1,0. O valor imputado não é um dado observado:
+o fator mantém `valor=None` e sua descrição explica a contribuição imputada.
+
+- Omitir material, idade, histórico ou pressão do **mesmo trecho**, mantendo os
+  demais dados, não pode reduzir seu índice nem sua categoria. Não se promete
+  posição ordinal fixa se outros trechos ou o setor mudarem.
+- Inspeção inconclusiva, intervenção ou manutenção preventiva isoladas não
+  comprovam zero falhas. Sem evento de vazamento/rompimento liberado, o fator
+  Histórico fica ausente. Eventos positivos são contados como falhas registradas,
+  sem inferir que a cobertura histórica esteja completa.
+- `qualidade_cadastro='completo'` é o valor canônico para cadastro completo;
+  `cadastro` é origem de material, não valor de qualidade. Baixa incerteza exige
+  todos os fatores presentes, qualidade completa e material de origem cadastral.
+- Aceite da correção: regressões A1–A3, combinações de omissões, explicações
+  visíveis na Tela 1 e preservação do banco/snapshot de origem nos testes.
+
+A imputação superior é deliberadamente conservadora: ativos incompletos podem
+concentrar-se nas faixas altas e empatar em 1,0. O índice ordena atenção e
+completude cadastral; não representa probabilidade de falha calibrada.
+
