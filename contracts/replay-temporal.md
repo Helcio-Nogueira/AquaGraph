@@ -241,8 +241,13 @@ hashes das migrações 001–003 inalterados; `004_replay_speed.sql` e
 Métodos de `NetworkQueryService`, só pelo papel leitor e só sobre views `aq_operational`:
 - `run_status(replay, model_id=None)`: linha de `runs`, `latest_available_at`,
   `since_release_s` (relógio do servidor), `next_release_in_s` (estimativa: última
-  liberação + segundos por hora; o agendador pode atrasar cerca de 2 s),
-  `latest_assessed` (maior amostra avaliada, do modelo indicado), `worker_idle_s` (idade de
+  liberação + segundos por hora; o agendador pode atrasar cerca de 2 s. É nulo fora de
+  `executando` e também quando já passou mais de um período + 5 s desde a última
+  liberação, depois de pausa ou atraso, porque a view não expõe o tempo ativo — code
+  review de 2026-11-10, `a644030`),
+  `latest_assessed` (maior amostra avaliada, do modelo indicado; nulo se a view
+  `aq_operational.risk_assessments` não existir, num banco sem a migração 005 — conferido
+  por `to_regclass`, e o acompanhamento ao vivo continua), `worker_idle_s` (idade de
   `last_real_at`, que o worker atualiza a cada tick e no resume) e `stalled` (`executando` com
   `worker_idle_s` > 15 s: serviço provavelmente parado). O critério não usa o tempo desde a
   última liberação, que inclui a pausa: pausar e retomar com o serviço rodando não é

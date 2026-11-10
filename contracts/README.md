@@ -3,6 +3,18 @@
 > [!IMPORTANT]
 > Este documento define os contratos de dados canônicos do sistema AquaGraph. Todas as camadas (ingestão, armazenamento, API, visualização) **devem** respeitar os tipos, unidades e invariantes aqui especificados. Qualquer desvio constitui defeito.
 
+## Contratos deste diretório
+
+| Arquivo | Versão | Escopo | Última alteração |
+|---|---|---|---|
+| `README.md` (este) | — | Unidades, 13 entidades (2.1–2.13), mapeamento de IDs e contratos de serviço (§5) | 2026-11-10: campo opcional `sem_ganho` em 2.12 e §5.2B com a assinatura implementada (F06, DEC-030, provisória) |
+| [`replay-temporal.md`](replay-temporal.md) | 1.2 | Preparação Net3, relógio, esquema PostgreSQL e funções do worker e do leitor | 2026-11-10: adendo 1.2 — velocidade de 30 ou 60 s por hora simulada (migração 004), avaliações agendadas de risco (migração 005) e consultas da Tela 1 ao vivo (DEC-028/029, provisórias), incluindo os ajustes de `run_status` do code review |
+| [`integracao-mocks.md`](integracao-mocks.md) | 1.1 | Mocks complementares, migração 003 e navegação da UI de consulta | 2026-11-10: snapshot com "Acompanhar ao vivo" ligado ou desligado (DEC-028) |
+| [`f07-treinamento.md`](f07-treinamento.md) | v1 | Dataset supervisionado sintético do F07 | Sem alteração em 2026-11-10 |
+
+As mudanças de 2026-11-10 são aditivas: campos, colunas, funções e retornos anteriores
+foram preservados, e os consumidores foram atualizados nas mesmas branches.
+
 ---
 
 ## Sumário
