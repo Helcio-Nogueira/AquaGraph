@@ -232,7 +232,11 @@ RULES = """
   .aq-alert{padding:12px}.aq-alert-icon{display:none}
   .aq-tiles.cols-3{grid-template-columns:repeat(2,minmax(0,1fr))}
   [class*="st-key-aq-kpis"] [data-testid="stColumn"]{flex:1 1 calc(50% - .5rem)!important;min-width:calc(50% - .5rem)!important}
-  [class*="st-key-aq-kpis"] [data-testid="stMetricValue"]{font-size:1.35rem}
+  [class*="st-key-aq-kpis"] [data-testid="stMetric"]{padding:10px 12px}
+  [class*="st-key-aq-kpis"] [data-testid="stMetricValue"]{font-size:1.2rem}
+  [class*="st-key-aq-kpis"] :is([data-testid="stMetricValue"],[data-testid="stMetricLabel"]) .stMarkdownEllipsis,
+  [class*="st-key-aq-kpis"] :is([data-testid="stMetricValue"],[data-testid="stMetricLabel"]) p{
+    white-space:normal!important;overflow:visible!important;text-overflow:clip!important}
 }
 """
 
