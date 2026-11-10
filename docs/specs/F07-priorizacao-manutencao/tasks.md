@@ -27,6 +27,11 @@ Homologação física no navegador e modelo treinado continuam fora deste aceite
 | **T07-07** | **Reaberta e reverificada no recorte v2** — validar critério canônico **CA-009** | Validação | T07-02 | `tests/test_priority_incomplete.py`, `tests/test_mock_integration.py` | T-015 e 360 combinações adversariais preservam índice/categoria por omissão; inconclusivo não vira zero falhas; UI mostra v2/explicação e preserva banco; 96 testes PostgreSQL/AppTest aprovados, sem ignorados |
 | **T07-08** | **Parcial — validação temporal sintética e explicabilidade executadas**; validação operacional pendente | Validação | T07-01, T07-03 | `tests/test_priority_training.py` | 11 testes: bloqueio de dados inelegíveis, split sem desfecho futuro, preprocessamento só no treino, equivalência RF/JSON, hashes e guardrail de ausências; limites em `implement/reports/f07-modelo-sintetico.md` |
 
+Checkpoint de integração experimental: painel identificado na Tela 1 acompanha
+trecho/amostra e preserva o ranking v2. Artefato inválido degrada apenas esse
+painel. Suíte completa com PostgreSQL real descartável e AppTest: **108 OK,
+zero ignorados**, `implement/reports/f07-modelo-integracao-final.txt`.
+
 Atualização 2026-11-08 (branch `feature/f07-priorizacao-preventiva`, DEC-025): ranking
 preventivo por **heurística transparente** (pesos declarados), não pelo modelo
 treinado da DEC-008 — que permanece pendente (T07-01/T07-08, PND-011).

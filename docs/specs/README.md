@@ -28,7 +28,7 @@ Cada funcionalidade possui uma pasta dedicada contendo:
 | **F04** | Investigar ocorrência | [`F04-investigacao-ocorrencia/`](F04-investigacao-ocorrencia/spec.md) | Aprovada para Execução | RF-004, RNF-003 | **CA-007** |
 | **F05** | Comparar cenários | [`F05-comparacao-cenarios/`](F05-comparacao-cenarios/spec.md) | Aprovada para Execução | RF-005, RNF-002, RNF-003 | **CA-006** |
 | **F06** | Avaliar pontos de medição | [`F06-avaliacao-sensores/`](F06-avaliacao-sensores/spec.md) | Aprovada para Execução | RF-006, RNF-003 | **CA-008** |
-| **F07** | Priorizar inspeções e manutenção | [`F07-priorizacao-manutencao/`](F07-priorizacao-manutencao/spec.md) | Aprovada para Execução; não implementada | RF-007, RNF-003 | **CA-009** |
+| **F07** | Priorizar inspeções e manutenção | [`F07-priorizacao-manutencao/`](F07-priorizacao-manutencao/spec.md) | Heurística v2 integrada; modelo treinado em experimento sintético (DEC-026); validação operacional pendente | RF-007, RNF-003 | **CA-009** |
 | **F08** | Registrar resultados de campo | [`F08-registro-campo/`](F08-registro-campo/spec.md) | Aprovada para Execução | RF-008, RNF-003 | **CA-010** |
 | **F09** | Assistente de IA Contextual (LLM Local) | [`F09-assistente-ia/`](F09-assistente-ia/spec.md) | Aprovada para Execução (Pós-MVP) | RNF-003, RNF-004 | **CA-011**, **CA-012**, **CA-013** |
 | **F10** | Detecção e localização experimental | [`F10-deteccao-localizacao/`](F10-deteccao-localizacao/spec.md) | Especificada; não implementada | RF-009, RF-010, RNF-006 | **CA-014**, **CA-015** |

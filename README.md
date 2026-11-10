@@ -81,7 +81,7 @@ Todas as decisões, modelos e tarefas do projeto estão documentados e versionad
 - **Interface / Frontend:** **Streamlit 1.67.0**, instalado e validado com AppTest na feature de integração (DEC-005/021).
 - **Assistente de IA Local:** **Ollama + Nemotron 3 Nano 4B**, escolha aprovada (DEC-010); integração e disponibilidade não verificadas.
 
-[requirements.txt](requirements.txt) registra 44 dependências diretas/transitivas
+[requirements.txt](requirements.txt) registra 49 dependências diretas/transitivas
 com versões exatas do ambiente local, incluindo a stack científica e o Streamlit.
 É um snapshot de versões, sem hashes de distribuição ou garantia de portabilidade
 para a VPS. Não substitui a preparação do PostgreSQL nem a validação do ambiente.
@@ -129,6 +129,25 @@ Ausências usam limite superior normalizado, laudo inconclusivo não comprova
 zero falhas e qualidade completa usa o enum canônico. Suíte PostgreSQL/AppTest
 isolada: **96 OK, zero ignorados**. Veja
 [entrega e limites da correção](implement/reports/f07-correcao-ca009-v2.md).
+
+### Experimento de modelo treinado — branch `feature/f07-modelo-treinado-sintetico`
+
+Random Forest treinada exclusivamente em base temporal **sintética**, com 585
+exemplos de treino e 117 de teste posterior, exportação JSON e avaliação contra
+baseline constante. Não validada operacionalmente; PND-011 real permanece aberta.
+Na Tela 1, expandir **“Modelo treinado F07 · experimento sintético”**, abaixo do
+ranking. O painel acompanha trecho/amostra, mostra escore, proteção por ausências,
+explicações e métricas do teste sintético. O ranking principal continua heurístico v2.
+
+Artefatos versionados em `implement/data/models/f07/synthetic-v1`. Para reproduzir
+sem sobrescrever a versão entregue, a partir da raiz:
+
+```powershell
+.\.venv\Scripts\python.exe -B implement/tools/train_priority_experiment.py --output scratch/f07-experimento-novo
+```
+
+Treino é explícito e nunca executa no rerun. Métricas/resultados, comandos e
+limites estão na [entrega do modelo sintético](implement/reports/f07-modelo-sintetico.md).
 
 Evidência disponível na main: [manifesto schema 2](implement/data/environment/replay-postgres-validation-schema-v2.json)
 e [relatório do replay](implement/reports/replay-postgresql-pnd017.md). A evidência

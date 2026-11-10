@@ -2,7 +2,7 @@
 
 ## Tarefas Concluídas
 
-Checkpoint de treinamento, 2026-11-09, branch
+Checkpoints de treinamento e integração, 2026-11-09, branch
 `feature/f07-modelo-treinado-sintetico`, criada do commit `0cb97ed`.
 Autorização do PO: experimento sintético, sem validação operacional (DEC-026).
 
@@ -10,7 +10,10 @@ Autorização do PO: experimento sintético, sem validação operacional (DEC-02
   RandomForestClassifier realmente ajustado com `fit`, não tabela heurística.
 - **T07-08 (parcial):** split temporal, baseline constante, métricas,
   importância por permutação, exportação JSON e ablação local.
-- PND-011 operacional continua aberta. Integração com UI em checkpoint posterior.
+- **Integração:** painel experimental na Tela 1, por trecho/amostra, sem
+  substituir o ranking v2. Artefato inválido degrada só o painel.
+- PND-011 operacional continua aberta. Treino versionado em `48181fe`;
+  integração validada neste checkpoint subsequente.
 
 ## Arquivos Alterados
 
@@ -35,6 +38,20 @@ Neste checkpoint, caminhos completos:
 - `C:\Users\helci\OneDrive\Documentos\Mackenzie\Desafio Sonda Documentos\MVP\MVP - versão III\implement\data\models\f07\synthetic-v1\model.json`
 - `C:\Users\helci\OneDrive\Documentos\Mackenzie\Desafio Sonda Documentos\MVP\MVP - versão III\implement\data\models\f07\synthetic-v1\evaluation.json`
 - `C:\Users\helci\OneDrive\Documentos\Mackenzie\Desafio Sonda Documentos\MVP\MVP - versão III\implement\data\models\f07\synthetic-v1\manifest.json`
+- `C:\Users\helci\OneDrive\Documentos\Mackenzie\Desafio Sonda Documentos\MVP\MVP - versão III\implement\data\models\f07\synthetic-v1\.gitattributes`
+
+Checkpoint de integração:
+
+- `C:\Users\helci\OneDrive\Documentos\Mackenzie\Desafio Sonda Documentos\MVP\MVP - versão III\implement\src\services\priority_experiment_service.py`
+- `C:\Users\helci\OneDrive\Documentos\Mackenzie\Desafio Sonda Documentos\MVP\MVP - versão III\implement\src\ui\priority_experiment_panel.py`
+- `C:\Users\helci\OneDrive\Documentos\Mackenzie\Desafio Sonda Documentos\MVP\MVP - versão III\implement\src\ui\app.py`
+- `C:\Users\helci\OneDrive\Documentos\Mackenzie\Desafio Sonda Documentos\MVP\MVP - versão III\implement\tests\test_mock_integration.py`
+- `C:\Users\helci\OneDrive\Documentos\Mackenzie\Desafio Sonda Documentos\MVP\MVP - versão III\README.md`
+- `C:\Users\helci\OneDrive\Documentos\Mackenzie\Desafio Sonda Documentos\MVP\MVP - versão III\docs\specs\README.md`
+- `C:\Users\helci\OneDrive\Documentos\Mackenzie\Desafio Sonda Documentos\MVP\MVP - versão III\docs\specs\F07-priorizacao-manutencao\plan.md`
+- `C:\Users\helci\OneDrive\Documentos\Mackenzie\Desafio Sonda Documentos\MVP\MVP - versão III\docs\validacao.md`
+- `C:\Users\helci\OneDrive\Documentos\Mackenzie\Desafio Sonda Documentos\MVP\MVP - versão III\implement\reports\f07-modelo-integracao.txt`
+- `C:\Users\helci\OneDrive\Documentos\Mackenzie\Desafio Sonda Documentos\MVP\MVP - versão III\implement\reports\f07-modelo-integracao-final.txt`
 
 ## Critérios Verificados e Evidências
 
@@ -49,6 +66,8 @@ Neste checkpoint, caminhos completos:
 | Reproduzir inferência | JSON de árvores, sem pickle; comparação de cada previsão no teste com sklearn, erro máximo registrado em `evaluation.json` <= 1e-12; integridade por manifesto |
 | Explicabilidade | Permutação de cada feature bruta em teste (5 repetições); ablação local versus mediana/moda do treino, não aditiva/causal |
 | CA-009 no experimento | Qualquer feature ausente/desconhecida força índice de atenção 1,0, separado do escore RF bruto; não afirmar que a RF em si seja monotônica |
+| Integração sem mutação | AppTest abre painel para o Pipe selecionado, com rótulo sintético e métricas; serviço recebe o mesmo snapshot liberado; replay/snapshot permanecem iguais |
+| Falha segura | AppTest injeta erro de artefato e confere mensagem de indisponibilidade sem erro de página; mapa e consulta permanecem disponíveis |
 
 ## Testes Executados e Resultado
 
@@ -60,6 +79,7 @@ $env:PYTHONPATH='implement'
 .\.venv\Scripts\python.exe -B implement/tools/train_priority_experiment.py --output implement/data/models/f07/synthetic-v1
 .\.venv\Scripts\python.exe -B implement/tools/assess_priority_dataset.py --complementary mocks/net3-complementar/v1 --output implement/reports/f07-base-atual-elegibilidade.json
 .\.venv\Scripts\python.exe -m pip check
+.\.venv\Scripts\python.exe -B docs/auditoria-2026-11-09/run_isolated.py
 ```
 
 ✅ **11 testes passaram em 3,660 s**, sem ignorados: geração determinística,
@@ -68,6 +88,23 @@ desfechos tardios purgados, classes mínimas, treino sem teste no preprocessador
 inferência JSON, ausências, integridade e recusa de sobrescrita/fonte real.
 Treinamento CLI finalizado com `trained_synthetic_only`. Validador da base
 antiga retornou `blocked` deliberadamente. `pip check`: sem dependências quebradas.
+
+A primeira suíte completa executou **108 testes, zero ignorados, em 56,139 s**
+(`f07-modelo-integracao.txt`). A apresentação gerava aviso Arrow por misturar
+texto/números na coluna de valor; foi uniformizada para texto, preservando a
+coluna numérica de ablação. A versão final acrescenta também falha segura do
+artefato: **108 testes aprovados em 56,567 s, zero falhas/erros/ignorados,
+código de saída 0**, sem avisos Arrow/tracebacks, em
+`f07-modelo-integracao-final.txt`. O cluster descartável foi encerrado; o
+banco habitual e seus dados permaneceram intactos.
+
+Para demonstrar: iniciar PostgreSQL/preparação/replay e Streamlit pelo README;
+selecionar um Pipe e expandir **Modelo treinado F07 · experimento sintético**.
+O painel acompanha a amostra fixada; atualização continua explícita. Ele lê
+JSON local versionado e não executa treino, importa dados ou modifica o replay.
+Métricas são do teste sintético histórico; aplicação ao mock atual é exploratória,
+sem validar a previsão desse trecho. A inspeção física no navegador não foi
+executada nesta entrega; a evidência de integração é PostgreSQL real + AppTest.
 
 Para reproduzir artefatos, usar **outro diretório** no `--output`; o CLI recusa
 sobrescrever o existente. Não há treino por renderização, alteração do INP,

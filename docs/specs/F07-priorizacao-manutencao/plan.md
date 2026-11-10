@@ -62,3 +62,18 @@ suíte PostgreSQL/AppTest em cluster descartável. O teste de UI deve omitir
 material apenas no fixture da sessão, mostrar explicação v2 e confirmar que o
 snapshot consultado do banco permaneceu intacto.
 
+## 5. Experimento supervisionado sintético — DEC-026
+
+`analysis/priority_dataset.py` valida cobertura/known_at e monta split purgado;
+`analysis/priority_experiment.py` gera a base separada, ajusta RF e exporta
+árvores JSON com equivalência numérica. Só a função de treino importa sklearn.
+`services/priority_experiment_service.py` monta as seis features do snapshot
+liberado; `ui/priority_experiment_panel.py` apenas apresenta o resultado e os
+avisos, abaixo do ranking v2 preservado. Treino só por CLI; artefato inválido
+degrada apenas o painel. Dados/modelo têm hashes e proteção de bytes LF.
+
+11 testes de treino/contrato e um novo PostgreSQL/AppTest validam inferência
+identificada por trecho/amostra, ausência com proteção, explicação, preservação
+do replay e continuidade quando o artefato falha. Resultados não encerram
+PND-011 operacional; ver `implement/reports/f07-modelo-sintetico.md`.
+

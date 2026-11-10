@@ -416,6 +416,31 @@ class ComplementaryPostgresTests(unittest.TestCase):
         self.assertEqual(self.reader.status(self.replay_id), before)
         self.assertEqual(self.query.snapshot(self.replay_id, self.dataset_id), original)
 
+    def test_painel_modelo_treinado_sintetico_consulta_sem_alterar_replay(self):
+        from src.services.priority_experiment_service import DEFAULT_EXPERIMENT, inspect_experiment
+        self.assertTrue((DEFAULT_EXPERIMENT / "manifest.json").exists(), "Preparar experimento sintético antes do teste integrado")
+        app = self.monitoring_app()
+        before = self.reader.status(self.replay_id)
+        snapshot = deepcopy(app.session_state["monitoring_snapshot"])
+        selected = app.selectbox(key="pipe_choice").value
+        result = inspect_experiment(snapshot, selected, self.query.schematic_layout(snapshot["sample"]["network_sha256"]))
+        self.assertFalse(result["prediction"]["operational_validation"])
+        self.assertTrue(any("Não validado operacionalmente" in w.value for w in app.warning))
+        self.assertTrue(any("f07-random-forest-sintetico-v1" in c.value for c in app.caption))
+        self.assertTrue(any(m.label == "Escore RF experimental (0–1)" for m in app.metric))
+        self.assertEqual(self.reader.status(self.replay_id), before)
+        self.assertEqual(self.query.snapshot(self.replay_id, self.dataset_id), snapshot)
+
+        # Artefato inválido/ausente degrada só o painel, sem bloquear monitoramento.
+        from unittest.mock import patch
+        with patch("src.ui.priority_experiment_panel.inspect_experiment", side_effect=ValueError("fixture inválido")):
+            app.run()
+        self.assertFalse(app.exception)
+        self.assertFalse(app.error)
+        self.assertTrue(any("Experimento indisponível" in item.value for item in app.info))
+        self.assertTrue(app.get("plotly_chart"))
+        self.assertEqual(self.reader.status(self.replay_id), before)
+
     def test_ranking_preventivo_f07_na_tela1_sem_rebaixar_incompletos(self):
         app = self.monitoring_app()
         before = self.reader.status(self.replay_id)
