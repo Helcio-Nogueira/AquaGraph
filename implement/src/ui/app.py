@@ -13,8 +13,8 @@ from src.services.attention_service import pressure_attention
 from src.services.network_query import NetworkQueryService, pipe_detail
 from src.services.priority_service import prioritize
 from src.services.risk_monitor import MODEL_ID as RISK_MODEL_ID
-from src.ui import (help_texts, live_monitor, maintenance_prioritizer, navigation, priority_experiment_panel,
-                    risk_panel, scenario_entry, theme, ui_state)
+from src.ui import (assistant_panel, help_texts, live_monitor, maintenance_prioritizer, navigation,
+                    priority_experiment_panel, risk_panel, scenario_entry, theme, ui_state)
 from src.ui.schematic_map import legend_items, map_figure
 
 
@@ -466,12 +466,15 @@ def centro_operacional():
 
 
 def main():
-    """Entrada do aplicativo: tema, menu lateral com as três seções e rodapé com o estado da reprodução."""
+    """Entrada do aplicativo: tema, menu lateral com as três seções, rodapé e o botão do assistente (F09)."""
     st.set_page_config(page_title="AquaGraph", layout="wide", initial_sidebar_state="expanded")
     st.markdown(theme.CSS, unsafe_allow_html=True)
     page = navigation.build(centro_operacional)
+    section = navigation.section_key(page)
+    assistant_panel.apply_pending(section)  # ações da última resposta, antes de qualquer widget da página
     page.run()
     navigation.render_footer()  # depois da página: mostra a amostra que ela acabou de exibir
+    assistant_panel.render(section)  # botão discreto no canto inferior direito e copiloto lateral (fechado)
 
 
 if __name__ == "__main__":

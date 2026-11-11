@@ -421,3 +421,57 @@ SENSOR_CURVES = "Linha cheia = H1; tracejada = H2. A distância vertical entre e
 
 def suggestions() -> str:
     return f"Os {sensors.SUGGESTIONS} pontos da rede com maior ganho, avaliados um a um."
+
+
+# ---------- F09 · Assistente AquaGraph (copiloto lateral) ----------
+ASSISTANT_TITLE = "Assistente AquaGraph"
+ASSISTANT_NOTE = "IA em protótipo: confira na tela antes de agir."
+ASSISTANT_PLACEHOLDER = "Pergunte sobre a tela…"
+ASSISTANT_TOGGLE_HELP = "Assistente: explica a tela e prepara ações. Você confirma."
+ASSISTANT_CLOSE = "Fechar assistente"
+ASSISTANT_THINKING = "Respondendo…"
+ASSISTANT_UNAVAILABLE = "IA indisponível"
+ASSISTANT_UNAVAILABLE_REPLY = "IA indisponível agora. Os painéis da tela seguem funcionando; nada foi alterado."
+ASSISTANT_REFUSED = "recusado: "
+ASSISTANT_SUGGESTIONS = {"area": "Mostre a área de busca", "why": "Por que o nó {node} caiu?",
+                         "pump": "Qual será a pressão se eu religar a bomba {pump}?",
+                         "watch": "Me avise se o nó {node} piorar", "read": "Marque tudo como lido"}
+
+
+def assistant_toggle_label(is_open: bool, unread: int) -> str:
+    """Rótulo do botão para leitor de tela (na tela aparece só o ícone e o selo)."""
+    if is_open:
+        return ASSISTANT_CLOSE
+    if unread == 0:
+        return "Abrir assistente, sem notificações não lidas"
+    return f"Abrir assistente, {unread} notificaç{'ão' if unread == 1 else 'ões'} não lida{'' if unread == 1 else 's'}"
+
+
+def greeting(hour: int) -> str:
+    """Saudação pelo horário real de quem usa (não o simulado)."""
+    return "Bom dia" if 5 <= hour < 12 else ("Boa tarde" if 12 <= hour < 18 else "Boa noite")
+
+
+def assistant_fallback_briefing(notes: list[dict], sample_index, instant: str, hour: int) -> str:
+    """Abertura sem o serviço do assistente: só os fatos das notificações, sem IA."""
+    where = f"amostra {sample_index} ({instant} simulado)"
+    if not notes:
+        return f"{greeting(hour)}. Nada novo na {where}. IA indisponível: use os painéis da tela."
+    count = len(notes)
+    lines = [f"{greeting(hour)}. {count} notificaç{'ão' if count == 1 else 'ões'} na {where}:"]
+    lines += [f"- {note['texto']}" for note in notes]
+    lines.append("IA indisponível: confira os detalhes na tela.")
+    return "\n".join(lines)
+
+
+def assistant_proactive(sample_index, instant: str, notes: list[dict], watched: list[str]) -> str:
+    """Mensagem curta quando chega amostra nova com o painel aberto."""
+    prefix = f"Você pediu aviso sobre {', '.join(watched)}. " if watched else ""
+    body = " ".join(note["texto"] for note in notes)
+    return f"{prefix}Nova amostra {sample_index} ({instant}): {body}"
+
+
+def assistant_toast(note: dict, more: int, watched: bool) -> str:
+    """Toast curto com o painel fechado (o painel não abre sozinho)."""
+    text = ("Aviso pedido · " if watched else "") + note["titulo"]
+    return text + (f" (+{more})" if more else "")
