@@ -601,3 +601,11 @@ separadas. A implementação passa a `f07-heuristica-transparente-v2`:
 - **Limites (exibidos na tela):** dados sintéticos Net3; não há cadastro de equipes nem roteirização, e o celular não autentica ninguém: quem estiver no mesmo Wi-Fi e souber o endereço abre a página e avança etapas. Sem HTTPS na rede local, o navegador não permite notificação do sistema nem manter a tela acesa: o aviso é dentro da página aberta. Não é sistema de despacho real nem validação operacional.
 - **QR code:** gerado no navegador pela biblioteca `qrcodejs` carregada do cdnjs no popover “Abrir no celular” (o endereço não é enviado a serviço externo). Sem a internet, o endereço aparece em texto.
 - **Sem nova dependência Python:** `http.server`, `json`, `socket` e `urllib` da biblioteca padrão; Streamlit já pinado.
+
+### DEC-034: Modos Conversar e Agir no assistente F09
+
+- **Data:** 2026-11-11; pedido do usuário (“um botão em cima de onde digita a mensagem, ‘Agir’ ou ‘Conversar’; no modo conversar a IA apenas responde sobre o site de acordo com os dados; no modo agente faz o que faz agora”).
+- **Status:** Provisória — complementa a DEC-032; aguarda ratificação do PO (PND-026).
+- **Decisão:** seletor de dois segmentos logo acima da caixa de mensagem do painel. **Conversar** é o padrão: o serviço oferece ao modelo só as ferramentas de leitura (`consultar_trecho`, `avaliacao_atual`, `historico_niveis`), acrescenta ao prompt de sistema a instrução do modo e recusa no `ToolRegistry` qualquer ferramenta de interface. O painel também descarta ações de tela nesse modo (dupla barreira). Pedido de ação, ou de pressão futura, recebe a orientação de trocar para Agir, e o rascunho de cenário automático da CA-012 não é oferecido. **Agir** mantém o comportamento anterior: leitura e ações de tela só quando o operador pede. As sugestões rápidas mudam com o modo (perguntas de leitura em Conversar). O modo vale para a sessão do navegador.
+- **Verificado (2026-11-11, Groq real, dados sintéticos):** “Selecione o trecho 121 no mapa” em Conversar → resposta orientando o modo Agir, sem ação; em Agir → “↳ selecionou trecho 121”.
+- **Sem nova dependência:** `st.segmented_control` do Streamlit já pinado.

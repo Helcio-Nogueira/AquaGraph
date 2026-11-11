@@ -27,6 +27,15 @@ Regras invioláveis:
 
 Ferramentas de leitura: consultar_trecho, avaliacao_atual, historico_niveis. As demais só mudam a tela do operador no próximo instante (selecionar trecho, abrir consulta, camadas, seção, rascunho, avisos, notificações lidas)."""
 
+# Modo Conversar (escolhido pelo operador no painel): só ferramentas de leitura são oferecidas.
+CHAT_MODE = """Modo Conversar (escolhido pelo operador): responda só explicando o que está na tela e nos dados das
+ferramentas de leitura. Você não tem ferramentas de interface neste modo e não muda nada na tela. Se o operador
+pedir uma ação (selecionar trecho, abrir consulta ou seção, ligar camada, acompanhar ao vivo, criar aviso, preparar
+rascunho, marcar notificações), diga em uma frase que isso é feito no modo Agir, selecionado acima da caixa de
+mensagem."""
+
+CHAT_MODE_HINT = "No modo Conversar não mudo nada na tela; para isso, selecione **Agir** acima da caixa de mensagem."
+
 JSON_INSTRUCTIONS = """Se não puder chamar ferramentas, responda SOMENTE com um objeto JSON, sem texto fora dele:
 {"acoes": [{"ferramenta": "<nome>", "argumentos": {...}}], "resposta": "<texto ao operador>"}
 Use "acoes": [] quando nenhuma ferramenta for necessária. Ferramentas disponíveis:

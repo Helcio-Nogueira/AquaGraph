@@ -664,6 +664,10 @@ ASSISTANT = """
   font-size:var(--aq-fs-label);background:var(--aq-surface);color:var(--aq-text-2)}
 .st-key-aq-assistant-suggestions button p{font-size:var(--aq-fs-label)}
 .st-key-aq-assistant-panel [data-testid="stChatInput"]{flex:none}
+/* Seletor Conversar × Agir, logo acima da caixa de mensagem. */
+.st-key-assistant_mode{flex:none}
+.st-key-assistant_mode button{min-height:30px;padding:2px 10px}
+.st-key-assistant_mode button p{font-size:var(--aq-fs-label)}
 .st-key-aq-assistant-panel [data-testid="stChatInput"] > div{background:var(--aq-surface-2);border-color:var(--aq-border-input)}
 .st-key-aq-assistant-panel [data-testid="stChatInput"]:focus-within > div{border-color:var(--aq-brand)}
 .aq-assistant-note{color:var(--aq-text-muted);font-size:var(--aq-fs-label)}

@@ -372,5 +372,40 @@ class SecretTest(unittest.TestCase):
         self.assertNotIn(FAKE_KEY, json.dumps({k: str(v) for k, v in vars(service.client).items()}))
 
 
+
+class ChatModeTests(unittest.TestCase):
+    """Modo Conversar: só ferramentas de leitura; ação pedida vira orientação para o modo Agir."""
+
+    def test_groq_recebe_so_leitura_e_acao_do_modelo_e_recusada(self):
+        service, session = groq(*recorded("selecionar_trecho"))
+        reply = service.process_query("Selecione o trecho 121 no mapa", CONTEXT, [], mode="conversar")
+        self.assertEqual(reply["acoes"], [])
+        self.assertIn(prompts.CHAT_MODE_HINT, reply["texto"])
+        first = session.requests[0]["json"]
+        offered = {tool["function"]["name"] for tool in first["tools"]}
+        self.assertEqual(offered, {name for name in ToolRegistry.names() if ToolRegistry.kind(name) == "leitura"})
+        self.assertIn("Modo Conversar", first["messages"][0]["content"])
+
+    def test_roteirizado_conversar_nao_age_e_agir_age(self):
+        chat = scripted().process_query("Selecione o trecho 121 no mapa", CONTEXT, [], mode="conversar")
+        self.assertEqual(chat["acoes"], [])
+        self.assertIn(prompts.CHAT_MODE_HINT, chat["texto"])
+        act = scripted().process_query("Selecione o trecho 121 no mapa", CONTEXT, [], mode="agir")
+        self.assertEqual(act["acoes"][0]["ferramenta"], "selecionar_trecho")
+        self.assertNotIn(prompts.CHAT_MODE_HINT, act["texto"])
+
+    def test_conversar_responde_leitura_e_nao_prepara_rascunho(self):
+        reply = scripted().process_query("Qual será a pressão se eu religar a bomba 10?", CONTEXT, [], mode="conversar")
+        self.assertEqual(reply["acoes"], [])  # sem rascunho de cenário (é ação de tela)
+        self.assertIn(prompts.CHAT_MODE_HINT, reply["texto"])
+        self.assertNotRegex(reply["texto"], r"\d+[.,]?\d*\s*mca")  # recusa de número futuro continua (CA-012)
+        read = scripted().process_query("Por que o nó 247 caiu?", CONTEXT, [], mode="conversar")
+        self.assertNotIn(prompts.CHAT_MODE_HINT, read["texto"])
+
+    def test_modo_desconhecido_vale_agir(self):
+        reply = scripted().process_query("Selecione o trecho 121 no mapa", CONTEXT, [], mode="outro")
+        self.assertEqual(reply["acoes"][0]["ferramenta"], "selecionar_trecho")
+
+
 if __name__ == "__main__":
     unittest.main()

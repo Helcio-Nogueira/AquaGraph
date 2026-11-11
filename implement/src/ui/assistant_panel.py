@@ -20,6 +20,8 @@ from src.ui import assistant_actions, assistant_data, help_texts, theme
 LOGGER = logging.getLogger(__name__)
 SERVICE_FACTORY = None  # None = src.assistant.service.AssistantService; os testes injetam um serviço falso
 OPEN_KEY = "assistant_open"
+MODE_KEY = "assistant_mode"  # "conversar" (padrão, só responde) ou "agir" (também muda a tela)
+DEFAULT_MODE = "conversar"
 BUSY_KEY = "assistant_busy"
 MESSAGES_KEY = assistant_actions.MESSAGES_KEY
 PENDING_KEY = assistant_actions.PENDING_KEY
@@ -173,8 +175,16 @@ def _toast(fresh: list[dict]):
                  icon=":material/notifications:")
 
 
+def _mode() -> str:
+    mode = st.session_state.get(MODE_KEY)
+    return mode if mode in help_texts.ASSISTANT_MODES else DEFAULT_MODE
+
+
 def _answer(service, text: str, section: str, data):
-    """Uma pergunta: chama o serviço (nunca deixa exceção chegar à tela) e agenda as ações para o próximo run."""
+    """Uma pergunta: chama o serviço (nunca deixa exceção chegar à tela) e agenda as ações para o próximo run.
+
+    No modo Conversar o serviço só oferece leitura; ainda assim, nenhuma ação de tela é aplicada aqui."""
+    mode = _mode()
     history = [{"role": item["role"], "content": item["content"]} for item in _messages()][-HISTORY_TURNS:]
     _messages().append({"role": "user", "content": text})
     context = assistant_data.build_context(section, data)
@@ -183,7 +193,7 @@ def _answer(service, text: str, section: str, data):
         st.session_state[BUSY_KEY] = True  # o `_poll` ao vivo adia a recarga enquanto responde
         try:
             with st.spinner(help_texts.ASSISTANT_THINKING):
-                result = service.process_query(text, context, history)
+                result = service.process_query(text, context, history, mode=mode)
         except Exception:  # noqa: BLE001
             LOGGER.warning("Falha na resposta do assistente", exc_info=True)
             _failed()
@@ -191,7 +201,8 @@ def _answer(service, text: str, section: str, data):
             st.session_state[BUSY_KEY] = False
     if not isinstance(result, dict):
         result = {"texto": help_texts.ASSISTANT_UNAVAILABLE_REPLY, "acoes": [], "modo": "indisponivel"}
-    actions = [action for action in (result.get("acoes") or []) if isinstance(action, dict)]
+    actions = [action for action in (result.get("acoes") or []) if isinstance(action, dict)
+               and (mode == "agir" or action.get("ferramenta") not in assistant_actions.UI_TOOLS)]
     _say(str(result.get("texto") or ""), [str(action.get("efeito") or action.get("ferramenta")) for action in actions])
     index = len(_messages()) - 1
     pending = [{**action, "mensagem": index, "posicao": position} for position, action in enumerate(actions)
@@ -204,6 +215,9 @@ def _answer(service, text: str, section: str, data):
 def _suggestions(context: dict, data) -> list[str]:
     labels = help_texts.ASSISTANT_SUGGESTIONS
     node = context.get("no_atencao")
+    if _mode() == "conversar":  # perguntas de leitura; nada que mude a tela
+        items = [labels["now"]] + ([labels["why"].format(node=node)] if node else [])
+        return items + [labels["f07"], labels["trend"]]
     pumps = data.pump_ids()
     pump = "10" if "10" in pumps else (pumps[0] if pumps else None)
     items = [labels["area"]]
@@ -291,6 +305,10 @@ def _panel(service, section: str, data, early: bool = False) -> dict:
         with st.container(key="aq-assistant-suggestions", horizontal=True, gap="small"):
             for number, label in enumerate(_suggestions(context, data)):
                 st.button(label, key=f"aq-assistant-suggestion-{number}", on_click=_queue, args=(label,))
+        st.session_state.setdefault(MODE_KEY, DEFAULT_MODE)
+        st.segmented_control(help_texts.ASSISTANT_MODE_LABEL, list(help_texts.ASSISTANT_MODES), key=MODE_KEY,
+                             format_func=help_texts.ASSISTANT_MODES.get, required=True, width="stretch",
+                             label_visibility="collapsed", help=help_texts.ASSISTANT_MODE_HELP)
         st.chat_input(help_texts.ASSISTANT_PLACEHOLDER, key=INPUT_KEY, on_submit=_queue_input, max_chars=500)
         st.markdown(theme.assistant_note(help_texts.ASSISTANT_NOTE), unsafe_allow_html=True)
     return {"head": head, "history": history, "shown": len(_messages()), "preview": preview}

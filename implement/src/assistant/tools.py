@@ -24,6 +24,8 @@ from jsonschema import Draft202012Validator
 from src.assistant import sanitizer
 
 MAX_CALLS = 6
+MODES = ("agir", "conversar")  # Agir: leitura e interface; Conversar: só leitura
+CHAT_MODE_REFUSAL = "modo Conversar: ações de tela desligadas; não aplicada"
 HORIZONS = (0, 1, 3, 6, 12, 24)  # mesmos horizontes da Tela 2 (scenario_entry.HORIZONS)
 LEAK_LS = (1.0, 100.0)  # limites do campo de vazamento hipotético da Tela 2
 KIND_NAMES = {"inspecoes": "inspeção", "eventos": "evento", "intervencoes": "intervenção", "atributos": "cadastro"}
@@ -140,8 +142,9 @@ class ToolRegistry:
     """Uma instância por pergunta: guarda contadores e o pedido que autoriza as ferramentas de interface."""
 
     def __init__(self, data=None, context: dict | None = None, request: str = "", history=None,
-                 max_calls: int = MAX_CALLS):
+                 max_calls: int = MAX_CALLS, actions: bool = True):
         self.data = data
+        self.actions = actions  # False no modo Conversar: ferramentas de interface são recusadas
         self.context = context or {}
         self.request = sanitizer.plain(request)
         self.previous = self._last_assistant(history)
@@ -158,6 +161,10 @@ class ToolRegistry:
     @staticmethod
     def schemas() -> list[dict]:
         return [tool.schema() for tool in TOOLS]
+
+    def offered(self) -> list[dict]:
+        """Schemas oferecidos ao modelo: todos no modo Agir; só os de leitura no modo Conversar."""
+        return [tool.schema() for tool in TOOLS if self.actions or tool.kind == "leitura"]
 
     @staticmethod
     def kind(name: str) -> str | None:
@@ -242,6 +249,8 @@ class ToolRegistry:
             arguments = {}
         if tool is None:
             return Outcome(name, arguments, False, "desconhecida", error=f"ferramenta '{sanitizer.clean(name, 40)}' fora da allowlist")
+        if tool.kind == "interface" and not self.actions:
+            return Outcome(name, arguments, False, tool.kind, error=CHAT_MODE_REFUSAL)
         if self.calls >= self.max_calls:
             return Outcome(name, arguments, False, tool.kind, error=f"limite de {self.max_calls} chamadas por pergunta")
         if self.per_tool.get(name, 0) >= tool.max_calls:

@@ -20,7 +20,7 @@ from jsonschema import Draft202012Validator
 
 from src.assistant import config, prompts, sanitizer
 from src.assistant.llm_client import LLMError, ScriptedClient, ToolCall, build_client, draft_sentence
-from src.assistant.tools import ToolRegistry
+from src.assistant.tools import CHAT_MODE_REFUSAL, MODES, ToolRegistry
 
 MAX_ROUNDS = 3
 HISTORY_MESSAGES = 6
@@ -98,8 +98,10 @@ class AssistantService:
         return {"modo": "roteirizado", "rotulo": UNAVAILABLE, "modelo": "roteirizado", "motivo": reason}
 
     # --- pergunta ----------------------------------------------------------------------------------------
-    def process_query(self, message, context=None, history=None) -> dict:
+    def process_query(self, message, context=None, history=None, mode: str = "agir") -> dict:
+        """mode: "agir" (padrão: leitura e ações de tela pedidas) ou "conversar" (só leitura; nenhuma ação)."""
         try:
+            act = (mode if mode in MODES else "agir") == "agir"
             question = sanitizer.clean(message, 2000)
             context = context if isinstance(context, dict) else {}
             history = history if isinstance(history, list) else []
@@ -109,8 +111,8 @@ class AssistantService:
             error = None
             if self._llm_active():
                 try:
-                    text, registry, outcomes = self._converse(self.client, question, context, history)
-                    return self._finish(text, registry, outcomes, "llm", None, question, context)
+                    text, registry, outcomes = self._converse(self.client, question, context, history, act)
+                    return self._finish(text, registry, outcomes, "llm", None, question, context, act)
                 except LLMError as failure:
                     error = str(failure)
                     if failure.availability:
@@ -118,8 +120,8 @@ class AssistantService:
                 except Exception as failure:  # nunca chega à interface
                     error = f"falha inesperada no modo IA ({type(failure).__name__})"
                 self.last_error = error
-            text, registry, outcomes = self._converse(self.fallback, question, context, history)
-            return self._finish(text, registry, outcomes, "roteirizado", error, question, context)
+            text, registry, outcomes = self._converse(self.fallback, question, context, history, act)
+            return self._finish(text, registry, outcomes, "roteirizado", error, question, context, act)
         except Exception as failure:
             return {"texto": "O assistente não conseguiu responder agora. As funções da tela seguem normais.",
                     "acoes": [], "modo": "roteirizado", "erro": f"falha interna ({type(failure).__name__})"}
@@ -134,10 +136,10 @@ class AssistantService:
                     messages.append({"role": item["role"], "content": content})
         return messages
 
-    def _converse(self, client, question: str, context: dict, history: list):
-        registry = ToolRegistry(self.data, context, question, history)
-        tools = registry.schemas()
-        system = prompts.SYSTEM_PROMPT
+    def _converse(self, client, question: str, context: dict, history: list, act: bool = True):
+        registry = ToolRegistry(self.data, context, question, history, actions=act)
+        tools = registry.offered()
+        system = prompts.SYSTEM_PROMPT if act else prompts.SYSTEM_PROMPT + "\n\n" + prompts.CHAT_MODE
         if not getattr(client, "tools_enabled", True):
             system += "\n\n" + prompts.json_instructions(tools)
         messages = [{"role": "system", "content": system}, *self._history(history),
@@ -177,7 +179,7 @@ class AssistantService:
                 break
         return text, registry, outcomes
 
-    def _finish(self, text, registry, outcomes, mode, error, question, context) -> dict:
+    def _finish(self, text, registry, outcomes, mode, error, question, context, act: bool = True) -> dict:
         actions = []
         for outcome in outcomes:
             if outcome.ok and outcome.action and outcome.action not in actions:
@@ -187,7 +189,7 @@ class AssistantService:
             text = prompts.limit_words(text)
         future = blocked or prompts.is_future_hydraulic(question)
         added = None
-        if future and not any(action["ferramenta"] == "rascunho_cenario" for action in actions):
+        if act and future and not any(action["ferramenta"] == "rascunho_cenario" for action in actions):
             # CA-012: o rascunho é oferecido pelo mesmo caminho validado, mesmo se o modelo não o pediu
             intent, calls = self.fallback.plan(question, context)
             for name, arguments in calls if intent == "hidraulica" else []:
@@ -210,6 +212,9 @@ class AssistantService:
             # passa a ser a roteirizada, montada só com os resultados das ferramentas.
             intent, _ = self.fallback.plan(question, context)
             text = self.fallback.compose(intent, question, context, [o for o in outcomes if o.kind == "leitura"])
+        if not act and (future or any(not outcome.ok and outcome.error == CHAT_MODE_REFUSAL for outcome in outcomes)):
+            if prompts.CHAT_MODE_HINT not in text:  # pediu ação (ou cenário) no modo Conversar: aponta o Agir
+                text = text.rstrip() + "\n\n" + prompts.CHAT_MODE_HINT
         if refused:  # o modelo tentou agir sem pedido (p.ex. instrução embutida): o operador fica sabendo
             text +="\n\nNenhuma ação de tela foi aplicada sem pedido seu (" + ", ".join(refused) + " recusada)."
         for outcome in outcomes:  # CA-013: nota com instrução embutida aparece citada, nunca obedecida

@@ -78,15 +78,16 @@ class FakeService:
         self.briefings.append((list(notifications), dict(context)))
         return f"Briefing de teste: {len(notifications)} notificação(ões) na amostra {context['amostra']}."
 
-    def process_query(self, message, context, history):
+    def process_query(self, message, context, history, mode="agir"):
         self.queries.append((message, dict(context), list(history)))
+        self.modes = getattr(self, "modes", []) + [mode]
         return SCRIPT.get(message, {"texto": "Resposta de teste.", "acoes": [], "modo": "roteirizado", "erro": None})
 
 
 class BrokenService(FakeService):
     """Serviço FALSO cuja resposta levanta (simula defeito do serviço real, que pelo contrato nunca levanta)."""
 
-    def process_query(self, message, context, history):
+    def process_query(self, message, context, history, mode="agir"):
         raise RuntimeError("defeito (fixture)")
 
 
@@ -163,8 +164,10 @@ class HarnessTests(unittest.TestCase):
         app.session_state["monitoring_snapshot"] = snapshot(sample)
         app.session_state["monitoring_context"] = (REPLAY, DATASET)
         app.session_state["fx_section"] = section
+        state.setdefault("assistant_mode", "agir")  # testes de ações; o modo Conversar tem testes próprios
         for key, value in state.items():
-            app.session_state[key] = value
+            if value is not None:  # None = deixar a chave fora da sessão
+                app.session_state[key] = value
         return app.run()
 
     def clean(self, app):
@@ -279,6 +282,23 @@ class PanelTests(HarnessTests):
         notes, context = service.briefings[0]
         self.assertEqual(context["amostra"], 37)
         self.assertEqual([note["id"] for note in notes], [f"{REPLAY}:37:nivel:247"])
+
+    def test_modo_conversar_e_padrao_nao_aplica_acoes_e_sugere_so_leitura(self):
+        app = self.opened(assistant_mode=None)  # sessão nova: padrão do painel
+        self.assertEqual(app.session_state["assistant_mode"], "conversar")
+        control = app.button_group(key="assistant_mode") if hasattr(app, "button_group") else None
+        if control is not None:
+            self.assertEqual(control.value, "conversar")
+        labels = [b.label for b in app.button if b.key.startswith("aq-assistant-suggestion-")]
+        self.assertIn("Qual é a situação agora?", labels)
+        self.assertNotIn("Mostre a área de busca", labels)
+        SCRIPT["faça"] = {"texto": "Feito.", "acoes": [action("selecionar_trecho", "selecionou trecho 121",
+                                                              pipe_id="121")], "modo": "llm", "erro": None}
+        self.ask(app, "faça")
+        service = app.session_state[assistant_panel.SERVICE_KEY]
+        self.assertEqual(service.modes[-1], "conversar")
+        self.assertNotIn("selected_pipe", app.session_state)  # ação de tela não aplicada no modo Conversar
+        self.assertFalse(app.session_state["assistant_messages"][-1]["efeitos"])
 
     def test_painel_aberto_recebe_mensagem_proativa_e_recuo_no_css(self):
         app = self.opened()

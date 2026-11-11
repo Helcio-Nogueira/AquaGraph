@@ -436,7 +436,14 @@ ASSISTANT_UNAVAILABLE_REPLY = "IA indisponível agora. Os painéis da tela segue
 ASSISTANT_REFUSED = "recusado: "
 ASSISTANT_SUGGESTIONS = {"area": "Mostre a área de busca", "why": "Por que o nó {node} caiu?",
                          "pump": "Qual será a pressão se eu religar a bomba {pump}?",
-                         "watch": "Me avise se o nó {node} piorar", "read": "Marque tudo como lido"}
+                         "watch": "Me avise se o nó {node} piorar", "read": "Marque tudo como lido",
+                         "now": "Qual é a situação agora?", "f07": "Quais trechos são prioridade?",
+                         "trend": "Como os níveis evoluíram?"}
+# Modo do assistente, escolhido acima da caixa de mensagem (Conversar é o padrão: nada muda na tela).
+ASSISTANT_MODES = {"conversar": ":material/chat: Conversar", "agir": ":material/bolt: Agir"}
+ASSISTANT_MODE_LABEL = "Modo do assistente"
+ASSISTANT_MODE_HELP = ("Conversar: só explica o que está na tela, com os dados dela. Agir: também muda a tela quando "
+                       "você pede (selecionar trecho, abrir seção, ligar camada, criar aviso, preparar cenário).")
 
 
 def assistant_toggle_label(is_open: bool, unread: int) -> str:
