@@ -44,6 +44,8 @@ class AssistantService:
 
 ---
 
+> **Nota (2026-11-10, DEC-032 provisória):** por decisão do usuário, o provedor padrão do assistente é a Groq (API compatível com OpenAI, `openai/gpt-oss-120b`), com o Ollama/Nemotron desta seção atrás de `AQUAGRAPH_LLM_PROVIDER=ollama` e o modo roteirizado como degradação. A interface `LocalLLMClient` recebe mensagens de chat e ferramentas no formato OpenAI (`generate_response(messages, tools)`) em vez de um prompt único. Ratificação pendente (PND-026); dados reais exigem a PND-028.
+
 ## 3. Validação
 - Teste com mock de LLM local offline (**CA-011**).
 - Teste de recusa de cálculo hidráulico textual (**CA-012**).

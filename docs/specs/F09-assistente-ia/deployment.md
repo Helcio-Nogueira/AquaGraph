@@ -13,3 +13,4 @@ Fluxo:
 
 Timeout, concorrência, autenticação, autorização e disponibilidade devem ser configuráveis. A falha do notebook não interrompe consultas convencionais, simulações ou resultados já persistidos.
 
+> **Nota (2026-11-10, DEC-032 provisória):** o serviço implementado usa, por padrão, a Groq pela internet (`AQUAGRAPH_LLM_URL`, chave em `AQUAGRAPH_LLM_API_KEY` no ambiente ou no `.env` da raiz, fora do Git). O caminho Ollama por Tailscale desta página continua disponível por configuração. Timeout configurável (`AQUAGRAPH_LLM_TIMEOUT_S`, padrão 20 s); autenticação do Ollama, concorrência e implantação externa seguem pendentes (PND-014, PND-028).

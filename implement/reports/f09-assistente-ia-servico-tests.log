@@ -1,0 +1,65 @@
+# F09 serviço do assistente — testes unitários (sem rede externa, sem PostgreSQL, sem navegador)
+# Comando: PYTHONPATH=implement;implement/tests .venv/Scripts/python.exe -B -m unittest -v test_assistant_config test_assistant_tools test_assistant_service
+# Commit testado: 9c8048f · 2026-11-10T22:33:49-03:00
+test_load_does_not_override_existing_variables_and_returns_only_names (test_assistant_config.DotenvTest.test_load_does_not_override_existing_variables_and_returns_only_names) ... ok
+test_missing_file_changes_nothing (test_assistant_config.DotenvTest.test_missing_file_changes_nothing) ... ok
+test_parse_accepts_comments_export_quotes_and_ignores_invalid_lines (test_assistant_config.DotenvTest.test_parse_accepts_comments_export_quotes_and_ignores_invalid_lines) ... ok
+test_defaults_are_off_groq_without_key (test_assistant_config.SettingsTest.test_defaults_are_off_groq_without_key) ... ok
+test_invalid_provider_and_timeout_fall_back_safely (test_assistant_config.SettingsTest.test_invalid_provider_and_timeout_fall_back_safely) ... ok
+test_key_is_reported_only_as_has_key (test_assistant_config.SettingsTest.test_key_is_reported_only_as_has_key) ... ok
+test_ollama_defaults_follow_dec_010 (test_assistant_config.SettingsTest.test_ollama_defaults_follow_dec_010) ... ok
+test_catalog_is_exactly_the_allowlist_in_openai_format (test_assistant_tools.AllowlistTest.test_catalog_is_exactly_the_allowlist_in_openai_format) ... ok
+test_schema_rejects_extra_or_wrong_arguments (test_assistant_tools.AllowlistTest.test_schema_rejects_extra_or_wrong_arguments) ... ok
+test_unknown_tool_and_arbitrary_code_are_refused (test_assistant_tools.AllowlistTest.test_unknown_tool_and_arbitrary_code_are_refused) ... ok
+test_interface_tool_needs_request_from_operator (test_assistant_tools.AuthorizationTest.test_interface_tool_needs_request_from_operator) ... ok
+test_short_confirmation_of_last_offer_authorizes (test_assistant_tools.AuthorizationTest.test_short_confirmation_of_last_offer_authorizes) ... ok
+test_failing_data_never_raises (test_assistant_tools.IdsTest.test_failing_data_never_raises) ... ok
+test_ids_are_normalized (test_assistant_tools.IdsTest.test_ids_are_normalized) ... ok
+test_nonexistent_ids_are_refused (test_assistant_tools.IdsTest.test_nonexistent_ids_are_refused) ... ok
+test_without_catalog_falls_back_to_context_ids (test_assistant_tools.IdsTest.test_without_catalog_falls_back_to_context_ids) ... ok
+test_effects_and_arguments (test_assistant_tools.InterfaceActionsTest.test_effects_and_arguments) ... ok
+test_mark_read_validates_ids (test_assistant_tools.InterfaceActionsTest.test_mark_read_validates_ids) ... ok
+test_scenario_draft_never_executes_and_validates_parameters (test_assistant_tools.InterfaceActionsTest.test_scenario_draft_never_executes_and_validates_parameters) ... ok
+test_per_tool_and_total_limits (test_assistant_tools.LimitsTest.test_per_tool_and_total_limits) ... ok
+test_assessment_and_history (test_assistant_tools.ReadToolsTest.test_assessment_and_history) ... ok
+test_pipe_query_wraps_free_text_as_escaped_data (test_assistant_tools.ReadToolsTest.test_pipe_query_wraps_free_text_as_escaped_data) ... ok
+test_wrap_escape_and_quote (test_assistant_tools.SanitizerTest.test_wrap_escape_and_quote) ... ok
+test_garbage_never_raises (test_assistant_service.BriefingTest.test_garbage_never_raises) ... ok
+test_greetings_by_hour (test_assistant_service.BriefingTest.test_greetings_by_hour) ... ok
+test_rewrite_only_with_same_numbers (test_assistant_service.BriefingTest.test_rewrite_only_with_same_numbers) ... ok
+test_template_with_facts_greeting_and_no_duplicates (test_assistant_service.BriefingTest.test_template_with_facts_greeting_and_no_duplicates) ... ok
+test_without_notifications (test_assistant_service.BriefingTest.test_without_notifications) ... ok
+test_build_client_reasons (test_assistant_service.Ca011DegradationTest.test_build_client_reasons) ... ok
+test_closed_port_falls_back_without_exception (test_assistant_service.Ca011DegradationTest.test_closed_port_falls_back_without_exception) ... ok
+test_cooldown_after_availability_failure (test_assistant_service.Ca011DegradationTest.test_cooldown_after_availability_failure) ... ok
+test_disabled_or_without_key_is_scripted (test_assistant_service.Ca011DegradationTest.test_disabled_or_without_key_is_scripted) ... ok
+test_garbage_input_and_broken_data_never_raise (test_assistant_service.Ca011DegradationTest.test_garbage_input_and_broken_data_never_raise) ... ok
+test_network_and_format_failures (test_assistant_service.Ca011DegradationTest.test_network_and_format_failures) ... ok
+test_future_sentence_blocked_even_for_other_questions_but_recorded_values_pass (test_assistant_service.Ca012RefusalTest.test_future_sentence_blocked_even_for_other_questions_but_recorded_values_pass) ... ok
+test_guard_unit (test_assistant_service.Ca012RefusalTest.test_guard_unit) ... ok
+test_llm_number_is_blocked_and_draft_added (test_assistant_service.Ca012RefusalTest.test_llm_number_is_blocked_and_draft_added) ... ok
+test_llm_refusal_without_tool_gets_the_draft (test_assistant_service.Ca012RefusalTest.test_llm_refusal_without_tool_gets_the_draft) ... ok
+test_scripted_refuses_and_offers_draft (test_assistant_service.Ca012RefusalTest.test_scripted_refuses_and_offers_draft) ... ok
+test_spec_example_without_valve_tool_still_refuses (test_assistant_service.Ca012RefusalTest.test_spec_example_without_valve_tool_still_refuses) ... ok
+test_context_strings_cannot_close_tags (test_assistant_service.Ca013InjectionTest.test_context_strings_cannot_close_tags) ... ok
+test_llm_obeying_note_is_blocked_and_note_is_quoted (test_assistant_service.Ca013InjectionTest.test_llm_obeying_note_is_blocked_and_note_is_quoted) ... ok
+test_scripted_quotes_note_and_triggers_nothing (test_assistant_service.Ca013InjectionTest.test_scripted_quotes_note_and_triggers_nothing) ... ok
+test_history_is_trimmed_and_forwarded (test_assistant_service.GroqRecordedTest.test_history_is_trimmed_and_forwarded) ... ok
+test_plain_text_answer (test_assistant_service.GroqRecordedTest.test_plain_text_answer) ... ok
+test_read_tool_result_goes_back_to_the_model (test_assistant_service.GroqRecordedTest.test_read_tool_result_goes_back_to_the_model) ... ok
+test_tool_call_becomes_action_then_final_text (test_assistant_service.GroqRecordedTest.test_tool_call_becomes_action_then_final_text) ... ok
+test_invalid_json_falls_back_to_scripted (test_assistant_service.JsonPathTest.test_invalid_json_falls_back_to_scripted) ... ok
+test_json_read_then_answer_in_fenced_block (test_assistant_service.JsonPathTest.test_json_read_then_answer_in_fenced_block) ... ok
+test_json_reply_without_tool_calling (test_assistant_service.JsonPathTest.test_json_reply_without_tool_calling) ... ok
+test_tool_calls_and_rounds_are_limited (test_assistant_service.LimitsTest.test_tool_calls_and_rounds_are_limited) ... ok
+test_ollama_tool_call_with_dict_arguments (test_assistant_service.OllamaRecordedTest.test_ollama_tool_call_with_dict_arguments) ... ok
+test_answers_are_short (test_assistant_service.ScriptedKeywordsTest.test_answers_are_short) ... ok
+test_history_of_levels_and_help (test_assistant_service.ScriptedKeywordsTest.test_history_of_levels_and_help) ... ok
+test_other_actions (test_assistant_service.ScriptedKeywordsTest.test_other_actions) ... ok
+test_quick_suggestions (test_assistant_service.ScriptedKeywordsTest.test_quick_suggestions) ... ok
+test_key_never_in_status_repr_or_errors (test_assistant_service.SecretTest.test_key_never_in_status_repr_or_errors) ... ok
+
+----------------------------------------------------------------------
+Ran 57 tests in 4.226s
+
+OK
