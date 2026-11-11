@@ -407,5 +407,33 @@ class ChatModeTests(unittest.TestCase):
         self.assertEqual(reply["acoes"][0]["ferramenta"], "selecionar_trecho")
 
 
+
+class SendTeamTests(unittest.TestCase):
+    """enviar_equipe: como o botão da seção 3; só no modo Agir e só com pedido explícito."""
+
+    def test_pedido_de_envio_vira_acao_no_modo_agir(self):
+        reply = scripted().process_query("Envie uma equipe para o trecho 279", CONTEXT, [], mode="agir")
+        self.assertEqual(reply["acoes"], [{"ferramenta": "enviar_equipe", "argumentos": {"destino": "279"},
+                                           "efeito": "enviou equipe para o trecho 279"}])
+        reply = scripted().process_query("Mande uma equipe para a ocorrência", CONTEXT, [], mode="agir")
+        self.assertEqual(reply["acoes"][0]["argumentos"], {"destino": "ocorrencia"})
+
+    def test_conversar_nao_envia(self):
+        reply = scripted().process_query("Envie uma equipe para o trecho 279", CONTEXT, [], mode="conversar")
+        self.assertEqual(reply["acoes"], [])
+        self.assertIn(prompts.CHAT_MODE_HINT, reply["texto"])
+
+    def test_sim_depois_de_resumo_com_acionar_equipe_nao_envia(self):
+        history = [{"role": "assistant", "content": "Nó 247 em Acionar equipe técnica. Quer ver a área de busca?"}]
+        outcome = ToolRegistry(FakeData(), CONTEXT, "sim", history).run("enviar_equipe", {"destino": "ocorrencia"})
+        self.assertFalse(outcome.ok)
+        self.assertIn("não pedida", outcome.error)
+
+    def test_destino_inexistente_e_recusado(self):
+        outcome = ToolRegistry(FakeData(), CONTEXT, "envie equipe para o trecho 999").run(
+            "enviar_equipe", {"destino": "999"})
+        self.assertFalse(outcome.ok)
+
+
 if __name__ == "__main__":
     unittest.main()

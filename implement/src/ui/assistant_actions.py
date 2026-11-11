@@ -9,12 +9,13 @@ operador clica em "Executar simulação". Ids que não existem na rede exibida s
 """
 import streamlit as st
 
-from src.ui import assistant_data, live_monitor, navigation, scenario_entry
+from src.services import field_dispatch
+from src.ui import assistant_data, dispatch_panel, live_monitor, navigation, scenario_entry
 
 PENDING_KEY = "assistant_pending_actions"
 MESSAGES_KEY = "assistant_messages"
 UI_TOOLS = ("selecionar_trecho", "abrir_consulta_detalhada", "camada_prioridade", "acompanhar_ao_vivo",
-            "rascunho_cenario", "ir_para_secao", "criar_aviso", "marcar_notificacoes_lidas")
+            "rascunho_cenario", "ir_para_secao", "criar_aviso", "marcar_notificacoes_lidas", "enviar_equipe")
 SECTIONS = {"centro": navigation.HOME, "centro_operacional": navigation.HOME, "sensores": navigation.SENSORS,
             "instalar_sensores": navigation.SENSORS, "equipes": navigation.DISPATCH,
             "envio_de_equipes": navigation.DISPATCH}
@@ -123,6 +124,16 @@ def _apply(action: dict, data) -> str | None:
         watch = {"alvo": target, "condicao": str(args.get("condicao") or "piorar")}
         if watch not in watches:
             watches.append(watch)
+        return None
+    if tool == "enviar_equipe":
+        try:
+            call, new = dispatch_panel.send_to_field(args.get("destino"))
+        except LookupError as error:
+            raise Refused(str(error)) from None
+        except (OSError, field_dispatch.DispatchError):
+            raise Refused("não foi possível gravar o chamado do celular") from None
+        _note_effect(action, (f"enviou equipe: {call['id']} · {call['titulo']}" if new else
+                              f"{call['id']} já estava em aberto para este destino"))
         return None
     if tool == "marcar_notificacoes_lidas":
         ids = args.get("ids")

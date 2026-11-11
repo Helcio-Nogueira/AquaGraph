@@ -329,6 +329,29 @@ class ActionTests(HarnessTests):
     def effects(self, app):
         return app.session_state["assistant_messages"][-1]["efeitos"]
 
+    def test_enviar_equipe_grava_o_chamado_como_o_botao(self):
+        from src.ui import dispatch_panel
+        sent = []
+
+        def fake_send(destination):
+            sent.append(destination)
+            return {"id": "CH-0007", "titulo": "Manutenção planejada · trecho 279"}, True
+
+        with patch.object(dispatch_panel, "send_to_field", fake_send):
+            app = self.run_actions(action("enviar_equipe", "enviou equipe para o trecho 279", destino="279"))
+        self.assertEqual(sent, ["279"])
+        self.assertEqual(self.effects(app), ["enviou equipe: CH-0007 · Manutenção planejada · trecho 279"])
+
+    def test_enviar_equipe_destino_fora_da_secao_e_recusado(self):
+        from src.ui import dispatch_panel
+
+        def refuse(destination):
+            raise LookupError("trecho 125 não está entre os destinos de Envio de equipes")
+
+        with patch.object(dispatch_panel, "send_to_field", refuse):
+            app = self.run_actions(action("enviar_equipe", "enviou equipe para o trecho 125", destino="125"))
+        self.assertTrue(self.effects(app)[0].endswith("trecho 125 não está entre os destinos de Envio de equipes"))
+
     def test_selecionar_e_abrir_consulta_no_run_seguinte(self):
         app = self.run_actions(action("selecionar_trecho", "selecionou trecho 121", pipe_id="121"))
         self.assertEqual((app.session_state["selected_pipe"], app.session_state["pipe_choice"]), ("121", "121"))

@@ -48,6 +48,37 @@ def _planned_card(item: dict) -> str:
                             place, [("Motivo", reason), ("Ação", item["action"])], detail=item["recommendation"])
 
 
+def send_to_field(destination: str) -> tuple[dict, bool]:
+    """Envio pedido pelo assistente (modo Agir): o mesmo chamado do botão "Enviar equipe" desta seção.
+
+    destination: "ocorrencia" (ordem Agora), nó ou trecho da área de busca, ou trecho da lista planejada.
+    LookupError quando o destino não está entre os que a seção mostra na amostra exibida."""
+    context = section_context.load()
+    if not context["ok"]:
+        raise LookupError(context["reason"])
+    sample = context["sample"]
+    evaluations = prioritize(context["snapshot"], context["layout"], context["dataset"])
+    result = dispatch(context["overview"], sample["sample_index"], evaluations)
+    target = str(destination or "").strip()
+    payload = None
+    for order in result["now"]["orders"]:
+        if target in ("ocorrencia", str(order["node_id"]), *order["candidate_pipes"]):
+            payload = field_panel.now_payload(order, sample, *_now_texts(order),
+                                              LEVEL_STYLE.get(order["priority"], "neutral"))
+            break
+    else:
+        for item in result["planned"]["items"]:
+            if target == item["pipe_id"]:
+                payload = field_panel.planned_payload(item, sample, *_planned_texts(item))
+                break
+    if payload is None:
+        if target == "ocorrencia":
+            raise LookupError("sem ocorrência para envio na amostra exibida")
+        raise LookupError(f"trecho {target} não está entre os destinos de Envio de equipes")
+    network = field_dispatch.network_frame(context["layout"] or {}, context["nodes"])
+    return field_dispatch.send(payload, network)
+
+
 @st.fragment(run_every=FIELD_REFRESH_S)
 def _render_lists(result: dict, sample: dict, network: dict):
     try:

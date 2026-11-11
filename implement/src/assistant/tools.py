@@ -87,6 +87,13 @@ TOOLS = (
          "conferido a cada amostra nova. condicao: texto curto, ex. 'piorar'.",
          _obj({"alvo": _ID, "condicao": {"type": "string", "minLength": 1, "maxLength": 120}},
               ["alvo", "condicao"]), 2, r"avis|alert|notifiq|me lembr"),
+    Tool("enviar_equipe", "interface", "Envia uma equipe de campo, como o botão 'Enviar equipe' da seção Envio de "
+         "equipes: o celular da equipe recebe o chamado ativo. destino: 'ocorrencia' (verificação na área de busca "
+         "da avaliação atual) ou o id de um trecho da área de busca ou da lista planejada (Top F07).",
+         _obj({"destino": _ID}, ["destino"]), 2,
+         # Sem "acionar equipe": é o rótulo do nível e aparece nos resumos; um "sim" não pode enviar equipe.
+         r"\b(?:envi(?:e|ar|a|em|ou)|mand(?:e|ar|a|em|ou)|despach\w*)\b.*\bequipe"
+         r"|\bequipe\b.*\b(?:para o|para a|ao|ate)\b|\babr\w* (?:um )?chamado"),
     Tool("marcar_notificacoes_lidas", "interface", "Marca notificações como lidas; sem ids, marca todas.",
          _obj({"ids": {"type": "array", "items": {"type": "string", "maxLength": 200}, "maxItems": 50}}), 1,
          r"\blid[oa]s?\b|ja li|limp\w*\b.*\bnotifica|dispens"),
@@ -416,6 +423,17 @@ class ToolRegistry:
         condition = sanitizer.clean(args["condicao"], 120)
         article = "a" if noun == "bomba" else "o"
         return {"alvo": target, "condicao": condition}, f"criou aviso sobre {article} {noun} {target} ({condition})"
+
+    def _enviar_equipe(self, args):
+        """Só valida e descreve; o envio (arquivo de chamados do celular) é feito pela interface no run seguinte,
+        com os mesmos destinos da seção 3."""
+        destination = sanitizer.plain(str(args["destino"])).strip()
+        if destination in ("ocorrencia", "agora", "area de busca", "area_de_busca"):
+            if not (self.context.get("no_atencao") or self.context.get("trechos_candidatos")):
+                raise ToolError("sem ocorrência com área de busca na avaliação exibida")
+            return {"destino": "ocorrencia"}, "enviou equipe para a verificação na área de busca"
+        pipe = self.pipe(str(args["destino"]).strip())
+        return {"destino": pipe}, f"enviou equipe para o trecho {pipe}"
 
     def _marcar_notificacoes_lidas(self, args):
         known = [str(item.get("id")) for item in self.context.get("notificacoes") or [] if isinstance(item, dict)]

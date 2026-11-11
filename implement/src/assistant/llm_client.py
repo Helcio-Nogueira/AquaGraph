@@ -257,6 +257,8 @@ class ScriptedClient(LocalLLMClient):
         pipe = _find(r"\btrecho\s+([\w-]*\d[\w-]*)", text) or _find(r"\btubulac\w*\s+([\w-]*\d[\w-]*)", text)
         node = _find(r"\bno\s+([\w-]*\d[\w-]*)", text)
         pump = _find(r"\bbomba\s+([\w-]*\d[\w-]*)", text)
+        if re.search(r"\b(?:envi(?:e|ar|a|em|ou)|mand(?:e|ar|a|em|ou)|despach\w*)\b.*\bequipe", text):  # verbo de envio; "envio de equipes" é a seção
+            return "acao", [("enviar_equipe", {"destino": pipe or "ocorrencia"})]
         if re.search(r"\blid[oa]s?\b|ja li", text):
             return "lidas", [("marcar_notificacoes_lidas", {})]
         if re.search(r"\bavis|\balert|me lembr", text):
