@@ -50,7 +50,7 @@ class NowTests(unittest.TestCase):
     def test_monitorar_sem_envio_urgente(self):
         now = now_orders(overview("monitorar", drop=3.0), 7)
         self.assertEqual((now["status"], now["orders"]), ("sem_envio", []))
-        self.assertIn("Sem envio urgente", now["message"])
+        self.assertIn("monitorar", now["message"])
 
     def test_indisponivel_e_sem_avaliacao(self):
         self.assertEqual(now_orders(overview("indisponivel"), 7)["status"], "sem_envio")

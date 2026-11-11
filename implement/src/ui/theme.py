@@ -338,6 +338,9 @@ DIRECTION_A = """
 APP_SHELL = """
 /* ---------- Navegação de aplicativo (DEC-031): menu lateral com as seções e o estado da reprodução ---------- */
 [data-testid="stSidebar"]{background:var(--aq-surface);border-right:1px solid var(--aq-border-subtle)}
+/* Menu estreito e margens laterais menores: o conteúdo ocupa a largura liberada (sem vãos nas laterais). */
+[data-testid="stSidebar"][data-collapsed="false"]{width:244px!important;min-width:244px!important;max-width:244px!important}
+@media (min-width:900px){.stMainBlockContainer{padding-left:2.5rem;padding-right:2.5rem}}
 [data-testid="stSidebarHeader"]{padding-bottom:4px}
 [data-testid="stSidebarLogo"]{height:2.25rem;max-width:100%}
 [data-testid="stSidebarNav"]{padding-top:4px}
@@ -353,16 +356,17 @@ APP_SHELL = """
 .aq-nav-status small{color:var(--aq-text-muted);font-size:var(--aq-fs-label)}
 /* Seção 3: cartões de ordem (prioridade, local, motivo, ação). */
 .aq-order{background:var(--aq-surface);border:1px solid var(--aq-border-subtle);border-left:5px solid var(--aq-neutral);
-  border-radius:var(--aq-radius-card);padding:12px 16px;margin-bottom:8px}
+  border-radius:var(--aq-radius-card);padding:10px 14px;margin-bottom:8px}
 .aq-order.alert{border-left-color:var(--aq-alert);background:linear-gradient(100deg,var(--aq-alert-bg),var(--aq-surface) 60%)}
 .aq-order.warn{border-left-color:var(--aq-warn);background:linear-gradient(100deg,var(--aq-warn-tint),var(--aq-surface) 60%)}
 .aq-order-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .aq-order-head .aq-badge{margin:0}
 .aq-order-title{font-family:var(--aq-font-display);font-weight:700;color:var(--aq-text-strong)}
-.aq-order-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 16px;margin-top:8px;font-size:.85rem;
+.aq-order-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 16px;margin-top:6px;font-size:.85rem;
   color:var(--aq-text-soft)}
-.aq-order-grid span{display:block;text-transform:uppercase;letter-spacing:.08em;font-size:var(--aq-fs-label);
-  color:var(--aq-text-muted)}
+.aq-order-grid span,.aq-order-action span{display:block;text-transform:uppercase;letter-spacing:.08em;
+  font-size:var(--aq-fs-label);color:var(--aq-text-muted)}
+.aq-order-action{margin-top:6px;font-size:.85rem;color:var(--aq-text)}
 .aq-order-note{margin-top:6px;font-size:var(--aq-fs-label);color:var(--aq-text-muted)}
 @media (max-width:900px){.aq-order-grid{grid-template-columns:1fr}}
 """
@@ -555,13 +559,19 @@ def nav_status(kind: str, text: str, detail: str = "") -> str:
             f'{small}</div>')
 
 
-def order_card(kind: str, badge: str, badge_kind: str, title: str, fields: list[tuple[str, str]], note: str = "") -> str:
-    """Cartão de ordem da seção 3. kind: alert/warn (agora) ou f07-<categoria> (planejado); fields: (rótulo, texto)."""
+def order_card(kind: str, badge: str, badge_kind: str, title: str, fields: list[tuple[str, str]], action: str = "",
+               note: str = "", detail: str = "") -> str:
+    """Cartão de ordem da seção 3. kind: alert/warn (agora) ou f07-<categoria> (planejado).
+
+    fields: (rótulo, texto) em grade; `action` em linha inteira; `detail` vai no title (texto longo ao passar o mouse).
+    """
     grid = "".join(f"<div><span>{escape(label)}</span>{escape(text)}</div>" for label, text in fields)
+    act = f'<div class="aq-order-action"><span>Ação</span>{escape(action)}</div>' if action else ""
     tail = f'<div class="aq-order-note">{escape(note)}</div>' if note else ""
-    return (f'<div class="aq-order {escape(kind)}"><div class="aq-order-head"><span class="aq-badge {escape(badge_kind)}">'
-            f'{escape(badge)}</span><span class="aq-order-title">{escape(title)}</span></div>'
-            f'<div class="aq-order-grid">{grid}</div>{tail}</div>')
+    hint = f' title="{escape(detail)}"' if detail else ""
+    return (f'<div class="aq-order {escape(kind)}"{hint}><div class="aq-order-head"><span class="aq-badge '
+            f'{escape(badge_kind)}">{escape(badge)}</span><span class="aq-order-title">{escape(title)}</span></div>'
+            f'<div class="aq-order-grid">{grid}</div>{act}{tail}</div>')
 
 
 def card_head(kicker: str, title: str, subtitle: str) -> str:

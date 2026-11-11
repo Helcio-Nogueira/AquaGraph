@@ -69,7 +69,7 @@ def _node_traces(figure: go.Figure, nodes: dict, attention_node: str | None) -> 
 
 def map_figure(layout: dict, selected_pipe: str | None, *, nodes: dict | None = None,
                candidates: tuple | list = (), attention_node: str | None = None,
-               priority: dict | None = None) -> go.Figure:
+               priority: dict | None = None, height: int = 570) -> go.Figure:
     """priority: {trecho: (categoria, incerteza_elevada)} colore a camada F07 (tracejado = incerteza elevada)."""
     figure = go.Figure()
     step = _step(layout)
@@ -108,7 +108,7 @@ def map_figure(layout: dict, selected_pipe: str | None, *, nodes: dict | None = 
         ))
     if nodes:
         _node_traces(figure, nodes, attention_node)
-    return _layout(figure)
+    return _layout(figure, height)
 
 
 def legend_items(priority: bool, search: bool) -> list[tuple[str, str, str]]:

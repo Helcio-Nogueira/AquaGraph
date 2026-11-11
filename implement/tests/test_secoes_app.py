@@ -14,6 +14,21 @@ ROOT = Path(__file__).resolve().parents[1]
 APP = str(ROOT / "src/ui/app.py")
 
 
+class SidebarStatusTests(unittest.TestCase):
+    """Rodapé do menu: selo curto coerente com o estado e com a chave ao vivo (sem banco)."""
+
+    def snapshot(self, state):
+        return {"sample": {"sample_index": 7}, "status": {"state": state}}
+
+    def test_selos(self):
+        from src.ui.live_monitor import sidebar_status
+        self.assertEqual(sidebar_status(self.snapshot("executando"), True), ("live", "Ao vivo · amostra 7"))
+        self.assertEqual(sidebar_status(self.snapshot("executando"), False), ("paused", "Ao vivo desligado · amostra 7"))
+        self.assertEqual(sidebar_status(self.snapshot("pausada"), True), ("paused", "Pausada · amostra 7"))
+        self.assertEqual(sidebar_status(self.snapshot("concluida"), False), ("paused", "Concluída · amostra 7"))
+        self.assertEqual(sidebar_status(None, True), ("paused", "Sem amostra exibida"))
+
+
 @unittest.skipUnless(os.environ.get("AQUAGRAPH_POSTGRES_TESTS") == "1", "PostgreSQL/AppTest real requer opt-in")
 class SectionsAppTests(unittest.TestCase):
     @classmethod

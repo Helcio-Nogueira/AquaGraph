@@ -62,7 +62,7 @@ def now_orders(overview: dict | None, shown_sample: int) -> dict:
                  "notice": NOTICE}
         return {**base, "status": "envio", "orders": [order]}
     if level == "monitorar":
-        message = "Sem envio urgente: a avaliação gravada está em monitorar."
+        message = "A avaliação gravada está em monitorar."
     elif level in FIELD_LEVELS:
         message = "Nível gravado sem ponto de pressão identificado; sem ordem de verificação."
     else:

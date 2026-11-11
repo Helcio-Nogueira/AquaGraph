@@ -30,6 +30,10 @@ def _point_label(point: dict) -> str:
     return ("Pressão · nó " if point["grandeza"] == PRESSURE else "Vazão · trecho ") + point["elemento_id"]
 
 
+def _short(point: dict) -> str:
+    return ("Nó " if point["grandeza"] == PRESSURE else "Trecho ") + point["elemento_id"]
+
+
 def _calculate(context: dict, key: tuple, search: list[str], ranked: list[str]):
     try:
         with st.spinner("Simulando as hipóteses (WNTR/EPANET)…"):
@@ -58,19 +62,20 @@ def _summary(result: dict):
                           help="Vazamentos simulados com sucesso, de todos os planejados.")
         columns[1].metric("Pontos que detectam ao menos uma", f"{summary['points_detecting']} de {summary['points_total']}",
                           help="Junções (pressão) e tubulações (vazão) com |Δ| ≥ limiar em pelo menos uma hipótese.")
-        columns[2].metric("Melhor ponto", _point_label(best) if best else "nenhum",
-                          help=(f"Detecta {best['cobertura']} de {evaluated} hipóteses." if best else
+        columns[2].metric("Melhor ponto", _short(best) if best else "nenhum",
+                          help=(f"{_point_label(best)}: detecta {best['cobertura']} de {evaluated} hipóteses." if best else
                                 "Nenhum ponto atinge o limiar nestas hipóteses."))
 
 
-def _hypotheses_rows(result: dict) -> str:
-    rows = []
+def _hypotheses_chips(result: dict) -> str:
+    """Uma pílula por hipótese (trecho e origem); motivo do bloqueio e tempo ficam no title."""
+    items = []
     for item, elapsed in zip(result["hypotheses"], result["timings"]["per_hypothesis_s"]):
         ok = item["status"] == "avaliada"
-        text = (f"{item['label']} · {theme.number(result['leak_ls'], 0)} L/s · {theme.number(elapsed, 1)} s" if ok
-                else f"{item['label']} · {item['reason']}")
-        rows.append(("Trecho " + item["pipe_id"], text, "avaliada" if ok else "bloqueada", "ok" if ok else "out"))
-    return theme.risk_rows(rows)
+        detail = (f"Vazamento de {theme.number(result['leak_ls'], 0)} L/s · simulado em {theme.number(elapsed, 1)} s"
+                  if ok else "Bloqueada: " + str(item["reason"]))
+        items.append(("✓" if ok else "!", f"Trecho {item['pipe_id']} · {item['label']}", "ok" if ok else "out", detail))
+    return theme.chips(items)
 
 
 def _result(context: dict, result: dict):
@@ -97,7 +102,7 @@ def _result(context: dict, result: dict):
                       "Maior |Δ|": f"{theme.number(point['pico_max'])} {point['unidade']}"} for point in points])
         st.markdown(theme.section("Hipóteses simuladas", f"{theme.number(result['timings']['total_s'], 1)} s no total"),
                     unsafe_allow_html=True)
-        st.markdown(_hypotheses_rows(result), unsafe_allow_html=True)
+        st.markdown(_hypotheses_chips(result), unsafe_allow_html=True)
     thresholds = result["thresholds"]
     st.caption("Limitações: " + " ".join(result["limitations"]) +
                f" Limiar {theme.number(thresholds['pressao_mca'], 1)} mca / {theme.number(thresholds['vazao_ls'], 1)} L/s.",

@@ -20,7 +20,7 @@ def build(home):
     st.logo(theme.LOGO_SVG, size="large", icon_image=":material/water_drop:")
     pages = {
         HOME: st.Page(home, title="Centro Operacional", icon=":material/monitor_heart:", url_path=HOME, default=True),
-        SENSORS: st.Page(SECTIONS_DIR / "sensores.py", title="Onde instalar sensores", icon=":material/sensors:",
+        SENSORS: st.Page(SECTIONS_DIR / "sensores.py", title="Instalar sensores", icon=":material/sensors:",
                          url_path=SENSORS),
         DISPATCH: st.Page(SECTIONS_DIR / "equipes.py", title="Envio de equipes", icon=":material/engineering:",
                           url_path=DISPATCH),
@@ -41,6 +41,9 @@ def open_home_at(pipe_id: str):
 
 def render_footer():
     """Rodapé compacto do menu: estado da reprodução e amostra exibida (sem texto longo)."""
-    kind, text = live_monitor.sidebar_status(st.session_state.get("monitoring_snapshot"),
-                                             bool(st.session_state.get(live_monitor.FOLLOW_KEY)))
+    snapshot = st.session_state.get("monitoring_snapshot")
+    follow = st.session_state.get(live_monitor.FOLLOW_KEY)
+    if follow is None:  # seção aberta direto: o mesmo padrão da chave da seção 1 (ligada se em execução)
+        follow = ((snapshot or {}).get("status") or {}).get("state") == "executando"
+    kind, text = live_monitor.sidebar_status(snapshot, bool(follow))
     st.sidebar.markdown(theme.nav_status(kind, text, "Dados sintéticos Net3"), unsafe_allow_html=True)

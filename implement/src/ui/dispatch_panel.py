@@ -18,20 +18,21 @@ HELP_PLANNED = "Primeiras posições do índice F07 (heurística v2, 12 meses). 
 def _now_card(order: dict) -> str:
     style = LEVEL_STYLE.get(order["priority"], "neutral")
     area = ("área não calculada" if order["search_km"] is None else
-            f"{theme.number(order['search_km'], 2)} km de {theme.number(order['total_km'], 1)} km")
+            f"{theme.number(order['search_km'], 2)} km de busca")
     place = f"Nó {order['node_id']} · trechos {', '.join(order['candidate_pipes']) or '—'} · {area}"
     reason = ("Queda de pressão não calculada" if order["drop_mca"] is None else
-              f"Queda de {theme.number(order['drop_mca'], 2)} mca em relação à média")
-    return theme.order_card(style, order["priority_label"], theme.RISK_BADGE.get(style, "out"), "Verificação na área de busca",
-                            [("Local", place), ("Motivo", reason), ("Ação", order["action"])], order["notice"])
+              f"Queda de {theme.number(order['drop_mca'], 2)} mca abaixo da média")
+    return theme.order_card(style, order["priority_label"], theme.RISK_BADGE.get(style, "out"),
+                            "Verificação na área de busca", [("Local", place), ("Motivo", reason)],
+                            action=order["action"], note=order["notice"])
 
 
 def _planned_card(item: dict) -> str:
     category = theme.F07_LABEL.get(item["category"], item["category"])
-    reason = f"{category} · índice {theme.number(item['score'], 3)} · incerteza {item['uncertainty']}"
     place = f"Trecho {item['pipe_id']}" + (" · também na área de busca" if item["in_search_area"] else "")
+    reason = f"Índice {theme.number(item['score'], 3)} · incerteza {item['uncertainty']}"
     return theme.order_card("f07-" + item["category"], f"{item['position']}º · {category}", "f07-" + item["category"],
-                            item["action"], [("Local", place), ("Motivo", reason), ("Detalhe", item["recommendation"])])
+                            place, [("Motivo", reason), ("Ação", item["action"])], detail=item["recommendation"])
 
 
 def _render_lists(result: dict):
@@ -60,7 +61,8 @@ def _render_map(context: dict, result: dict):
     st.markdown(theme.section("Mapa dos destinos", "Net3 · esquemático"), unsafe_allow_html=True)
     if context["layout"]:
         st.plotly_chart(map_figure(context["layout"], None, nodes=context["nodes"], candidates=search,
-                                   attention_node=orders[0]["node_id"] if orders else None, priority=priority),
+                                   attention_node=orders[0]["node_id"] if orders else None, priority=priority,
+                                   height=640),
                         width="stretch", key="dispatch-map", config={"displayModeBar": False})
     st.markdown(theme.legend(dispatch_legend(bool(search), [item["category"] for item in planned],
                                              any(item["elevated"] for item in planned))), unsafe_allow_html=True)
