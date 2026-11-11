@@ -133,3 +133,6 @@ $RECYCLE.BIN/
 *.tmp
 *.bak
 scratch/
+
+# Chamados da demonstração mobile (estado local de execução)
+implement/data/runtime/

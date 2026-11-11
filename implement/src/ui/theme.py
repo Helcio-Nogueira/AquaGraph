@@ -697,3 +697,60 @@ def assistant_count(unread: int) -> str:
 
 def assistant_note(text: str) -> str:
     return f'<div class="aq-assistant-note" role="note">{escape(text)}</div>'
+
+
+# Seção 3 · celular da equipe (demonstração mobile): faixa sob cada cartão e linha do servidor do celular.
+FIELD_STEP = {"enviado": ("Aguardando confirmação da equipe", "sent"), "recebido": ("Recebido pela equipe", "go"),
+              "a_caminho": ("Equipe a caminho", "go"), "no_local": ("Equipe no local", "go"),
+              "concluido": ("Concluído", "done"), "cancelado": ("Cancelado pela central", "off")}
+FIELD = """
+[class*="st-key-aq-ord-"]{gap:0!important}
+[class*="st-key-aq-ord-"] .aq-order{margin-bottom:0;border-bottom:0;border-bottom-left-radius:0;border-bottom-right-radius:0}
+[class*="st-key-aq-ordbar-"]{background:var(--aq-surface-2);border:1px solid var(--aq-border-subtle);
+  border-left:5px solid var(--aq-neutral);border-top:1px dashed var(--aq-border);padding:4px 8px 4px 12px;
+  border-radius:0 0 var(--aq-radius-card) var(--aq-radius-card);margin-bottom:10px;min-height:44px}
+[class*="st-key-aq-ordbar-alert-"]{border-left-color:var(--aq-alert)}
+[class*="st-key-aq-ordbar-warn-"]{border-left-color:var(--aq-warn)}
+[class*="st-key-aq-ordbar-"] .stButton button{min-height:32px;padding:2px 12px;font-size:.82rem;white-space:nowrap}
+.aq-field{display:flex;align-items:center;gap:8px;font-size:.8rem;color:var(--aq-text-muted);line-height:1.3}
+.aq-field i{width:8px;height:8px;border-radius:50%;background:var(--aq-text-muted);flex:none}
+.aq-field b{font-family:var(--aq-font-mono);font-weight:600;color:var(--aq-text-2)}
+.aq-field.sent{color:var(--aq-warn-text)}
+.aq-field.sent i{background:var(--aq-warn);animation:aq-field-pulse 1.4s ease-in-out infinite}
+.aq-field.go{color:var(--aq-ok-text)}
+.aq-field.go i{background:var(--aq-ok);box-shadow:0 0 0 3px rgba(61,220,132,.18)}
+.aq-field.done{color:var(--aq-text-2)}
+.aq-field.done i{background:var(--aq-accent-teal)}
+@keyframes aq-field-pulse{50%{box-shadow:0 0 0 5px rgba(245,184,61,.15)}}
+.st-key-aq-field-phone{background:var(--aq-surface);border:1px solid var(--aq-border-subtle);border-radius:var(--aq-radius-card);
+  padding:6px 8px 6px 12px;margin-bottom:6px}
+.st-key-aq-field-phone [data-testid="stPopover"] button{min-height:34px;font-size:.82rem;white-space:nowrap}
+.aq-phone{display:flex;align-items:center;gap:10px;font-size:.84rem;color:var(--aq-text-2);flex-wrap:wrap}
+.aq-phone svg{width:18px;height:18px;color:var(--aq-accent-warm);flex:none}
+.aq-phone code{font-family:var(--aq-font-mono);font-size:.78rem;color:var(--aq-text-muted);background:none;padding:0}
+@media (prefers-reduced-motion:reduce){.aq-field.sent i{animation:none}}
+"""
+FIELD += "".join(f'[class*="st-key-aq-ordbar-f07-{key}-"]{{border-left-color:{color}}}\n' for key, color in F07.items())
+CSS = CSS.replace("\n</style>", FIELD + "\n</style>")
+_PHONE_ICON = ('<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" '
+               'stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2.5"/>'
+               '<path d="M11 18h2"/></svg>')
+
+
+def field_chip(call: dict | None) -> str:
+    """Etapa do chamado deste destino no celular (ou "sem equipe enviada")."""
+    if call is None:
+        return '<div class="aq-field"><i></i>Sem equipe enviada</div>'
+    label, kind = FIELD_STEP.get(call["status"], (call["status"], "off"))
+    when = datetime.fromisoformat(call["atualizado_em"]).astimezone().strftime("%H:%M")
+    return (f'<div class="aq-field {kind}" role="status"><i></i><b>{escape(call["id"])}</b>'
+            f'{escape(label)} · {when}</div>')
+
+
+def field_phone(online: bool, opened: int, url: str) -> str:
+    """Linha do celular da equipe: servidor ligado, chamados abertos e endereço na rede local."""
+    pill = ('<span class="aq-pill live"><i></i>Celular conectado</span>' if online else
+            '<span class="aq-pill paused"><i></i>Servidor do celular desligado</span>')
+    count = f"{opened} chamado{'s' if opened != 1 else ''} em aberto"
+    where = f"<code>{escape(url)}</code>" if online else ""
+    return f'<div class="aq-phone">{_PHONE_ICON}<b>Celular da equipe</b>{pill}<span>{count}</span>{where}</div>'

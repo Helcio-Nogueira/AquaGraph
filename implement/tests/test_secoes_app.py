@@ -7,7 +7,9 @@ sobrevive à troca de seção. Reprodução própria `secoes-<uuid>`, pausada na
 from datetime import datetime, timedelta, timezone
 import os
 from pathlib import Path
+import tempfile
 import unittest
+from unittest.mock import patch
 import uuid
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -43,6 +45,11 @@ class SectionsAppTests(unittest.TestCase):
         from src.replay.postgres import ReplayReader, ReplayWorker
         from src.services.risk_monitor import RiskMonitor
         self.worker, self.reader = ReplayWorker(), ReplayReader()
+        folder = tempfile.TemporaryDirectory()  # chamados do celular em arquivo próprio do teste
+        self.addCleanup(folder.cleanup)
+        env = patch.dict(os.environ, {"AQUAGRAPH_FIELD_STORE": str(Path(folder.name) / "chamados.json")})
+        env.start()
+        self.addCleanup(env.stop)
         self.replay_id = "secoes-" + uuid.uuid4().hex
         at = datetime(2000, 1, 1, tzinfo=timezone.utc)
         self.worker.create(self.replay_id, self.preparation_id)
@@ -108,6 +115,16 @@ class SectionsAppTests(unittest.TestCase):
         self.assertIn("Planejado · preventiva", text)
         self.assertIn('class="aq-order f07-', text)
         self.assertNotIn("Equipe A", text)
+        # Enviar equipe: grava o chamado para o celular e a faixa do cartão passa a mostrar a etapa.
+        from src.services import field_dispatch
+        sends = [button for button in app.button if button.key.startswith("field-send-")]
+        self.assertTrue(sends)
+        sends[0].click().run()
+        self.assert_clean(app)
+        calls = field_dispatch.calls()
+        self.assertEqual([(call["id"], call["status"]) for call in calls], [("CH-0001", "enviado")])
+        self.assertIn("Aguardando confirmação da equipe", self.texts(app))
+        self.assertTrue(any(button.key.startswith("field-cancel-") for button in app.button))
         target = app.selectbox(key="dispatch_target").options[-1].rsplit("trecho ", 1)[-1]  # rótulo → trecho
         app.selectbox(key="dispatch_target").select(target).run()
         app.button(key="dispatch-open").click().run()
