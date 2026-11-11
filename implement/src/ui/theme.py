@@ -31,6 +31,7 @@ TOKENS = {
     "search": "#ff7a59", "search-text": "#ff9a7f", "search-tint": "#2a1a14", "search-border": "#4a2e22",
     "search-icon": "#3a2218",
     "hypothesis": "#c39bff",
+    "shadow": "rgba(0,0,0,.6)",  # sombra de elementos flutuantes (assistente F09)
 }
 
 # Codificações de dados (nunca reaproveitam o dourado de seleção).
@@ -610,3 +611,89 @@ DIRECTION_A_WARM = """
 [data-testid="stSidebarNavLink"][aria-current="page"]{box-shadow:inset 3px 0 0 var(--aq-accent-warm)}
 """
 CSS = CSS.replace("\n</style>", DIRECTION_A_WARM + "\n</style>")
+
+# ---------- F09 · Assistente: botão discreto no canto inferior direito e copiloto lateral à direita ----------
+# Fechado por padrão; aberto, o painel (~360 px) fica fixo à direita e o conteúdo principal ganha recuo à direita
+# (`:has`, sem CSS dinâmico). Até 760 px o painel ocupa a largura toda por cima do conteúdo.
+ASSISTANT_WIDTH = "360px"
+ASSISTANT = """
+:root{--aq-assistant-w:""" + ASSISTANT_WIDTH + """}
+.st-key-aq-assistant-root{position:fixed;top:0;left:0;width:0!important;height:0;overflow:visible;z-index:1000000}
+.st-key-aq-assistant-dock{position:fixed;right:max(16px,env(safe-area-inset-right));
+  bottom:calc(16px + env(safe-area-inset-bottom));z-index:1000001;width:auto!important;gap:0}
+.st-key-aq-assistant-dock [data-testid="stElementContainer"]:has(.aq-assistant-count){position:absolute;top:-6px;
+  right:-6px;width:auto!important;z-index:1;pointer-events:none}
+.st-key-aq-assistant-toggle button{width:44px;height:44px;min-height:44px;padding:0;border-radius:var(--aq-radius-pill);
+  background:var(--aq-surface-2);border:1px solid var(--aq-border);color:var(--aq-brand-soft);opacity:.88;
+  box-shadow:0 8px 24px -12px var(--aq-shadow);transition:opacity .15s ease,border-color .15s ease}
+.st-key-aq-assistant-toggle button:hover{opacity:1;border-color:var(--aq-brand);color:var(--aq-text-strong)}
+:is(.st-key-aq-assistant-toggle,.st-key-aq-assistant-close) button:focus-visible{outline:2px solid var(--aq-brand);
+  outline-offset:3px;opacity:1}
+/* Rótulo legível para leitor de tela ("Abrir assistente, 3 notificações não lidas"); na tela, só o ícone. */
+:is(.st-key-aq-assistant-toggle,.st-key-aq-assistant-close) button [data-testid="stMarkdownContainer"]{position:absolute;
+  width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.aq-assistant-count{display:inline-block;min-width:18px;height:18px;padding:0 5px;border-radius:var(--aq-radius-pill);
+  background:var(--aq-brand);color:var(--aq-on-brand);border:2px solid var(--aq-bg);font:700 var(--aq-fs-badge)/14px
+  var(--aq-font-mono);text-align:center;box-sizing:border-box}
+.aq-assistant-count.zero{background:var(--aq-surface-3);color:var(--aq-text-muted)}
+.st-key-aq-assistant-panel{position:fixed;top:0;right:0;bottom:0;width:var(--aq-assistant-w)!important;height:100dvh;
+  z-index:1000000;background:var(--aq-surface);border-left:1px solid var(--aq-border);
+  padding:14px 14px calc(10px + env(safe-area-inset-bottom));flex-wrap:nowrap;gap:8px;overflow:hidden;
+  box-shadow:-18px 0 40px -28px var(--aq-shadow);animation:aq-assistant-in .18s ease-out}
+@keyframes aq-assistant-in{from{transform:translateX(24px);opacity:0}to{transform:none;opacity:1}}
+@media (min-width:761px){
+  .stApp:has(.st-key-aq-assistant-panel) .stMainBlockContainer{padding-right:calc(var(--aq-assistant-w) + 1.5rem)}
+  .stApp:has(.st-key-aq-assistant-panel) .st-key-aq-assistant-dock{right:calc(var(--aq-assistant-w) + 16px)}
+}
+.st-key-aq-assistant-head{flex:none;border-bottom:1px solid var(--aq-border-subtle);padding-bottom:8px}
+.aq-assistant-head{display:flex;flex-direction:column;gap:4px;min-width:0}
+.aq-assistant-title{font-family:var(--aq-font-display);font-weight:700;color:var(--aq-text-strong);font-size:1rem}
+.aq-assistant-head .aq-pill{align-self:flex-start;padding:3px 10px;font-size:var(--aq-fs-label)}
+.st-key-aq-assistant-close button{width:32px;height:32px;min-height:32px;padding:0;border:0;background:transparent;
+  color:var(--aq-text-muted)}
+.st-key-aq-assistant-close button:hover{color:var(--aq-text-strong);background:var(--aq-surface-2)}
+/* Só o histórico cresce e rola; cabeçalho, sugestões, campo e nota mantêm a altura (a nota não é cortada). */
+.st-key-aq-assistant-panel > *{flex:none!important}
+.st-key-aq-assistant-panel > :has(> .st-key-aq-assistant-history){flex:1 1 0!important;min-height:0}
+.st-key-aq-assistant-history{height:100%!important;min-height:0;overflow-y:auto}
+.st-key-aq-assistant-panel [data-testid="stChatMessage"]{background:var(--aq-surface-2);border:1px solid
+  var(--aq-border-subtle);border-radius:var(--aq-radius-control);padding:8px 10px;gap:8px}
+.st-key-aq-assistant-panel [data-testid="stChatMessage"] :is(p,li){font-size:var(--aq-fs-small);line-height:1.45}
+.st-key-aq-assistant-suggestions{flex:none;gap:6px}
+.st-key-aq-assistant-suggestions button{min-height:0;padding:3px 10px;border-radius:var(--aq-radius-pill);
+  font-size:var(--aq-fs-label);background:var(--aq-surface);color:var(--aq-text-2)}
+.st-key-aq-assistant-suggestions button p{font-size:var(--aq-fs-label)}
+.st-key-aq-assistant-panel [data-testid="stChatInput"]{flex:none}
+.st-key-aq-assistant-panel [data-testid="stChatInput"] > div{background:var(--aq-surface-2);border-color:var(--aq-border-input)}
+.st-key-aq-assistant-panel [data-testid="stChatInput"]:focus-within > div{border-color:var(--aq-brand)}
+.aq-assistant-note{color:var(--aq-text-muted);font-size:var(--aq-fs-label)}
+.st-key-aq-assistant-panel [data-testid="stMarkdownContainer"]:has(.aq-assistant-note){margin-bottom:0}
+@media (max-width:760px){
+  .st-key-aq-assistant-panel{width:100vw!important;left:0;border-left:0}
+  .stApp:has(.st-key-aq-assistant-panel) .st-key-aq-assistant-dock{display:none}
+}
+@media (prefers-reduced-motion:reduce){
+  .st-key-aq-assistant-panel{animation:none}
+  .st-key-aq-assistant-toggle button{transition:none}
+}
+"""
+CSS = CSS.replace("\n</style>", ASSISTANT + "\n</style>")
+# Selo de estado do modelo no cabeçalho do painel: mesma família de selos do cabeçalho (`.aq-pill`).
+ASSISTANT_STATUS = {"llm": "live", "roteirizado": "paused"}
+
+
+def assistant_head(title: str, mode: str | None, label: str) -> str:
+    """Título do painel e selo do estado do modelo (rótulo vindo do serviço)."""
+    kind = ASSISTANT_STATUS.get(mode or "", "")
+    return (f'<div class="aq-assistant-head"><span class="aq-assistant-title">{escape(title)}</span>'
+            f'<span class="aq-pill {kind}" role="status"><i></i>{escape(label)}</span></div>')
+
+
+def assistant_count(unread: int) -> str:
+    """Selo de não lidas do botão (cinza quando zero); o número também está no rótulo do botão."""
+    shown = "9+" if unread > 9 else str(unread)
+    return f'<span class="aq-assistant-count{" zero" if unread == 0 else ""}" aria-hidden="true">{shown}</span>'
+
+
+def assistant_note(text: str) -> str:
+    return f'<div class="aq-assistant-note" role="note">{escape(text)}</div>'

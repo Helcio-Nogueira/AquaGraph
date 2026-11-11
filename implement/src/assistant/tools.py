@@ -285,6 +285,7 @@ class ToolRegistry:
         detail = self.data.pipe_detail(pipe) if self.data is not None else None
         if not detail:
             raise ToolError(f"trecho {pipe} sem dados na amostra exibida")
+        detail = _normalize_detail(detail)
         asset = detail.get("asset") or {}
         model = asset.get("modelo_hidraulico") or {}
         cadastro = {key: asset.get(key) for key in ("material", "material_origem", "ano_instalacao", "idade_anos",
@@ -433,3 +434,16 @@ def _safe_dict(value):
     if not isinstance(value, dict):
         return None
     return {sanitizer.escape(key): _safe_value(item) for key, item in list(value.items())[:12]}
+
+
+def _normalize_detail(detail: dict) -> dict:
+    """Aceita a ficha achatada do adaptador da interface (`SessionData.pipe_detail`) além do formato bruto
+    de `network_query.pipe_detail` (asset/link/endpoints/history); os registros continuam como dados (CA-013)."""
+    if "asset" in detail or "link" in detail:
+        return detail
+    return {"asset": {"material": detail.get("material"), "ano_instalacao": detail.get("ano_instalacao")},
+            "link": {"flow_ls": detail.get("vazao_ls"), "velocity_ms": detail.get("velocidade_ms")},
+            "endpoints": {node: {"pressure_mca": value} for node, value in (detail.get("pressoes_mca") or {}).items()},
+            "history": [{"kind": item.get("tipo"), "record_id": item.get("id"), "data": item.get("dados") or {}}
+                        for item in detail.get("registros") or [] if isinstance(item, dict)],
+            "f07": {"categoria": detail["categoria_f07"]} if detail.get("categoria_f07") else None}
