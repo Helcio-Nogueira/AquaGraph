@@ -13,20 +13,21 @@ Regras de cor (uma cor, um significado):
 from datetime import datetime
 from html import escape
 
-# Neutros (viés azul ~205°), texto, marca/foco e níveis de risco (só nos painéis).
+# Neutros grafite (viés azul leve, ~210° e pouca saturação), texto levemente quente, acento areia para
+# rótulos e títulos de seção; marca/foco em ciano e níveis de risco (só nos painéis).
 TOKENS = {
-    "bg": "#06111c", "surface": "#0b1a29", "surface-2": "#0f2234", "surface-3": "#12304a", "map": "#071b2c",
-    "border-subtle": "#1b3348", "border": "#1d4a63", "border-input": "#4f7d98", "toggle-off": "#52748a",
-    "text-strong": "#ffffff", "text": "#e9f3fa", "text-soft": "#cfe6f3", "text-2": "#b9d3e3", "label": "#a9c6d8",
-    "text-muted": "#8fb3c9",
-    "brand": "#27c7e8", "brand-strong": "#1aa6c4", "brand-soft": "#7fd4ff", "brand-tint": "#0f2f44",
+    "bg": "#0b1015", "surface": "#121920", "surface-2": "#18212a", "surface-3": "#1f2a35", "map": "#0e151c",
+    "border-subtle": "#232f3b", "border": "#2e3c4a", "border-input": "#66798a", "toggle-off": "#5c6d7c",
+    "text-strong": "#fbf8f3", "text": "#ebe9e4", "text-soft": "#d6d8d6", "text-2": "#bfc6cc", "label": "#c9bfa9",
+    "text-muted": "#9aa8b5", "accent-warm": "#d8c39c", "accent-teal": "#2fb9a0",
+    "brand": "#27c7e8", "brand-strong": "#1aa6c4", "brand-soft": "#7fd4ff", "brand-tint": "#13303b",
     "on-brand": "#04121d", "select": "#f5b83d",
     "ok": "#3ddc84", "ok-tint": "#14432c", "ok-deep": "#0d2a22", "ok-border": "#2f8f5b", "ok-strong": "#2ecc71",
     "ok-text": "#9ff0c0",
     "warn": "#f5b83d", "warn-text": "#f5d68b", "warn-tint": "#2b2410", "warn-border": "#5b4a1d", "warn-icon": "#3d2f12",
     "alert": "#ff5a5f", "alert-text": "#ff7a7f", "alert-soft": "#ffb3b5", "alert-tint": "#3a1a20", "alert-bg": "#2a1418",
     "alert-border": "#4a2228",
-    "neutral": "#5f86a0", "out": "#9aaab8", "out-tint": "#1b2733",
+    "neutral": "#6b8193", "out": "#9aa8b5", "out-tint": "#1f2830",
     "search": "#ff7a59", "search-text": "#ff9a7f", "search-tint": "#2a1a14", "search-border": "#4a2e22",
     "search-icon": "#3a2218",
     "hypothesis": "#c39bff",
@@ -131,7 +132,7 @@ RULES = """
   border-bottom:1px solid var(--aq-border-subtle);padding:4px 0 14px;margin-bottom:10px}
 /* Marca encolhe (subtítulo quebra em 2 linhas) para as pílulas caberem na mesma linha a 1440 px. */
 .aq-brand{display:flex;align-items:center;gap:14px;min-width:0;flex:1 1 420px}
-.aq-logo{width:42px;height:42px;border-radius:var(--aq-radius-card);background:#0e2a3d;border:1px solid var(--aq-border);
+.aq-logo{width:42px;height:42px;border-radius:var(--aq-radius-card);background:var(--aq-surface-3);border:1px solid var(--aq-border);
   color:var(--aq-brand);display:flex;align-items:center;justify-content:center;font-size:1.35rem;flex:none}
 .aq-title{font-size:var(--aq-fs-title);font-weight:700;color:var(--aq-text-strong);line-height:1.2}
 .aq-sub{font-size:.82rem;color:var(--aq-text-muted)}
@@ -297,7 +298,7 @@ DIRECTION_A = """
 /* ---------- Direção A · Sala de controle (reformulação visual de 10/11) ---------- */
 .aq-title,.aq-section,.aq-card-title,.aq-risk-level,[data-testid="stHeading"] h3{font-family:var(--aq-font-display)}
 .aq-title{font-size:1.65rem;font-weight:800;letter-spacing:-.01em}
-.aq-logo{width:44px;height:44px;border:0;background:linear-gradient(140deg,var(--aq-brand),#1477a8);color:var(--aq-on-brand)}
+.aq-logo{width:44px;height:44px;border:0;background:linear-gradient(140deg,var(--aq-brand),var(--aq-accent-teal));color:var(--aq-on-brand)}
 .aq-logo svg{width:24px;height:24px}
 .aq-pill{padding:7px 14px;font-size:.8125rem}
 .aq-section{letter-spacing:.1em}
@@ -317,7 +318,7 @@ DIRECTION_A = """
 .stButton button[kind="primary"]:hover{background:var(--aq-brand-soft);border-color:var(--aq-brand-soft)}
 [class*="st-key-aq-card"]{padding:18px 20px!important}
 .st-key-schematic-map,.st-key-delta-map,.st-key-sensor-map{border:1px solid var(--aq-border-subtle);border-radius:14px;
-  overflow:hidden;background:radial-gradient(120% 90% at 30% 20%,#0f2a3d,var(--aq-map) 70%)}
+  overflow:hidden;background:radial-gradient(120% 90% at 30% 20%,#17222c,var(--aq-map) 70%)}
 /* Botões do topo (Opções técnicas, Como ler, Glossário) abrem um painel flutuante por cima do conteúdo. */
 [data-testid="stPopover"] button{background:var(--aq-surface);border:1px solid var(--aq-border);color:var(--aq-text);
   border-radius:var(--aq-radius-control);min-height:2.6rem}
@@ -383,7 +384,7 @@ CSS = ("<style>\n" + FONT_IMPORT + _root() + RULES + _badge_rules() + DIRECTION_
 # Logotipo do menu lateral (st.logo): gota da marca e nome; SVG como <img>, então só fontes do sistema.
 LOGO_SVG = ('<svg xmlns="http://www.w3.org/2000/svg" width="176" height="36" viewBox="0 0 176 36">'
             '<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="' + TOKENS["brand"]
-            + '"/><stop offset="1" stop-color="#1477a8"/></linearGradient></defs>'
+            + '"/><stop offset="1" stop-color="#2fb9a0"/></linearGradient></defs>'
             '<rect x="1" y="1" width="34" height="34" rx="10" fill="url(#g)"/>'
             '<path d="M18 7c4.2 5 7.2 8.9 7.2 12.6a7.2 7.2 0 0 1-14.4 0C10.8 15.9 13.8 12 18 7z" fill="none" stroke="'
             + TOKENS["on-brand"] + '" stroke-width="2.4" stroke-linejoin="round"/>'
@@ -600,3 +601,12 @@ def table(rows, *, precision: int = 2, height: int | None = None, key: str | Non
         if bools:
             styler = styler.format({name: (lambda value: "sim" if value else "não") for name in bools})
         st.table(styler, hide_index=True)
+
+DIRECTION_A_WARM = """
+.aq-section span{color:var(--aq-text-muted)}
+.aq-section{color:var(--aq-accent-warm)}
+.aq-kicker{color:var(--aq-accent-warm)}
+.aq-title{color:var(--aq-text-strong)}
+[data-testid="stSidebarNavLink"][aria-current="page"]{box-shadow:inset 3px 0 0 var(--aq-accent-warm)}
+"""
+CSS = CSS.replace("\n</style>", DIRECTION_A_WARM + "\n</style>")
