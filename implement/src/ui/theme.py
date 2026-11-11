@@ -554,6 +554,25 @@ def risk_strip(cells: list[tuple[str, str, str, bool]]) -> str:
     return f'<div class="aq-strip" role="list">{body}</div>'
 
 
+def risk_strip_box(cells: list[tuple[str, str, str, bool]], total: int) -> str:
+    """Faixa curta (últimas amostras) com rótulo, dentro da caixa do histórico."""
+    shown = len(cells)
+    label = f"Últimas {shown} amostra{'s' if shown != 1 else ''}" + (f" de {total}" if total > shown else "")
+    return f'<div class="aq-strip-box"><span class="aq-strip-label">{escape(label)}</span>{risk_strip(cells)}</div>'
+
+
+def risk_history(rows: list[dict]) -> str:
+    """Detalhe de cada quadradinho, da mais recente para a mais antiga.
+
+    rows: {"kind" ok/warn/alert/neutral, "sample", "instant", "label", "detail", "current"}."""
+    items = "".join(
+        f'<li class="{"current" if row["current"] else ""}"><span class="aq-strip-chip {escape(row["kind"])}">'
+        f'{escape(str(row["sample"]))}</span><div><b>{escape(row["label"])}</b>'
+        f'{"<em>na tela</em>" if row["current"] else ""}<small>{escape(row["instant"])}</small>'
+        f'<span>{escape(row["detail"])}</span></div></li>' for row in rows)
+    return f'<ol class="aq-history" aria-label="Histórico das avaliações">{items}</ol>'
+
+
 def nav_status(kind: str, text: str, detail: str = "") -> str:
     """Rodapé do menu lateral: selo do estado da reprodução (classes de `.aq-pill`) e uma linha curta."""
     small = f"<small>{escape(detail)}</small>" if detail else ""
@@ -758,3 +777,31 @@ def field_phone(online: bool, opened: int, url: str) -> str:
     count = f"{opened} chamado{'s' if opened != 1 else ''} em aberto"
     where = f"<code>{escape(url)}</code>" if online else ""
     return f'<div class="aq-phone">{_PHONE_ICON}<b>Celular da equipe</b>{pill}<span>{count}</span>{where}</div>'
+
+
+RISK_HISTORY = """
+/* Faixa de amostras numa caixa (5 últimas) e histórico detalhado no popover. */
+.st-key-aq-risk-history{background:var(--aq-surface);border:1px solid var(--aq-border-subtle);
+  border-radius:var(--aq-radius-card);padding:8px 10px 8px 14px;margin-top:4px}
+.st-key-aq-risk-history [data-testid="stPopover"] button{min-height:34px;font-size:.84rem;white-space:nowrap}
+.aq-strip-box{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.aq-strip-box .aq-strip{margin:0}
+.aq-strip-label{font-size:var(--aq-fs-label);color:var(--aq-text-muted);white-space:nowrap}
+.aq-history{list-style:none;margin:0;padding:0;display:grid;gap:2px;max-height:420px;overflow-y:auto;min-width:min(420px,80vw)}
+.aq-history li{display:grid;grid-template-columns:44px minmax(0,1fr);gap:12px;align-items:start;padding:8px 6px;
+  border-radius:8px}
+.aq-history li.current{background:var(--aq-surface-2)}
+.aq-history b{color:var(--aq-text-strong);font-weight:650;margin-right:8px}
+.aq-history em{font-style:normal;font-size:var(--aq-fs-badge);color:var(--aq-accent-warm);text-transform:uppercase;
+  letter-spacing:.08em}
+.aq-history small{display:block;color:var(--aq-text-muted);font-size:var(--aq-fs-label)}
+.aq-history span:not(.aq-strip-chip){display:block;color:var(--aq-text-2);font-size:.86rem}
+.aq-strip-chip{display:flex;align-items:center;justify-content:center;height:26px;border-radius:6px;
+  font:700 var(--aq-fs-badge) var(--aq-font-mono);color:var(--aq-on-brand);background:var(--aq-neutral)}
+.aq-strip-chip.ok{background:var(--aq-ok)}
+.aq-strip-chip.warn{background:var(--aq-warn)}
+.aq-strip-chip.alert{background:var(--aq-alert)}
+.aq-strip-chip.warn::after{content:"!";margin-left:1px}
+.aq-strip-chip.alert::after{content:"!!";margin-left:1px}
+"""
+CSS = CSS.replace("\n</style>", RISK_HISTORY + "\n</style>")

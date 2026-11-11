@@ -194,7 +194,8 @@ class NetworkQueryService:
         return self.database.query(f"""jsonb_build_object(
           'current',(SELECT to_jsonb(a) FROM aq_operational.risk_assessments a WHERE {scope} ORDER BY sample_index DESC LIMIT 1),
           'history',(SELECT coalesce(jsonb_agg(h ORDER BY h.sample_index),'[]'::jsonb) FROM (
-            SELECT sample_index,simulated_at,level,assessed_at,payload->>'level_label' AS level_label
+            SELECT sample_index,simulated_at,level,assessed_at,payload->>'level_label' AS level_label,
+              payload->'pressure_point'->>'node_id' AS node_id,(payload->'pressure_point'->>'drop_mca')::float AS drop_mca
             FROM aq_operational.risk_assessments WHERE {scope} ORDER BY sample_index DESC LIMIT {history}) h))""")
 
     def datasets(self, replay_id: str) -> list[str]:

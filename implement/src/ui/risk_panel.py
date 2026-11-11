@@ -78,6 +78,27 @@ def shown_assessment(overview: dict | None) -> int | None:
     return -1 if current is None else current["sample_index"]
 
 
+STRIP_SHOWN = 5  # quadradinhos visíveis; o resto fica em "Ver histórico"
+
+
+def _history_rows(history: list[dict], current_sample: int) -> list[dict]:
+    """Linhas do histórico, da mais recente para a mais antiga, só com o que foi gravado em cada avaliação."""
+    rows = []
+    for item in reversed(history):
+        drop = item.get("drop_mca")
+        if item["level"] == "indisponivel" or drop is None:
+            detail = "Sem média para comparar (a comparação exige ao menos 2 amostras)."
+        elif drop <= 0:
+            detail = f"Nenhuma queda abaixo da média · ponto {item.get('node_id') or '—'}"
+        else:
+            detail = f"Maior queda: {theme.number(truncated(drop), 2)} mca no nó {item.get('node_id') or '—'}"
+        rows.append({"kind": _style(item["level"]), "sample": item["sample_index"],
+                     "instant": f"Amostra {item['sample_index']} · {theme.instant(item['simulated_at'])} simulado",
+                     "label": item.get("level_label") or item["level"], "detail": detail,
+                     "current": item["sample_index"] == current_sample})
+    return rows
+
+
 def render_band(overview: dict | None, shown_sample: int):
     """Faixa do nível gravado e faixa de histórico (topo da Tela 1); `overview` None degrada só o painel."""
     if overview is None:
@@ -110,8 +131,17 @@ def render_band(overview: dict | None, shown_sample: int):
         cells = [(_style(item["level"]), str(item["sample_index"]),
                   f"Amostra {item['sample_index']} · {theme.instant(item['simulated_at'])} · {item.get('level_label') or item['level']}",
                   item["sample_index"] == current["sample_index"]) for item in history]
-        st.markdown(theme.risk_strip(cells), unsafe_allow_html=True)
-        st.caption(f"Últimas {len(history)} amostras · verde monitorar · âmbar atenção · vermelho acionar · cinza indisponível.")
+        with st.container(key="aq-risk-history", horizontal=True, vertical_alignment="center", gap="small"):
+            st.markdown(theme.risk_strip_box(cells[-STRIP_SHOWN:], len(history)), unsafe_allow_html=True,
+                        width="stretch")
+            with st.popover(f"Ver histórico ({len(history)})", icon=":material/history:", key="risk-history"):
+                st.markdown(f"**Histórico das avaliações** · últimas {len(history)} amostras")
+                st.markdown(theme.risk_history(_history_rows(history, current["sample_index"])),
+                            unsafe_allow_html=True)
+                st.caption("Cada quadradinho é uma hora simulada. Queda = média das amostras liberadas até ali menos "
+                           "a pressão naquela hora, no ponto de maior queda.")
+        st.caption("Verde monitorar · âmbar atenção (!) · vermelho acionar (!!) · cinza indisponível · contorno = "
+                   "amostra na tela.")
 
 
 def operational(overview: dict | None) -> tuple[str, list[str]]:

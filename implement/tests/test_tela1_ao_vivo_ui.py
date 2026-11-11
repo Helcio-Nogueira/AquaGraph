@@ -17,6 +17,7 @@ import uuid
 
 from unittest.mock import Mock
 
+from src.services.risk_monitor import truncated
 from src.ui import theme
 from src.ui.live_monitor import (default_replay, is_stale, poll_decision, shown_view, status_pill, stopped_text,
                                  timing_text)
@@ -340,7 +341,14 @@ class LiveScreenTests(unittest.TestCase):
         self.assertIn("Prioridade preventiva · 12 meses (lista separada, não soma ao nível)", text)
         self.assertIn(current["payload"]["priorities_f07"]["items"][0]["pipe_id"], text)
         self.assertEqual(text.count('class="aq-strip"'), 1)
-        self.assertEqual(text.count("title=\"Amostra "), 6)
+        self.assertEqual(text.count("title=\"Amostra "), 5)  # faixa curta: só as 5 últimas
+        self.assertIn("Últimas 5 amostras de 6", text)
+        history = text[text.index('class="aq-history"'):]  # "Ver histórico": as 6, com queda e nó gravados
+        self.assertEqual(history.count("<li"), 6)
+        self.assertIn("na tela", history)
+        self.assertIn(f"Maior queda: {theme.number(truncated(current['payload']['pressure_point']['drop_mca']), 2)} mca "
+                      f"no nó {current['payload']['pressure_point']['node_id']}", history)
+        self.assertIn("Sem média para comparar", history)  # amostra 0
         self.assertTrue(any("não modelo treinado" in c.value for c in app.caption))
         self.assertTrue(any("sintéticos" in c.value for c in app.caption))
         self.assertTrue(any("Limitações e método" in e.label for e in app.expander))
