@@ -21,6 +21,7 @@ STEP_LABEL = {"enviado": "Enviado ao celular", "recebido": "Recebido pela equipe
 OPEN = ("enviado", "recebido", "a_caminho", "no_local")
 LOCK_TIMEOUT_S = 5.0
 VIEW = 1000  # lado do quadro do mapa enviado ao celular (coordenadas normalizadas)
+IO_RETRIES, IO_PAUSE_S = 15, 0.03  # Windows: arquivo aberto por um leitor recusa a troca por um instante
 
 
 class DispatchError(ValueError):
@@ -67,19 +68,35 @@ def _locked(path: Path):
 
 
 def _read(path: Path) -> dict:
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (FileNotFoundError, json.JSONDecodeError):
-        return _empty()
+    for attempt in range(IO_RETRIES):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            break
+        except (FileNotFoundError, json.JSONDecodeError, UnicodeDecodeError):
+            return _empty()
+        except PermissionError:  # troca atômica em andamento (Windows)
+            if attempt == IO_RETRIES - 1:
+                raise
+            time.sleep(IO_PAUSE_S)
     return data if isinstance(data, dict) and isinstance(data.get("chamados"), list) else _empty()
 
 
 def _write(path: Path, data: dict) -> None:
     data["versao"] = int(data.get("versao") or 0) + 1
     handle, temp = tempfile.mkstemp(dir=path.parent, prefix=".chamados-", suffix=".tmp")
-    with os.fdopen(handle, "w", encoding="utf-8") as stream:
-        json.dump(data, stream, ensure_ascii=False)
-    os.replace(temp, path)
+    try:
+        with os.fdopen(handle, "w", encoding="utf-8") as stream:
+            json.dump(data, stream, ensure_ascii=False)
+        for attempt in range(IO_RETRIES):
+            try:
+                os.replace(temp, path)
+                return
+            except PermissionError:  # leitor com o arquivo aberto (Windows): espera e tenta de novo
+                if attempt == IO_RETRIES - 1:
+                    raise
+                time.sleep(IO_PAUSE_S)
+    finally:
+        Path(temp).unlink(missing_ok=True)  # depois da troca não existe mais; em falha não fica sobra
 
 
 def state(path: Path | None = None) -> dict:

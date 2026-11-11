@@ -172,13 +172,13 @@ main{padding:16px;max-width:560px;margin:0 auto}
   <div class="conn" id="conn" role="status"><i></i><span>Conectado</span></div>
 </header>
 
-<button class="active-bar" id="active-bar" hidden aria-live="polite">
+<button class="active-bar" id="active-bar" hidden>
   <span class="pulse" aria-hidden="true"></span>
   <span class="what"><div class="label">Chamado ativo<span class="more" id="ab-more" hidden></span></div><div id="ab-text"></div></span>
   <span class="since" id="ab-since"></span>
 </button>
 
-<div class="heads-up" id="heads-up" role="alert" aria-live="assertive">
+<div class="heads-up" id="heads-up" role="alert" aria-live="assertive" inert>
   <div class="logo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="#06202a"><path d="M12 2.5c-.3 0-.6.1-.8.4C9.1 5.6 5 10.9 5 14.6 5 18.7 8.1 22 12 22s7-3.3 7-7.4c0-3.7-4.1-9-6.2-11.7-.2-.3-.5-.4-.8-.4z"/></svg></div>
   <div class="body">
     <div class="meta"><span>AquaGraph · central</span><span>agora</span></div>
@@ -221,7 +221,8 @@ const ICON = {
 };
 
 let calls = [], network = null, lastSignature = "", focusId = null, seen = null, failures = 0;
-let zoomed = true, confirmUntil = 0, sound = false, audio = null, headsUpTimer = 0, busy = false;
+let zoomed = true, confirm = {id: null, until: 0}, sound = false, audio = null, headsUpTimer = 0, busy = false;
+let polling = false, lastVersion = -1;
 
 const $ = (id) => document.getElementById(id);
 function el(tag, cls, text) {
@@ -282,12 +283,13 @@ function showHeadsUp(call) {
   const repeated = call.titulo.toLowerCase().includes(call.local.toLowerCase());
   $("hu-text").textContent = repeated ? `${call.titulo} · ${call.rotulo}` : `${call.titulo} · ${call.local}`;
   $("heads-up").classList.add("show");
+  $("heads-up").inert = false;
   if (navigator.vibrate) navigator.vibrate([220, 120, 220]);
   beep();
   clearTimeout(headsUpTimer);
   headsUpTimer = setTimeout(hideHeadsUp, 7000);
 }
-function hideHeadsUp() { $("heads-up").classList.remove("show"); }
+function hideHeadsUp() { $("heads-up").classList.remove("show"); $("heads-up").inert = true; }
 $("hu-later").addEventListener("click", hideHeadsUp);
 $("hu-open").addEventListener("click", () => {
   const id = $("hu-id").textContent;
@@ -416,12 +418,12 @@ function detail(call) {
   if (NEXT[call.status]) {
     const [status, label] = NEXT[call.status];
     const cta = el("div", "cta");
-    const confirming = status === "concluido" && Date.now() < confirmUntil;
+    const confirming = status === "concluido" && confirm.id === call.id && Date.now() < confirm.until;
     const button = el("button", confirming ? "confirm" : "", confirming ? "Toque de novo para concluir" : label);
     button.disabled = busy;
     button.addEventListener("click", () => {
-      if (status === "concluido" && Date.now() >= confirmUntil) { confirmUntil = Date.now() + 3500; render(); setTimeout(render, 3600); return; }
-      confirmUntil = 0; step(call.id, status);
+      if (status === "concluido" && !confirming) { confirm = {id: call.id, until: Date.now() + 3500}; render(); setTimeout(render, 3600); return; }
+      confirm = {id: null, until: 0}; step(call.id, status);
     });
     cta.appendChild(button);
     cta.appendChild(el("div", "hint", call.status === "enviado" ? "A central vê a confirmação na hora." :
@@ -504,12 +506,18 @@ async function step(id, status) {
 }
 
 async function poll() {
+  if (polling) return;  // uma consulta por vez: resposta lenta não sobrescreve a mais nova
+  polling = true;
   try {
     const wantNetwork = !network;
     const response = await fetch("/api/estado" + (wantNetwork ? "?rede=1" : ""), {cache: "no-store"});
     if (!response.ok) throw new Error(String(response.status));
     const payload = await response.json();
     connected(true);
+    // Fora de ordem (resposta atrasada, ex.: consulta iniciada antes de uma etapa): ignora. Queda grande =
+    // arquivo de chamados recriado; aceita.
+    if (payload.versao < lastVersion && lastVersion - payload.versao <= 3) return;
+    lastVersion = payload.versao;
     if (wantNetwork && payload.rede) network = payload.rede;
     const signature = JSON.stringify(payload.chamados);
     const changed = signature !== lastSignature || (wantNetwork && network);
@@ -526,6 +534,8 @@ async function poll() {
     if (changed || fresh.length) render();
   } catch (error) {
     connected(false);
+  } finally {
+    polling = false;
   }
 }
 

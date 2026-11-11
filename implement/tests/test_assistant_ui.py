@@ -114,6 +114,18 @@ def _harness():
     assistant_panel.render(section, root)
 
 
+def _late_snapshot_harness():
+    """Como a primeira carga real: a página só põe o snapshot na sessão durante a execução."""
+    import streamlit as st
+    from src.ui import assistant_panel
+    section = st.session_state.setdefault("fx_section", "centro")
+    root = assistant_panel.slot(section)
+    if "fx_late_snapshot" in st.session_state:
+        st.session_state["monitoring_snapshot"] = st.session_state.pop("fx_late_snapshot")
+    st.markdown("Conteúdo da seção " + section)
+    assistant_panel.render(section, root)
+
+
 def _busy_harness():
     import streamlit as st
     from src.ui import live_monitor
@@ -252,6 +264,21 @@ class PanelTests(HarnessTests):
         app.session_state[assistant_panel.OPENED_AT_KEY] -= assistant_panel.CLOSE_GUARD_S
         self.toggle(app).click().run()  # depois do intervalo, o botão do canto fecha normalmente
         self.assertFalse(self.is_open(app))
+
+    def test_aberto_antes_da_primeira_amostra_resume_a_amostra_exibida(self):
+        from streamlit.testing.v1 import AppTest
+        app = AppTest.from_function(_late_snapshot_harness, default_timeout=30)
+        app.session_state["assistant_open"] = True  # clique durante a primeira carga, antes do snapshot
+        app.session_state["fx_late_snapshot"] = snapshot(37)
+        app.session_state["monitoring_context"] = (REPLAY, DATASET)
+        app.run()
+        self.clean(app)
+        messages = app.session_state["assistant_messages"]
+        self.assertEqual(len(messages), 1)  # só o briefing, sem mensagem proativa à parte
+        service = app.session_state[assistant_panel.SERVICE_KEY]
+        notes, context = service.briefings[0]
+        self.assertEqual(context["amostra"], 37)
+        self.assertEqual([note["id"] for note in notes], [f"{REPLAY}:37:nivel:247"])
 
     def test_painel_aberto_recebe_mensagem_proativa_e_recuo_no_css(self):
         app = self.opened()

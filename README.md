@@ -166,7 +166,22 @@ mesma, `tools/replay_db.py control <id> resume` e depois
 `tools/replay_db.py serve --replay-id <id> --avaliar-riscos` (o lançador imprime os dois).
 Opções do lançador: `--segundos-por-hora 60`, `--sem-avaliacao` e `--replay-id <id novo>`.
 
-### 4.2 Histórico: estado verificado de 2026-11-07 a 2026-11-09
+### 4.2 Celular da equipe de campo (terceiro terminal, opcional)
+
+Em `implement`, com o celular no mesmo Wi-Fi do computador:
+
+```powershell
+..\.venv\Scripts\python.exe -B tools/demo_celular.py          # imprime http://<IP-do-computador>:8765/
+```
+
+Na primeira vez, o Windows pode perguntar se o Python pode receber conexões: permita em
+"Redes privadas". Em **Envio de equipes**, o popover "Abrir no celular" mostra o QR code. Cada
+destino tem **Enviar equipe**: o celular mostra o aviso "Chamado ativo" no topo, que depois fica
+fixo, com o mapa do destino e as etapas (recebido, a caminho, no local, concluído). Cada etapa
+volta ao cartão da central em até 3 s. `--limpar` apaga os chamados da demonstração. Dados
+sintéticos; a página não tem login (DEC-033).
+
+### 4.3 Histórico: estado verificado de 2026-11-07 a 2026-11-09
 
 Registro anterior, mantido como histórico. O estado vigente está acima.
 

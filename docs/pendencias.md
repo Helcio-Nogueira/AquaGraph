@@ -45,6 +45,7 @@ Este registro mapeia formalmente todas as incertezas, decisões dependentes de a
 | **PND-027** | Persistência do estado “lida” das notificações por operador | **Médio:** hoje a leitura vale só na sessão do navegador; outro operador ou nova sessão vê tudo como não lido | Helcio Nogueira / Equipe Técnica | Definir identidade do operador, tabela/função de gravação e retenção; a interface atual tem papel leitor e não grava no banco | **Aberta — leitura só na sessão** |
 | **PND-028** | Privacidade, termos de uso e retenção de dados do provedor de LLM em nuvem | **Alto:** com dados reais, contexto e notas de campo sairiam da concessionária (spec F09 §7) | Helcio Nogueira | Aprovação de segurança/concessionária, análise dos termos e da retenção do provedor ou retorno ao LLM local (DEC-010); até lá, só dados sintéticos | **Aberta — bloqueia dados reais no modo IA** |
 | **PND-029** | Homologação do modelo com tool calling (Groq `openai/gpt-oss-120b`; Nemotron no Ollama) | **Médio:** qualidade, aderência às regras e latência não foram medidas em bateria | Equipe Técnica / Helcio | Bateria de perguntas reais do operador com metas de acerto de ferramenta, recusa (CA-012), injeção (CA-013) e latência; instalar o Ollama só com autorização | **Aberta — só uma chamada real curta registrada** |
+| **PND-030** | Demonstração mobile da equipe de campo (DEC-033) | **Médio:** cria estado de chamado fora do PostgreSQL e expõe uma página sem autenticação na rede local | Helcio Nogueira | Ratificar o fluxo (enviar, etapas, cancelar), o armazenamento em arquivo local e a exposição só na rede local; decidir se chamados vão para o banco e se haverá identificação de equipe/operador | **Aberta — DEC-033 provisória; só demonstração** |
 
 ---
 
@@ -162,6 +163,12 @@ encerra PND-011 para uso operacional**. Evidência em
 - **Origem:** pedidos P3/P4 do PO em 10/11/2026. DEC-029 provisória, branch `feature/tela1-ao-vivo`, integrada em `feature/ui-explicacoes-visual`.
 - **Implementado:** migração 005 e `risk_monitor`: o serviço grava uma avaliação por amostra liberada, com nível Monitorar (< 10 mca), Atenção do operador (10 a 20 mca) ou Acionar equipe técnica (≥ 20 mca) sobre a maior queda de pressão em relação à média das amostras liberadas; Top 5 F07 e Top 5 RF em listas separadas; limitações no payload. Na série Net3 completa: 1 indisponível, 90 monitorar, 73 atenção e 5 acionar equipe. A série não tem vazamento injetado: os níveis refletem demanda e bombas.
 - **Decisão do PO:** confirmar ou trocar a métrica e os limiares, o conteúdo gravado e o significado de "Acionar equipe técnica" (hoje, só recomendação na tela; nenhuma notificação). Os limiares não foram calibrados; isso e o detector F10 continuam pendentes.
+
+### PND-030: Demonstração mobile da equipe de campo (DEC-033) — aberta em 2026-11-11
+
+- **Origem:** pedido do usuário de 11/11/2026. DEC-033 provisória, branch `feature/mobile-equipes`.
+- **Implementado:** `src/services/field_dispatch.py` (chamados em arquivo local), `src/mobile/server.py` e `campo.html` (celular), `src/ui/field_panel.py` (botão, etapa e QR code na seção 3) e `tools/demo_celular.py`. Testes: `tests/test_campo_mobile.py` (arquivo, servidor HTTP e faixa) e `test_secoes_app` (clique em “Enviar equipe” com PostgreSQL).
+- **Decisão do PO:** manter em arquivo ou levar ao banco; identidade da equipe e do operador; autenticação antes de qualquer uso fora de demonstração.
 
 ### PND-026 a PND-029: Assistente F09 com provedor em nuvem (DEC-032) — abertas em 2026-11-10
 

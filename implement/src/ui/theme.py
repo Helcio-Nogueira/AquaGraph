@@ -749,7 +749,7 @@ def field_chip(call: dict | None) -> str:
 
 def field_phone(online: bool, opened: int, url: str) -> str:
     """Linha do celular da equipe: servidor ligado, chamados abertos e endereço na rede local."""
-    pill = ('<span class="aq-pill live"><i></i>Celular conectado</span>' if online else
+    pill = ('<span class="aq-pill live"><i></i>Servidor do celular ligado</span>' if online else
             '<span class="aq-pill paused"><i></i>Servidor do celular desligado</span>')
     count = f"{opened} chamado{'s' if opened != 1 else ''} em aberto"
     where = f"<code>{escape(url)}</code>" if online else ""

@@ -146,6 +146,13 @@ def _updates(service, section: str, data, fresh: list[dict]):
         # O briefing (chamada à IA) é feito dentro do painel, já desenhado, com indicador de espera.
         st.session_state[BRIEF_PENDING_KEY] = (notes, context)
         briefed.add(key)
+    elif not just_opened and st.session_state.get(BRIEF_PENDING_KEY) is not None:
+        # Briefing ainda não feito (aberto antes da página): passa a cobrir a amostra recém-exibida, com as
+        # notificações que a abertura já cobria mais as que chegaram com ela.
+        covered = st.session_state[BRIEF_PENDING_KEY][0]
+        ids = {note["id"] for note in covered}
+        st.session_state[BRIEF_PENDING_KEY] = (covered + [note for note in notes if note["id"] not in ids], context)
+        briefed.add(key)
     elif fresh and not just_opened:
         watched = sorted({note["alvo"] for note in fresh if assistant_data.watched(note)})
         _say(help_texts.assistant_proactive(context.get("amostra"), context.get("instante") or "—", fresh, watched))
@@ -346,6 +353,8 @@ def render(section: str, root=None):
     """
     try:
         if isinstance(root, dict):
+            if root["early"] is None:  # `slot` falhou (já registrado): não redesenhar o que ele deixou
+                return
             with root["root"]:
                 _render(section, root["early"])
         elif root is None:

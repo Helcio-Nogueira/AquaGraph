@@ -38,6 +38,7 @@ def lan_address() -> str:
 
 class Handler(BaseHTTPRequestHandler):
     server_version = "AquaGraphCampo/1"
+    timeout = 5  # cliente lento na rede local não prende a thread
 
     def log_message(self, format, *args):  # noqa: A002 — só erros no console
         if len(args) > 1 and str(args[1])[:1] in ("4", "5"):
@@ -60,7 +61,11 @@ class Handler(BaseHTTPRequestHandler):
         if url.path in ("/", "/campo"):
             self._send(200, PAGE.read_bytes(), "text/html; charset=utf-8")
         elif url.path == "/api/estado":
-            data = field_dispatch.state()
+            try:
+                data = field_dispatch.state()
+            except OSError:
+                self._json(503, {"erro": "Arquivo de chamados ocupado"})
+                return
             payload = {"versao": data["versao"], "chamados": data["chamados"],
                        "agora": datetime.now(timezone.utc).isoformat(timespec="seconds")}
             if parse_qs(url.query).get("rede") == ["1"]:
@@ -78,7 +83,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             length = int(self.headers.get("Content-Length") or 0)
-            if length > MAX_BODY:
+            if length < 0 or length > MAX_BODY:
                 raise field_dispatch.DispatchError("Pedido grande demais")
             body = json.loads(self.rfile.read(length) or b"{}")
             status = body.get("status") if isinstance(body, dict) else None
@@ -88,8 +93,8 @@ class Handler(BaseHTTPRequestHandler):
         except (ValueError, field_dispatch.DispatchError) as error:
             self._json(409 if "não encontrado" not in str(error) else 404, {"erro": str(error)})
             return
-        except TimeoutError as error:
-            self._json(503, {"erro": str(error)})
+        except OSError:  # inclui TimeoutError da trava e PermissionError do Windows
+            self._json(503, {"erro": "Arquivo de chamados ocupado; tente de novo"})
             return
         self._json(200, {"chamado": call})
 

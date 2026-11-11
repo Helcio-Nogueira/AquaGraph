@@ -52,7 +52,7 @@ def _planned_card(item: dict) -> str:
 def _render_lists(result: dict, sample: dict, network: dict):
     try:
         calls = field_dispatch.calls()
-    except OSError:
+    except (OSError, ValueError):
         calls = []
     field_panel.phone_box(calls)
     now = result["now"]

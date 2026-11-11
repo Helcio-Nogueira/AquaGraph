@@ -64,6 +64,31 @@ class StoreTests(unittest.TestCase):
         self.path.write_text("{quebrado", encoding="utf-8")
         self.assertEqual(field_dispatch.calls(self.path), [])
 
+    def test_troca_do_arquivo_recusada_pelo_windows_tenta_de_novo_sem_sobra(self):
+        real, calls = os.replace, []
+
+        def flaky(src, dst):
+            calls.append(src)
+            if len(calls) < 3:
+                raise PermissionError(5, "Acesso negado")  # leitor com o arquivo aberto
+            real(src, dst)
+
+        with patch.object(field_dispatch.os, "replace", flaky), patch.object(field_dispatch, "IO_PAUSE_S", 0):
+            field_dispatch.send(ORDER, None, self.path)
+        self.assertEqual(len(calls), 3)
+        self.assertEqual(field_dispatch.calls(self.path)[0]["id"], "CH-0001")
+        self.assertEqual(list(self.path.parent.glob(".chamados-*.tmp")), [])
+
+        def never(src, dst):
+            raise PermissionError(5, "Acesso negado")
+
+        with patch.object(field_dispatch.os, "replace", never), patch.object(field_dispatch, "IO_PAUSE_S", 0):
+            with self.assertRaises(PermissionError):
+                field_dispatch.advance("CH-0001", "recebido", self.path)
+        self.assertEqual(list(self.path.parent.glob(".chamados-*.tmp")), [])
+        self.path.write_bytes(bytes([0xFF, 0xFE]) + b" lixo")
+        self.assertEqual(field_dispatch.calls(self.path), [])  # bytes inválidos: estado vazio, sem exceção
+
     def test_quadro_do_mapa_normalizado_com_y_para_baixo(self):
         frame = field_dispatch.network_frame(LAYOUT, NODES)
         points = [p for pts in frame["trechos"].values() for p in pts] + [n["p"] for n in frame["nos"].values()]
@@ -126,6 +151,15 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(self.post("/api/chamados/CH-0001/etapa", {"status": "cancelado"})[0], 409)  # só a central
         self.assertEqual(self.post("/api/chamados/CH-0009/etapa", {"status": "recebido"})[0], 404)
         self.assertEqual(self.post("/api/outra", {})[0], 404)
+        request = Request(self.base + "/api/chamados/CH-0001/etapa", data=b"{}", method="POST",
+                          headers={"Content-Length": "-1"})
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=5)
+        self.assertEqual(caught.exception.code, 409)  # tamanho negativo recusado, sem ler até o fim da conexão
+        with patch.object(field_dispatch, "state", side_effect=PermissionError(5, "ocupado")):
+            with self.assertRaises(HTTPError) as caught:
+                urlopen(self.base + "/api/estado", timeout=5)
+        self.assertEqual(caught.exception.code, 503)
         self.assertEqual(json.loads(self.get("/saude")[2]), {"ok": True})
 
 
@@ -138,7 +172,7 @@ class ChipTests(unittest.TestCase):
         self.assertIn("Equipe a caminho", chip)
         self.assertIn("<b>CH-0003</b>", chip)
         self.assertIn("&lt;x&gt;", theme.field_chip({**call, "id": "<x>"}))
-        self.assertIn("Celular conectado", theme.field_phone(True, 1, "http://192.168.0.2:8765/"))
+        self.assertIn("Servidor do celular ligado", theme.field_phone(True, 1, "http://192.168.0.2:8765/"))
         self.assertIn("1 chamado em aberto", theme.field_phone(True, 1, "u"))
         self.assertIn("Servidor do celular desligado", theme.field_phone(False, 2, "u"))
         self.assertIn('[class*="st-key-aq-ordbar-f07-critica-"]', theme.CSS)
