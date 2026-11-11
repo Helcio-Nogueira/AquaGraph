@@ -131,19 +131,27 @@ def timing_text(status: dict) -> str:
     return text + ". A consulta não avança o relógio."
 
 
-def poll_decision(service, replay: str, view: dict, model_id: str | None) -> tuple[str, str]:
-    """Uma consulta do fragmento: ("reload", "") quando a página está desatualizada, senão ("show", texto)."""
+ASSISTANT_BUSY_KEY = "assistant_busy"  # F09: o assistente está respondendo
+DEFERRED_TEXT = "Amostra nova liberada: a página recarrega quando o assistente terminar de responder."
+
+
+def poll_decision(service, replay: str, view: dict, model_id: str | None, busy: bool = False) -> tuple[str, str]:
+    """Uma consulta do fragmento: ("reload", "") quando a página está desatualizada, senão ("show", texto).
+
+    Com o assistente respondendo (`busy`), a recarga é adiada para o próximo ciclo ("defer"): a recarga da
+    página inteira interromperia a resposta em andamento.
+    """
     status = read_status(service, replay, model_id)
     if status is None:
         return "show", "Acompanhamento ao vivo: banco temporariamente indisponível; nova tentativa em ~2 s."
     if is_stale(status, view):
-        return "reload", ""
+        return ("defer", DEFERRED_TEXT) if busy else ("reload", "")
     return "show", timing_text(status)
 
 
 @st.fragment(run_every=POLL_SECONDS)
 def _poll(service, replay: str, view: dict, model_id: str | None):
-    action, text = poll_decision(service, replay, view, model_id)
+    action, text = poll_decision(service, replay, view, model_id, bool(st.session_state.get(ASSISTANT_BUSY_KEY)))
     if action == "reload":
         st.session_state["live_reload"] = True
         st.rerun()  # página inteira: mapa, ficha, painel e cabeçalho no mesmo instante

@@ -30,13 +30,32 @@ def build(home):
     return st.navigation(list(pages.values()), position="sidebar")
 
 
-def open_home_at(pipe_id: str):
-    """"Ver no Centro Operacional": seleciona o trecho na Tela 1 (mapa, fechando consulta detalhada e Tela 2)."""
+def section_key(page) -> str:
+    """Chave da seção em execução (centro, sensores ou equipes); padrão: Centro Operacional."""
+    for key, known in _PAGES.items():
+        if known is page:
+            return key
+    path = getattr(page, "url_path", "") or HOME
+    return path if path in (HOME, SENSORS, DISPATCH) else HOME
+
+
+def focus_pipe(pipe_id: str, detail: bool = False):
+    """Seleciona o trecho na Tela 1 (mapa ou consulta detalhada), fechando a Tela 2; não troca de seção."""
     st.session_state["selected_pipe"] = pipe_id
     st.session_state["pipe_choice"] = pipe_id
-    st.session_state["detail_open"] = False
+    st.session_state["detail_open"] = detail
     st.session_state["screen"] = "monitoramento"
-    st.switch_page(_PAGES[HOME])
+
+
+def go(key: str):
+    """Abre a seção pelo menu (`st.switch_page`)."""
+    st.switch_page(_PAGES[key])
+
+
+def open_home_at(pipe_id: str):
+    """"Ver no Centro Operacional": seleciona o trecho na Tela 1 (mapa, fechando consulta detalhada e Tela 2)."""
+    focus_pipe(pipe_id)
+    go(HOME)
 
 
 def render_footer():
