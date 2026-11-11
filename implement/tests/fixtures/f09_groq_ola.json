@@ -1,0 +1,36 @@
+[
+ {
+  "status": 200,
+  "body": {
+   "object": "chat.completion",
+   "created": 1794360504,
+   "model": "openai/gpt-oss-120b",
+   "choices": [
+    {
+     "index": 0,
+     "message": {
+      "role": "assistant",
+      "content": "Olá! Vejo que a amostra 37 está em nível **Atenção do operador** (queda 14,32 mca) no nó 247, com trechos candidatos 121 e 123. Como posso ajudar?",
+      "reasoning": "We need to greet and maybe ask what to do."
+     },
+     "logprobs": null,
+     "finish_reason": "stop"
+    }
+   ],
+   "usage": {
+    "queue_time": 0.281479528,
+    "prompt_tokens": 1328,
+    "prompt_time": 0.063873734,
+    "completion_tokens": 70,
+    "completion_time": 0.147471982,
+    "total_tokens": 1398,
+    "total_time": 0.211345716,
+    "completion_tokens_details": {
+     "reasoning_tokens": 12
+    }
+   },
+   "usage_breakdown": null,
+   "service_tier": "on_demand"
+  }
+ }
+]

@@ -1,0 +1,79 @@
+[
+ {
+  "status": 200,
+  "body": {
+   "object": "chat.completion",
+   "created": 1794360499,
+   "model": "openai/gpt-oss-120b",
+   "choices": [
+    {
+     "index": 0,
+     "message": {
+      "role": "assistant",
+      "reasoning": "We need to select trecho 121. Use selecionar_trecho.",
+      "tool_calls": [
+       {
+        "id": "fc_1016c952-a274-404f-a7b7-b007911e2870",
+        "type": "function",
+        "function": {
+         "name": "selecionar_trecho",
+         "arguments": "{\"pipe_id\":\"121\"}"
+        }
+       }
+      ]
+     },
+     "logprobs": null,
+     "finish_reason": "tool_calls"
+    }
+   ],
+   "usage": {
+    "queue_time": 0.308775212,
+    "prompt_tokens": 1335,
+    "prompt_time": 0.070547684,
+    "completion_tokens": 48,
+    "completion_time": 0.100451353,
+    "total_tokens": 1383,
+    "total_time": 0.170999037,
+    "completion_tokens_details": {
+     "reasoning_tokens": 15
+    }
+   },
+   "usage_breakdown": null,
+   "service_tier": "on_demand"
+  }
+ },
+ {
+  "status": 200,
+  "body": {
+   "object": "chat.completion",
+   "created": 1794360501,
+   "model": "openai/gpt-oss-120b",
+   "choices": [
+    {
+     "index": 0,
+     "message": {
+      "role": "assistant",
+      "content": "Trecho 121 selecionado no mapa. Use a ferramenta de consulta ou avaliação para obter detalhes.",
+      "reasoning": "Now need respond."
+     },
+     "logprobs": null,
+     "finish_reason": "stop"
+    }
+   ],
+   "usage": {
+    "queue_time": 0.246428479,
+    "prompt_tokens": 1404,
+    "prompt_time": 0.062659427,
+    "completion_tokens": 34,
+    "completion_time": 0.071164438,
+    "total_tokens": 1438,
+    "total_time": 0.133823865,
+    "completion_tokens_details": {
+     "reasoning_tokens": 5
+    }
+   },
+   "usage_breakdown": null,
+   "service_tier": "on_demand"
+  }
+ }
+]
