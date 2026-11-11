@@ -335,7 +335,56 @@ DIRECTION_A = """
 @media (max-width:640px){[data-testid="stTable"] table{font-size:.7rem}[data-testid="stTable"] :is(th,td){padding:4px 5px!important}}
 """
 
-CSS = "<style>\n" + FONT_IMPORT + _root() + RULES + _badge_rules() + DIRECTION_A + "\n</style>"
+APP_SHELL = """
+/* ---------- Navegação de aplicativo (DEC-031): menu lateral com as seções e o estado da reprodução ---------- */
+[data-testid="stSidebar"]{background:var(--aq-surface);border-right:1px solid var(--aq-border-subtle)}
+[data-testid="stSidebarHeader"]{padding-bottom:4px}
+[data-testid="stSidebarLogo"]{height:2.25rem;max-width:100%}
+[data-testid="stSidebarNav"]{padding-top:4px}
+[data-testid="stSidebarNavLink"]{border-radius:var(--aq-radius-control);margin:2px 0;padding:8px 12px;
+  border-left:3px solid transparent}
+[data-testid="stSidebarNavLink"] span{color:var(--aq-text-2);font-weight:600}
+[data-testid="stSidebarNavLink"]:hover{background:var(--aq-surface-2)}
+[data-testid="stSidebarNavLink"][aria-current="page"]{background:var(--aq-brand-tint);border-left-color:var(--aq-brand)}
+[data-testid="stSidebarNavLink"][aria-current="page"] span{color:var(--aq-text-strong)}
+[data-testid="stSidebarUserContent"]{padding-top:8px}
+.aq-nav-status{border-top:1px solid var(--aq-border-subtle);padding-top:12px;display:flex;flex-direction:column;gap:6px}
+.aq-nav-status .aq-pill{align-self:flex-start;white-space:normal}
+.aq-nav-status small{color:var(--aq-text-muted);font-size:var(--aq-fs-label)}
+/* Seção 3: cartões de ordem (prioridade, local, motivo, ação). */
+.aq-order{background:var(--aq-surface);border:1px solid var(--aq-border-subtle);border-left:5px solid var(--aq-neutral);
+  border-radius:var(--aq-radius-card);padding:12px 16px;margin-bottom:8px}
+.aq-order.alert{border-left-color:var(--aq-alert);background:linear-gradient(100deg,var(--aq-alert-bg),var(--aq-surface) 60%)}
+.aq-order.warn{border-left-color:var(--aq-warn);background:linear-gradient(100deg,var(--aq-warn-tint),var(--aq-surface) 60%)}
+.aq-order-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.aq-order-head .aq-badge{margin:0}
+.aq-order-title{font-family:var(--aq-font-display);font-weight:700;color:var(--aq-text-strong)}
+.aq-order-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 16px;margin-top:8px;font-size:.85rem;
+  color:var(--aq-text-soft)}
+.aq-order-grid span{display:block;text-transform:uppercase;letter-spacing:.08em;font-size:var(--aq-fs-label);
+  color:var(--aq-text-muted)}
+.aq-order-note{margin-top:6px;font-size:var(--aq-fs-label);color:var(--aq-text-muted)}
+@media (max-width:900px){.aq-order-grid{grid-template-columns:1fr}}
+"""
+
+
+def _order_rules() -> str:
+    """Cartão preventivo da seção 3: borda esquerda na cor F07 da categoria (a mesma do mapa)."""
+    return "\n".join(f".aq-order.f07-{key}{{border-left-color:{color}}}" for key, color in F07.items())
+
+
+CSS = ("<style>\n" + FONT_IMPORT + _root() + RULES + _badge_rules() + DIRECTION_A + APP_SHELL + _order_rules()
+       + "\n</style>")
+
+# Logotipo do menu lateral (st.logo): gota da marca e nome; SVG como <img>, então só fontes do sistema.
+LOGO_SVG = ('<svg xmlns="http://www.w3.org/2000/svg" width="176" height="36" viewBox="0 0 176 36">'
+            '<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="' + TOKENS["brand"]
+            + '"/><stop offset="1" stop-color="#1477a8"/></linearGradient></defs>'
+            '<rect x="1" y="1" width="34" height="34" rx="10" fill="url(#g)"/>'
+            '<path d="M18 7c4.2 5 7.2 8.9 7.2 12.6a7.2 7.2 0 0 1-14.4 0C10.8 15.9 13.8 12 18 7z" fill="none" stroke="'
+            + TOKENS["on-brand"] + '" stroke-width="2.4" stroke-linejoin="round"/>'
+            '<text x="44" y="24.5" font-family="Arial, Helvetica, sans-serif" font-size="19" font-weight="700" fill="'
+            + TOKENS["text-strong"] + '">AquaGraph</text></svg>')
 
 RISK_BADGE = {"ok": "ok", "warn": "warn", "alert": "alert", "neutral": "out"}
 ALERT_KINDS = ("alert", "warn", "search", "info", "neutral")
@@ -497,6 +546,22 @@ def risk_strip(cells: list[tuple[str, str, str, bool]]) -> str:
     body = "".join(f'<span class="{escape(kind)}{" current" if current else ""}" title="{escape(title)}" '
                    f'aria-label="{escape(title)}">{escape(label)}</span>' for kind, label, title, current in cells)
     return f'<div class="aq-strip" role="list">{body}</div>'
+
+
+def nav_status(kind: str, text: str, detail: str = "") -> str:
+    """Rodapé do menu lateral: selo do estado da reprodução (classes de `.aq-pill`) e uma linha curta."""
+    small = f"<small>{escape(detail)}</small>" if detail else ""
+    return (f'<div class="aq-nav-status"><span class="aq-pill {escape(kind)}"><i></i>{escape(text)}</span>'
+            f'{small}</div>')
+
+
+def order_card(kind: str, badge: str, badge_kind: str, title: str, fields: list[tuple[str, str]], note: str = "") -> str:
+    """Cartão de ordem da seção 3. kind: alert/warn (agora) ou f07-<categoria> (planejado); fields: (rótulo, texto)."""
+    grid = "".join(f"<div><span>{escape(label)}</span>{escape(text)}</div>" for label, text in fields)
+    tail = f'<div class="aq-order-note">{escape(note)}</div>' if note else ""
+    return (f'<div class="aq-order {escape(kind)}"><div class="aq-order-head"><span class="aq-badge {escape(badge_kind)}">'
+            f'{escape(badge)}</span><span class="aq-order-title">{escape(title)}</span></div>'
+            f'<div class="aq-order-grid">{grid}</div>{tail}</div>')
 
 
 def card_head(kicker: str, title: str, subtitle: str) -> str:

@@ -35,7 +35,7 @@ def render(evaluations):
         columns[1].metric("Críticos ou altos", sum(item.categoria in ("critica", "alta") for item in evaluations),
                           help=help_texts.priority_metric("high"))
         columns[2].metric("Incerteza elevada", len(elevated), help=help_texts.priority_metric("elevated"))
-    only_elevated = st.toggle("Somente " + ELEVATED_BADGE.lower(), key="priority_only_elevated", persist_state="page",
+    only_elevated = st.toggle("Somente " + ELEVATED_BADGE.lower(), key="priority_only_elevated", persist_state="session",
                               help=help_texts.priority_metric("only_elevated"))
     help_texts.render_explainer(help_texts.PRIORITY_EXPLAINER_TOPIC, help_texts.priority_explainer())
     rows = []
@@ -52,7 +52,7 @@ def render(evaluations):
     helps = help_texts.priority_columns()
     theme.table(rows, precision=3, height=420, key="priority-table")
     ids = [item.trecho_id for item in evaluations]
-    choice = st.selectbox("Detalhar avaliação do trecho", ids, key="priority_choice", persist_state="page",
+    choice = st.selectbox("Detalhar avaliação do trecho", ids, key="priority_choice", persist_state="session",
                           help=help_texts.priority_metric("detail"))
     item = next(entry for entry in evaluations if entry.trecho_id == choice)
     left, right = st.columns([1.4, 1], gap="medium")

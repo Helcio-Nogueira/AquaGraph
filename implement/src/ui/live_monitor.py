@@ -80,8 +80,8 @@ def follow_toggle(replay: str, run: dict | None) -> bool:
     if st.session_state.get("live_follow_for") != replay:
         st.session_state[FOLLOW_KEY] = (run or {}).get("state") == "executando"
         st.session_state["live_follow_for"] = replay
-    # persist_state="page": o valor sobrevive à Tela 2 e à consulta detalhada (widget não desenhado).
-    return st.toggle("Acompanhar ao vivo", key=FOLLOW_KEY, persist_state="page", help=help_texts.follow(POLL_SECONDS))
+    # persist_state="session": o valor sobrevive à Tela 2, à consulta detalhada e à troca de seção (DEC-031).
+    return st.toggle("Acompanhar ao vivo", key=FOLLOW_KEY, persist_state="session", help=help_texts.follow(POLL_SECONDS))
 
 
 def status_pill(status: dict | None, follow: bool, stalled: bool = False) -> tuple[str, str]:
@@ -95,6 +95,19 @@ def status_pill(status: dict | None, follow: bool, stalled: bool = False) -> tup
         return ("stalled", "Ao vivo · sem atividade — serviço de reprodução parado?")
     seconds = status.get("seconds_per_hour")
     return ("live", f"Ao vivo · 1 h simulada a cada {seconds} s" if seconds else "Ao vivo")
+
+
+def sidebar_status(snapshot: dict | None, follow: bool) -> tuple[str, str]:
+    """Selo curto do rodapé do menu lateral: estado da reprodução e amostra exibida na sessão."""
+    sample = (snapshot or {}).get("sample")
+    if sample is None:
+        return ("paused", "Sem amostra exibida")
+    state = ((snapshot or {}).get("status") or {}).get("state")
+    shown = f"amostra {sample['sample_index']}"
+    if state == "executando":
+        return ("live", "Ao vivo · " + shown) if follow else ("paused", "Ao vivo desligado · " + shown)
+    label = STATE_LABEL.get(state, state or "indisponível")
+    return ("paused", label[:1].upper() + label[1:] + " · " + shown)
 
 
 def _seconds(value: float | None) -> str:

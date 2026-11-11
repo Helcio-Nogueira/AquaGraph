@@ -52,7 +52,7 @@ def render(snapshot, pipe_id, layout):
                       for i, row in enumerate(queue, 1)], precision=3, height=420, key="rf-inspection-queue")
         ids = [row["pipe_id"] for row in queue]
         default = {} if "rf_pipe_choice" in st.session_state else {"index": ids.index(pipe_id) if pipe_id in ids else 0}
-        choice = st.selectbox("Trecho da fila RF para inspecionar", ids, key="rf_pipe_choice", persist_state="page",
+        choice = st.selectbox("Trecho da fila RF para inspecionar", ids, key="rf_pipe_choice", persist_state="session",
                               **default)
         st.button("Inspecionar trecho da fila RF no mapa", key="rf-select", on_click=select_ranked_pipe, args=(choice,))
         st.caption(f"Trecho {pipe_id} · amostra {result['sample_index']} · modelo {result['model_id']} · "

@@ -277,3 +277,63 @@ def delta_map_figure(layout: dict, nodes: dict, delta_by_node: dict, selected_pi
             hovertemplate="Nó %{text}<br>ΔP %{customdata:+.2f} mca<extra></extra>", showlegend=False,
         ))
     return _layout(figure, height=520)
+
+
+def siting_map_figure(layout: dict, nodes: dict, points: list[dict], hypothesis_pipes: list | tuple = ()) -> go.Figure:
+    """Seção "Onde instalar sensores": melhores pontos (lilás, numerados) e trechos das hipóteses (dourado).
+
+    points: dicts com grandeza ("pressão" | "vazão"), elemento_id, posicao e hover já formatado (cobertura
+    calculada no serviço). Posições de desenho, sem CRS; sem clique (só leitura).
+    """
+    figure = go.Figure()
+    step = _step(layout)
+    if step is None:
+        return figure
+    events = set(hypothesis_pipes)
+    for ident, item in sorted(layout.items()):
+        event = ident in events
+        figure.add_trace(go.Scatter(
+            x=[p[0] for p in item["coordinates"]], y=[p[1] for p in item["coordinates"]], mode="lines", name=ident,
+            line={"color": SELECTED if event else PIPE_BASE, "width": 4 if event else 1.5},
+            hovertemplate=("Trecho " + ident + (" · vazamento hipotético" if event else "") + "<extra></extra>"),
+            showlegend=False))
+    for node_type, (label, symbol, size, color) in NODE_STYLE.items():
+        members = sorted(ident for ident, item in nodes.items() if item["node_type"] == node_type)
+        if members:
+            figure.add_trace(go.Scatter(
+                x=[nodes[i]["coordinates"][0] for i in members], y=[nodes[i]["coordinates"][1] for i in members],
+                mode="markers", name=label, marker={"symbol": symbol, "size": size, "color": color},
+                hoverinfo="skip", showlegend=True))
+    if events & set(layout):
+        figure.add_trace(go.Scatter(x=[None], y=[None], mode="lines", name="Trechos das hipóteses de vazamento",
+                                    line={"color": SELECTED, "width": 4}, hoverinfo="skip"))
+
+    def position(item: dict):
+        if item["grandeza"] == "pressão":
+            node = nodes.get(item["elemento_id"])
+            return node["coordinates"] if node else None
+        pipe = layout.get(item["elemento_id"])
+        return _midpoint(pipe["coordinates"]) if pipe else None
+
+    marked = [(item, position(item)) for item in points]
+    marked = [(item, point) for item, point in marked if point is not None]
+    if marked:
+        figure.add_trace(go.Scatter(
+            x=[p[0] for _, p in marked], y=[p[1] for _, p in marked], mode="markers+text",
+            name="Melhores pontos (● pressão · ◆ vazão)", text=[str(i["posicao"]) for i, _ in marked],
+            textposition=[SUGGESTION_TEXT_POSITIONS[n % len(SUGGESTION_TEXT_POSITIONS)] for n in range(len(marked))],
+            textfont={"color": SUGGESTION_COLOR, "size": 12}, hovertext=[i["hover"] for i, _ in marked],
+            hovertemplate="%{hovertext}<extra></extra>",
+            marker={"symbol": ["circle" if i["grandeza"] == "pressão" else "diamond" for i, _ in marked], "size": 14,
+                    "color": SUGGESTION_COLOR, "line": {"color": theme.MAP_BACKGROUND, "width": 1.5}}))
+    return _layout(figure, height=520)
+
+
+def dispatch_legend(search: bool, categories: list[str], elevated: bool) -> list[tuple[str, str, str]]:
+    """Legenda do mapa da seção "Envio de equipes" (as mesmas cores do desenho)."""
+    items = [(CANDIDATE, "Agora: área de busca (trechos e anel no nó)", "line")] if search else []
+    items += [(PRIORITY_COLORS[key], "Planejado F07 " + theme.F07_LABEL[key].lower(), "line")
+              for key in theme.F07_LABEL if key in categories]
+    if elevated:
+        items.append(("", "Tracejado: incerteza cadastral elevada", "dash"))
+    return items

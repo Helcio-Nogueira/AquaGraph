@@ -13,8 +13,8 @@ from src.services.attention_service import pressure_attention
 from src.services.network_query import NetworkQueryService, pipe_detail
 from src.services.priority_service import prioritize
 from src.services.risk_monitor import MODEL_ID as RISK_MODEL_ID
-from src.ui import (help_texts, live_monitor, maintenance_prioritizer, priority_experiment_panel, risk_panel,
-                    scenario_entry, theme, ui_state)
+from src.ui import (help_texts, live_monitor, maintenance_prioritizer, navigation, priority_experiment_panel,
+                    risk_panel, scenario_entry, theme, ui_state)
 from src.ui.schematic_map import legend_items, map_figure
 
 
@@ -307,7 +307,7 @@ def render_map(layout, nodes, selected, attention, evaluations, pipe_ids):
         # Nota curta: título e chave da camada F07 cabem numa linha (~720 px a 1440).
         st.markdown(theme.section("Mapa operacional", "Net3 · esquemático, sem fundo cartográfico"),
                     unsafe_allow_html=True, width="content")
-        priority_layer = st.toggle("Camada de prioridade preventiva (F07)", key="priority_layer", persist_state="page",
+        priority_layer = st.toggle("Camada de prioridade preventiva (F07)", key="priority_layer", persist_state="session",
                                    help=help_texts.PRIORITY_LAYER)
     searching = attention["status"] == "atencao"
     if layout:
@@ -322,18 +322,18 @@ def render_map(layout, nodes, selected, attention, evaluations, pipe_ids):
     st.caption(help_texts.MAP_HINT)
     st.session_state["pipe_choice"] = selected
     st.selectbox("Consulta alternativa por lista", pipe_ids, key="pipe_choice", on_change=select_from_list,
-                 persist_state="page")
+                 persist_state="session")
 
 
-def main():
+def centro_operacional():
+    """Seção 1 do menu: Tela 1 (monitoramento) e Tela 2 (simulação), como antes da navegação (DEC-031)."""
     st.set_page_config(page_title="AquaGraph | Centro Operacional", layout="wide")
-    st.markdown(theme.CSS, unsafe_allow_html=True)
     service = NetworkQueryService()
     # Cabeçalho reservado no topo e preenchido após a consulta do snapshot desta execução.
     header_slot = st.empty()
     restore_header(header_slot, "simulacao" if st.session_state.get("screen") == "simulacao" else "monitoramento")
     if st.session_state.get("screen") == "simulacao":
-        # Widgets da Tela 1 não são desenhados aqui; persist_state="page" conserva seus valores no retorno.
+        # Widgets da Tela 1 não são desenhados aqui; persist_state="session" conserva seus valores no retorno.
         render_header(header_slot, None, None, "simulacao")
         render_scenario(service)
         return
@@ -361,10 +361,10 @@ def main():
         preferred = live_monitor.default_replay(runs)
         default = {} if "replay_choice" in st.session_state else {
             "index": choices.index(preferred) if preferred in choices else None}
-        # persist_state="page": a escolha sobrevive à Tela 2 e à consulta detalhada (widget não desenhado);
+        # persist_state="session": a escolha sobrevive à Tela 2 e à consulta detalhada (widget não desenhado);
         # sem isso o navegador recriava o widget no padrão e a recarga ao vivo trocava a reprodução.
         replay = st.selectbox("Reprodução", choices, key="replay_choice", placeholder="Selecione uma reprodução",
-                              help=help_texts.REPLAY_CHOICE, persist_state="page", **default)
+                              help=help_texts.REPLAY_CHOICE, persist_state="session", **default)
         if replay is None:
             render_header(header_slot, None, None)
             st.info("Selecione uma reprodução disponível para abrir o monitoramento.")
@@ -375,7 +375,7 @@ def main():
             st.warning("Sem dataset visível: nenhuma amostra liberada ou cadastro ainda não importado.")
             return
         dataset = st.selectbox("Dataset complementar", datasets, key="dataset_choice", help=help_texts.DATASET_CHOICE,
-                               persist_state="page")
+                               persist_state="session")
         refresh = st.button("Atualizar consulta", key="refresh_snapshot", help=help_texts.REFRESH)
         technical = st.empty()  # legenda técnica completa do instante, preenchida depois do snapshot
         if st.session_state.get("_aq_technical"):
@@ -456,6 +456,15 @@ def main():
     priority_experiment_panel.render(snapshot, selected, layout)
     risk_panel.render_limits(overview)
     render_problems(snapshot)
+
+
+def main():
+    """Entrada do aplicativo: tema, menu lateral com as três seções e rodapé com o estado da reprodução."""
+    st.set_page_config(page_title="AquaGraph", layout="wide", initial_sidebar_state="expanded")
+    st.markdown(theme.CSS, unsafe_allow_html=True)
+    page = navigation.build(centro_operacional)
+    page.run()
+    navigation.render_footer()  # depois da página: mostra a amostra que ela acabou de exibir
 
 
 if __name__ == "__main__":
