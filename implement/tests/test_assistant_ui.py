@@ -109,8 +109,9 @@ def _harness():
     from src.ui import assistant_panel
     section = st.session_state.setdefault("fx_section", "centro")
     assistant_panel.apply_pending(section)
+    root = assistant_panel.slot(section)  # como `app.main`: botão antes da página, selo e painel depois
     st.markdown("Conteúdo da seção " + section)
-    assistant_panel.render(section)
+    assistant_panel.render(section, root)
 
 
 def _busy_harness():
@@ -243,6 +244,14 @@ class PanelTests(HarnessTests):
         self.toggle(app).click().run()  # reabrir na mesma amostra: sem segundo briefing
         self.assertEqual(len(service.briefings), 1)
         self.assertEqual(len(app.session_state["assistant_messages"]), 1)
+
+    def test_clique_repetido_logo_apos_abrir_nao_fecha(self):
+        app = self.opened()
+        self.toggle(app).click().run()  # 2º clique enquanto a página ainda recarregava
+        self.assertTrue(self.is_open(app))
+        app.session_state[assistant_panel.OPENED_AT_KEY] -= assistant_panel.CLOSE_GUARD_S
+        self.toggle(app).click().run()  # depois do intervalo, o botão do canto fecha normalmente
+        self.assertFalse(self.is_open(app))
 
     def test_painel_aberto_recebe_mensagem_proativa_e_recuo_no_css(self):
         app = self.opened()

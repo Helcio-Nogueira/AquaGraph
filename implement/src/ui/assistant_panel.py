@@ -31,6 +31,9 @@ QUEUED_KEY = "_aq_assistant_queued"
 BRIEFED_KEY = "_aq_assistant_briefed"
 TOASTED_KEY = "_aq_assistant_toasted"
 WAS_OPEN_KEY = "_aq_assistant_was_open"
+OPENED_AT_KEY = "_aq_assistant_opened_at"
+BRIEF_PENDING_KEY = "_aq_assistant_brief_pending"
+CLOSE_GUARD_S = 2.5  # 2º clique no botão logo após abrir (página ainda recarregando) não fecha o painel
 STATUS_TTL_S = 30
 HISTORY_TURNS = 12
 UNAVAILABLE = {"modo": "indisponivel", "rotulo": help_texts.ASSISTANT_UNAVAILABLE, "modelo": None}
@@ -80,8 +83,16 @@ def apply_pending(section: str):
         LOGGER.warning("Falha ao aplicar ações do assistente", exc_info=True)
 
 
-def _toggle():
-    st.session_state[OPEN_KEY] = not st.session_state.get(OPEN_KEY, False)
+def _open():
+    if not st.session_state.get(OPEN_KEY):
+        st.session_state[OPENED_AT_KEY] = time.monotonic()
+    st.session_state[OPEN_KEY] = True
+
+
+def _dock_close():
+    """Botão do canto com o painel aberto: fecha, salvo clique repetido logo após abrir."""
+    if time.monotonic() - st.session_state.get(OPENED_AT_KEY, 0.0) >= CLOSE_GUARD_S:
+        _close()
 
 
 def _close():
@@ -132,7 +143,8 @@ def _updates(service, section: str, data, fresh: list[dict]):
     notes = assistant_data.unread()
     key = _sample_key(context)
     if just_opened and key not in briefed:
-        _say(_briefing(service, notes, context))
+        # O briefing (chamada à IA) é feito dentro do painel, já desenhado, com indicador de espera.
+        st.session_state[BRIEF_PENDING_KEY] = (notes, context)
         briefed.add(key)
     elif fresh and not just_opened:
         watched = sorted({note["alvo"] for note in fresh if assistant_data.watched(note)})
@@ -199,56 +211,144 @@ def _suggestions(context: dict, data) -> list[str]:
 
 
 def _dock(unread: int, is_open: bool):
+    """Botão do canto e selo; devolve o lugar do selo para ser atualizado depois da página."""
     with st.container(key="aq-assistant-dock"):
-        st.button(help_texts.assistant_toggle_label(is_open, unread), key="aq-assistant-toggle", on_click=_toggle,
+        st.button(help_texts.assistant_toggle_label(is_open, unread), key="aq-assistant-toggle",
+                  on_click=_dock_close if is_open else _open,
                   icon=":material/close:" if is_open else ":material/forum:", help=help_texts.ASSISTANT_TOGGLE_HELP)
-        st.markdown(theme.assistant_count(unread), unsafe_allow_html=True)
+        badge = st.empty()
+        badge.markdown(theme.assistant_count(unread), unsafe_allow_html=True)
+    return badge
 
 
-def _panel(service, section: str, data):
-    status = _status(service)
+def _refresh(data) -> list[dict]:
+    try:
+        return assistant_data.refresh_notifications(data)
+    except Exception:  # noqa: BLE001 — notificação é complemento: falha não derruba a seção
+        LOGGER.warning("Notificações do assistente indisponíveis", exc_info=True)
+        return []
+
+
+def _show(message: dict):
+    assistant = message["role"] == "assistant"
+    with st.chat_message(message["role"], avatar=":material/forum:" if assistant else ":material/person:"):
+        st.markdown(message["content"])
+        for effect in message.get("efeitos") or []:
+            st.caption("↳ " + effect)
+
+
+def _brief(service):
+    """Briefing pendente da abertura: chamada à IA dentro do painel já desenhado, com indicador de espera."""
+    pending = st.session_state.pop(BRIEF_PENDING_KEY, None)
+    if not pending:
+        return
+    with st.chat_message("assistant", avatar=":material/forum:"):
+        st.session_state[BUSY_KEY] = True  # o `_poll` ao vivo adia a recarga enquanto a IA resume
+        try:
+            with st.spinner(help_texts.ASSISTANT_BRIEFING):
+                text = _briefing(service, *pending)
+        finally:
+            st.session_state[BUSY_KEY] = False
+        _say(text)
+        st.markdown(text)
+
+
+def _head(status: dict) -> str:
+    return theme.assistant_head(help_texts.ASSISTANT_TITLE, status.get("modo"), status["rotulo"])
+
+
+def _panel(service, section: str, data, early: bool = False) -> dict:
+    """Painel. Com `early` (antes da página) desenha só moldura e histórico, sem chamar a IA, e devolve onde
+    completar depois da página (`_complete`): assim abre logo após o clique mesmo com a página recarregando."""
     with st.container(key="aq-assistant-panel"):
         with st.container(key="aq-assistant-head", horizontal=True, vertical_alignment="top", gap="small"):
-            st.markdown(theme.assistant_head(help_texts.ASSISTANT_TITLE, status.get("modo"), status["rotulo"]),
-                        unsafe_allow_html=True, width="stretch")
+            head = st.empty()
+            head.markdown(_head(_status(service)), unsafe_allow_html=True, width="stretch")
             st.button(help_texts.ASSISTANT_CLOSE, key="aq-assistant-close", on_click=_close, icon=":material/close:",
                       type="tertiary")
-        queued = st.session_state.pop(QUEUED_KEY, None)
-        if queued:
-            _answer(service, queued, section, data)
-            status = _status(service)
-        with st.container(key="aq-assistant-history", height="stretch", autoscroll=True):
+        if not early:
+            queued = st.session_state.pop(QUEUED_KEY, None)
+            if queued:
+                _answer(service, queued, section, data)
+                head.markdown(_head(_status(service)), unsafe_allow_html=True, width="stretch")
+        preview = st.session_state.get(QUEUED_KEY) if early else None
+        history = st.container(key="aq-assistant-history", height="stretch", autoscroll=True)
+        with history:
             for message in _messages():
-                assistant = message["role"] == "assistant"
-                with st.chat_message(message["role"], avatar=":material/forum:" if assistant else ":material/person:"):
-                    st.markdown(message["content"])
-                    for effect in message.get("efeitos") or []:
-                        st.caption("↳ " + effect)
+                _show(message)
+            if preview:  # a pergunta aparece já; a resposta chega depois da página
+                _show({"role": "user", "content": preview})
+            if not early:
+                _brief(service)
         context = assistant_data.build_context(section, data)
         with st.container(key="aq-assistant-suggestions", horizontal=True, gap="small"):
             for number, label in enumerate(_suggestions(context, data)):
                 st.button(label, key=f"aq-assistant-suggestion-{number}", on_click=_queue, args=(label,))
         st.chat_input(help_texts.ASSISTANT_PLACEHOLDER, key=INPUT_KEY, on_submit=_queue_input, max_chars=500)
         st.markdown(theme.assistant_note(help_texts.ASSISTANT_NOTE), unsafe_allow_html=True)
+    return {"head": head, "history": history, "shown": len(_messages()), "preview": preview}
 
 
-def slot():
-    """Contêiner do assistente criado no topo de `app.main()`, antes da página, e preenchido depois dela.
+def _complete(service, section: str, data, shell: dict):
+    """Depois da página: mensagens novas, briefing e resposta à pergunta, no histórico desenhado antes."""
+    with shell["history"]:
+        for message in _messages()[shell["shown"]:]:
+            _show(message)
+        _brief(service)
+        queued = st.session_state.pop(QUEUED_KEY, None)
+        if queued:
+            if not shell["preview"]:
+                _show({"role": "user", "content": queued})
+            _answer(service, queued, section, data)
+            _show(_messages()[-1])
+    shell["head"].markdown(_head(_status(service)), unsafe_allow_html=True, width="stretch")
+
+
+def _early(section: str) -> dict:
+    """Antes da página, com a amostra já exibida: notificações, botão com selo e, se aberto, a moldura do painel."""
+    st.session_state.setdefault(OPEN_KEY, False)
+    data = assistant_data.SessionData()
+    fresh = _refresh(data)
+    is_open = bool(st.session_state[OPEN_KEY])
+    service = _service() if is_open or st.session_state.get(QUEUED_KEY) else st.session_state.get(SERVICE_KEY)
+    if is_open:
+        _updates(service, section, data, fresh)
+    else:
+        _toast(fresh)
+    badge = _dock(len(assistant_data.unread()), is_open)
+    shell = _panel(service, section, data, early=True) if is_open else None
+    return {"badge": badge, "shell": shell}
+
+
+def slot(section: str):
+    """Contêiner do assistente criado no topo de `app.main()`, antes da página; botão e painel já saem aqui.
 
     Posição fixa na árvore de elementos: sem isso, o botão e o painel mudavam de posição conforme o tamanho da
     página e, durante a recarga, a cópia antiga e a nova apareciam juntas. Fora do fluxo pelo CSS do tema.
+    Desenhar antes da página deixa o botão clicável e o painel aberto enquanto ela carrega (com a página
+    pesada, o clique só aparecia dezenas de segundos depois); `render` completa o resto depois dela.
     """
-    return st.container(key="aq-assistant-root")
+    root = st.container(key="aq-assistant-root")
+    early = None
+    try:
+        with root:
+            early = _early(section)
+    except Exception:  # noqa: BLE001
+        LOGGER.warning("Falha ao desenhar o assistente antes da página", exc_info=True)
+    return {"root": root, "early": early}
 
 
 def render(section: str, root=None):
-    """Depois da página (`app.main`): notificações, toast, botão com selo e, se aberto, o painel.
+    """Depois da página (`app.main`): notificações da amostra recém-exibida, selo e o que o painel aguardava.
 
-    Falha inesperada do assistente fica restrita a ele (a seção já foi desenhada); rerun e troca de página
-    (`BaseException` do Streamlit) seguem normalmente.
+    Sem `slot` antes (`root` None ou contêiner), desenha tudo aqui. Falha inesperada do assistente fica restrita
+    a ele (a seção já foi desenhada); rerun e troca de página (`BaseException` do Streamlit) seguem normalmente.
     """
     try:
-        if root is None:
+        if isinstance(root, dict):
+            with root["root"]:
+                _render(section, root["early"])
+        elif root is None:
             _render(section)
         else:
             with root:
@@ -258,20 +358,22 @@ def render(section: str, root=None):
         st.session_state[BUSY_KEY] = False
 
 
-def _render(section: str):
+def _render(section: str, early: dict | None = None):
     st.session_state.setdefault(OPEN_KEY, False)
     data = assistant_data.SessionData()
-    try:
-        fresh = assistant_data.refresh_notifications(data)
-    except Exception:  # noqa: BLE001 — notificação é complemento: falha não derruba a seção
-        LOGGER.warning("Notificações do assistente indisponíveis", exc_info=True)
-        fresh = []
+    fresh = _refresh(data)  # amostra que a página acabou de exibir
     is_open = bool(st.session_state[OPEN_KEY])
     service = _service() if is_open or st.session_state.get(QUEUED_KEY) else st.session_state.get(SERVICE_KEY)
     if is_open:
         _updates(service, section, data, fresh)
     else:
         _toast(fresh)
-    _dock(len(assistant_data.unread()), is_open)
-    if is_open:
-        _panel(service, section, data)
+    unread = len(assistant_data.unread())
+    if early is None:
+        _dock(unread, is_open)
+        if is_open:
+            _panel(service, section, data)
+        return
+    early["badge"].markdown(theme.assistant_count(unread), unsafe_allow_html=True)
+    if is_open and early["shell"]:
+        _complete(service, section, data, early["shell"])
