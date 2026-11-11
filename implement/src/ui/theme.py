@@ -618,6 +618,7 @@ CSS = CSS.replace("\n</style>", DIRECTION_A_WARM + "\n</style>")
 ASSISTANT_WIDTH = "360px"
 ASSISTANT = """
 :root{--aq-assistant-w:""" + ASSISTANT_WIDTH + """}
+.st-key-aq-assistant-root{position:fixed;top:0;left:0;width:0!important;height:0;overflow:visible;z-index:1000000}
 .st-key-aq-assistant-dock{position:fixed;right:max(16px,env(safe-area-inset-right));
   bottom:calc(16px + env(safe-area-inset-bottom));z-index:1000001;width:auto!important;gap:0}
 .st-key-aq-assistant-dock [data-testid="stElementContainer"]:has(.aq-assistant-count){position:absolute;top:-6px;
@@ -651,7 +652,10 @@ ASSISTANT = """
 .st-key-aq-assistant-close button{width:32px;height:32px;min-height:32px;padding:0;border:0;background:transparent;
   color:var(--aq-text-muted)}
 .st-key-aq-assistant-close button:hover{color:var(--aq-text-strong);background:var(--aq-surface-2)}
-.st-key-aq-assistant-history{flex:1 1 auto;min-height:0;overflow-y:auto}
+/* Só o histórico cresce e rola; cabeçalho, sugestões, campo e nota mantêm a altura (a nota não é cortada). */
+.st-key-aq-assistant-panel > *{flex:none!important}
+.st-key-aq-assistant-panel > :has(> .st-key-aq-assistant-history){flex:1 1 0!important;min-height:0}
+.st-key-aq-assistant-history{height:100%!important;min-height:0;overflow-y:auto}
 .st-key-aq-assistant-panel [data-testid="stChatMessage"]{background:var(--aq-surface-2);border:1px solid
   var(--aq-border-subtle);border-radius:var(--aq-radius-control);padding:8px 10px;gap:8px}
 .st-key-aq-assistant-panel [data-testid="stChatMessage"] :is(p,li){font-size:var(--aq-fs-small);line-height:1.45}
@@ -663,6 +667,7 @@ ASSISTANT = """
 .st-key-aq-assistant-panel [data-testid="stChatInput"] > div{background:var(--aq-surface-2);border-color:var(--aq-border-input)}
 .st-key-aq-assistant-panel [data-testid="stChatInput"]:focus-within > div{border-color:var(--aq-brand)}
 .aq-assistant-note{color:var(--aq-text-muted);font-size:var(--aq-fs-label)}
+.st-key-aq-assistant-panel [data-testid="stMarkdownContainer"]:has(.aq-assistant-note){margin-bottom:0}
 @media (max-width:760px){
   .st-key-aq-assistant-panel{width:100vw!important;left:0;border-left:0}
   .stApp:has(.st-key-aq-assistant-panel) .st-key-aq-assistant-dock{display:none}

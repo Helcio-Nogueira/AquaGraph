@@ -232,14 +232,27 @@ def _panel(service, section: str, data):
         st.markdown(theme.assistant_note(help_texts.ASSISTANT_NOTE), unsafe_allow_html=True)
 
 
-def render(section: str):
+def slot():
+    """Contêiner do assistente criado no topo de `app.main()`, antes da página, e preenchido depois dela.
+
+    Posição fixa na árvore de elementos: sem isso, o botão e o painel mudavam de posição conforme o tamanho da
+    página e, durante a recarga, a cópia antiga e a nova apareciam juntas. Fora do fluxo pelo CSS do tema.
+    """
+    return st.container(key="aq-assistant-root")
+
+
+def render(section: str, root=None):
     """Depois da página (`app.main`): notificações, toast, botão com selo e, se aberto, o painel.
 
     Falha inesperada do assistente fica restrita a ele (a seção já foi desenhada); rerun e troca de página
     (`BaseException` do Streamlit) seguem normalmente.
     """
     try:
-        _render(section)
+        if root is None:
+            _render(section)
+        else:
+            with root:
+                _render(section)
     except Exception:  # noqa: BLE001
         LOGGER.warning("Falha ao desenhar o assistente", exc_info=True)
         st.session_state[BUSY_KEY] = False

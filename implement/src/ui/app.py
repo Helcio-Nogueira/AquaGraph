@@ -472,9 +472,10 @@ def main():
     page = navigation.build(centro_operacional)
     section = navigation.section_key(page)
     assistant_panel.apply_pending(section)  # ações da última resposta, antes de qualquer widget da página
+    assistant = assistant_panel.slot()  # lugar fixo do assistente na árvore (preenchido depois da página)
     page.run()
     navigation.render_footer()  # depois da página: mostra a amostra que ela acabou de exibir
-    assistant_panel.render(section)  # botão discreto no canto inferior direito e copiloto lateral (fechado)
+    assistant_panel.render(section, assistant)  # botão discreto no canto inferior direito e copiloto (fechado)
 
 
 if __name__ == "__main__":
