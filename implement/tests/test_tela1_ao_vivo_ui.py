@@ -252,7 +252,9 @@ class LiveScreenTests(unittest.TestCase):
         return out
 
     def assert_first_fold_order(self, app):
-        """TUI-02 P1.1: nível gravado → mapa | área de busca, ficha, evolução → Top 5 → F07 → RF → limitações."""
+        """TUI-02 P1.1: nível gravado → mapa e evolução | área de busca e ficha → Top 5 → F07 → RF → limitações.
+
+        DEC-031 (10/11): a evolução passou para baixo do mapa (coluna esquerda) para equilibrar as colunas."""
         items = self.sequence(app.main)
 
         def at(kind, text):
@@ -260,8 +262,9 @@ class LiveScreenTests(unittest.TestCase):
 
         steps = [at("markdown", 'class="aq-header"'), at("markdown", 'class="aq-note"'),
                  at("caption", "Instante exibido "), at("markdown", 'class="aq-risk '),
-                 at("markdown", 'class="aq-strip"'), at("plotly_chart", ""), at("markdown", 'class="aq-alert search"'),
-                 at("markdown", "Ficha rápida"), at("markdown", "Evolução nas amostras liberadas"),
+                 at("markdown", 'class="aq-strip"'), at("plotly_chart", ""),
+                 at("markdown", "Evolução nas amostras liberadas"), at("markdown", 'class="aq-alert search"'),
+                 at("markdown", "Ficha rápida"),
                  at("expander", "Prioridade preventiva gravada nesta avaliação · Top 5 F07 e RF"),
                  at("markdown", "Priorização preventiva · F07"), at("expander", "Modelo treinado F07"),
                  at("expander", "Limitações e método da avaliação agendada")]

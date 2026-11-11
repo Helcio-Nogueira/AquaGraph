@@ -254,7 +254,7 @@ def render_full_detail(snapshot, pipe_id, layout):
             st.info("Sem histórico disponível para este trecho no instante liberado.")
 
 
-def render_quick_card(snapshot, selected, layout, assets, service=None, replay=None):
+def render_quick_card(snapshot, selected, layout, assets):
     detail = pipe_detail(snapshot, selected, layout)
     asset = detail["asset"] or {}
     model = asset.get("modelo_hidraulico", {})
@@ -277,8 +277,13 @@ def render_quick_card(snapshot, selected, layout, assets, service=None, replay=N
         with ui_state.tracked_expander("Valores da ficha em tabela", "exp_card_table"):
             theme.table(hydraulic_card(detail))
         st.caption(f"Tubulações com cadastro visível: {len(assets)}")
-        if service is not None and detail["node_ids"]:
-            live_monitor.render_history(service, replay, selected, detail["node_ids"], snapshot["sample"])
+
+
+def render_evolution(service, replay, snapshot, selected, layout):
+    """Evolução do trecho selecionado, sob o mapa (coluna larga): equilibra as duas colunas da linha do mapa."""
+    node_ids = pipe_detail(snapshot, selected, layout)["node_ids"]
+    if node_ids:
+        live_monitor.render_history(service, replay, selected, node_ids, snapshot["sample"])
 
 
 def render_scenario(service):
@@ -444,13 +449,15 @@ def centro_operacional():
     attention = pressure_attention(snapshot, layout, (summary or {}).get("lengths_m"))
     evaluations = prioritize(snapshot, layout, dataset)
     selected = st.session_state["selected_pipe"]
-    # Mapa com ~727 px a 1440 (rede inteira sem perder escala); à direita, busca, ficha e evolução (~537 px).
+    # Mapa e, logo abaixo, a evolução do trecho (coluna larga); à direita, área de busca e ficha. Antes a
+    # evolução ficava à direita e sobrava um vão de ~900 px sob o mapa (pedido de 10/11, DEC-031).
     map_column, side_column = st.columns([2.3, 1.7], gap="medium")
     with map_column:
         render_map(layout, nodes, selected, attention, evaluations, pipe_ids)
+        render_evolution(service, replay, snapshot, selected, layout)
     with side_column:
         render_search(attention, overview)
-        render_quick_card(snapshot, selected, layout, assets, service, replay)
+        render_quick_card(snapshot, selected, layout, assets)
     risk_panel.render_lists(overview)
     maintenance_prioritizer.render(evaluations)
     priority_experiment_panel.render(snapshot, selected, layout)

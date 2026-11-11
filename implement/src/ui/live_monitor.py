@@ -186,7 +186,7 @@ def history_figure(history: dict) -> go.Figure:
         figure.add_trace(go.Scatter(x=labels, y=[point["pressures"].get(node) for point in points],
                                     name=f"Pressão nó {node} (mca)", yaxis="y2",
                                     line={"color": series["color"], "width": 1.5, "dash": series["dash"]}, mode="lines"))
-    theme.chart_layout(figure, 240, margin={"l": 4, "r": 4, "t": 4, "b": 4}, legend={"orientation": "h", "y": -0.22},
+    theme.chart_layout(figure, 300, margin={"l": 4, "r": 4, "t": 4, "b": 4}, legend={"orientation": "h", "y": -0.22},
                        yaxis={"title": "L/s"}, yaxis2={"title": "mca", "overlaying": "y", "side": "right"},
                        xaxis={"nticks": 4, "type": "date", "tickformat": "%d/%m %Hh", "tickangle": 0,
                               "hoverformat": "%d/%m/%Y %H:%M"},  # pt-BR; vírgula decimal via theme.CHART

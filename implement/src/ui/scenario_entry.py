@@ -141,6 +141,9 @@ def render_form(origin: dict, catalog: list[dict]):
         st.caption(help_texts.REVIEW)
         st.button("Executar simulação", key="run-scenario", type="primary", on_click=execute, args=(origin,),
                   width="stretch")
+        if st.session_state.get("scenario_result") is None and not st.session_state.get("scenario_error"):
+            # Pendente na coluna da revisão: o formulário (à esquerda) é mais alto; evita um vão sob o botão.
+            render_pending()
 
 
 def render_pending():
@@ -282,6 +285,7 @@ def render(layout: dict, nodes: dict):
         st.error("Execução bloqueada: " + st.session_state["scenario_error"])
     result = st.session_state.get("scenario_result")
     if result is None:
-        render_pending()
+        if st.session_state.get("scenario_error"):
+            render_pending()  # sem erro, o aviso já está na coluna da revisão
         return
     render_result(result, layout, nodes)
